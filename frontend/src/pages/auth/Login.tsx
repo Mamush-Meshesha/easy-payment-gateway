@@ -82,6 +82,37 @@ const Login: React.FC = () => {
     }
   };
 
+  const handleQuickDemo = (demoRole: 'MERCHANT_OWNER' | 'SUPER_ADMIN') => {
+    if (demoRole === 'SUPER_ADMIN') {
+      dispatch(
+        setCredentials({
+          user: {
+            id: 'admin_demo_001',
+            email: 'admin@easypay.et',
+            role: 'SUPER_ADMIN',
+            name: 'Platform Super Administrator',
+          },
+          accessToken: 'demo_super_admin_jwt_token',
+        })
+      );
+      navigate('/admin');
+    } else {
+      dispatch(
+        setCredentials({
+          user: {
+            id: 'merch_user_001',
+            email: 'merchant@easypay.et',
+            role: 'MERCHANT_OWNER',
+            merchantId: 'merch_demo_12345',
+            name: 'Demo Merchant Owner',
+          },
+          accessToken: 'demo_merchant_owner_jwt_token',
+        })
+      );
+      navigate('/dashboard');
+    }
+  };
+
   return (
     <div className="min-h-screen flex w-full font-sans bg-slate-50 overflow-hidden relative">
       
@@ -253,6 +284,36 @@ const Login: React.FC = () => {
                 </span>
               )}
             </Button>
+
+            {/* Instant Dev Demo Buttons */}
+            <div className="mt-6 pt-5 border-t border-slate-200">
+              <div className="flex items-center justify-between mb-2.5">
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  ⚡ Instant Sandbox Demo
+                </span>
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold">
+                  Local Dev
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => handleQuickDemo('MERCHANT_OWNER')}
+                  className="h-10 text-xs font-semibold border-slate-300 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-400 transition-all flex items-center justify-center gap-1.5 shadow-sm"
+                >
+                  <span>🏢</span> Merchant View
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => handleQuickDemo('SUPER_ADMIN')}
+                  className="h-10 text-xs font-semibold border-slate-300 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-400 transition-all flex items-center justify-center gap-1.5 shadow-sm"
+                >
+                  <span>🛡️</span> Admin Console
+                </Button>
+              </div>
+            </div>
           </form>
 
           <p className="mt-8 text-center text-sm text-slate-500">

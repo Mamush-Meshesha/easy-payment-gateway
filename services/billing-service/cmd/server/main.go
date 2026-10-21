@@ -75,7 +75,7 @@ func main() {
 	kafkaConsumer := service.NewBillingKafkaConsumer(repo, kafkaBrokers)
 	go kafkaConsumer.Start(context.Background())
 
-	handler := billingHttp.NewBillingHandler(repo)
+	handler := billingHttp.NewBillingHandler(repo, orchestrator)
 
 	r := gin.Default()
 
@@ -83,14 +83,7 @@ func main() {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
 	})
 
-	api := r.Group("/api/v1/billing")
-	{
-		api.POST("/plans", handler.CreatePlan)
-		api.GET("/plans", handler.GetPlans)
-		api.POST("/subscriptions", handler.CreateSubscription)
-		api.GET("/subscriptions", handler.GetSubscriptions)
-		api.POST("/subscriptions/:id/cancel", handler.CancelSubscription)
-	}
+	handler.RegisterRoutes(r)
 
 	port := os.Getenv("SERVICE_PORT")
 	if port == "" {

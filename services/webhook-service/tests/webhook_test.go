@@ -20,8 +20,11 @@ type mockMerchant struct {
 	secret string
 }
 
-func (m *mockMerchant) GetWebhookConfig(ctx context.Context, merchantID uuid.UUID, environment string) (string, string, error) {
-	return m.url, m.secret, nil
+func (m *mockMerchant) GetWebhookConfig(ctx context.Context, merchantID uuid.UUID, environment string) (*domain.WebhookConfig, error) {
+	return &domain.WebhookConfig{
+		URL:           m.url,
+		PrimarySecret: m.secret,
+	}, nil
 }
 
 func setupTestApp(t *testing.T, merchant *mockMerchant) (*gorm.DB, *service.DispatcherService, domain.WebhookRepository) {

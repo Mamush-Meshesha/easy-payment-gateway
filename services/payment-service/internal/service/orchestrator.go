@@ -293,7 +293,7 @@ func (o *PaymentOrchestratorImpl) ResolvePaymentStatus(ctx context.Context, paym
 	}
 
 	// We only resolve if the payment is in a state waiting for provider confirmation
-	if p.Status != domain.StatePending && p.Status != domain.StateUnknown && p.Status != domain.StateRequiresAction {
+	if p.Status != domain.StatePending && p.Status != domain.StateUnknown && p.Status != domain.StateRequiresAction && p.Status != domain.StateProcessing {
 		// Already resolved
 		return nil
 	}
@@ -583,3 +583,107 @@ func (o *PaymentOrchestratorImpl) GetAllowedPaymentMethods(ctx context.Context, 
 	}
 	return config.EnabledPaymentMethods, nil
 }
+
+func (o *PaymentOrchestratorImpl) ProcessPublicPayment(ctx context.Context, req *domain.PublicPaymentRequest) (*domain.PublicPaymentResponse, error) {
+	// 1. Fetch Payment
+	p, err := o.repo.GetPaymentByID(ctx, req.PaymentID, "")
+	if err != nil {
+		return nil, domain.ErrPaymentNotFound
+	}
+
+	// If already succeeded, return immediately
+	if p.Status == domain.StateSucceeded {
+		return &domain.PublicPaymentResponse{
+			PaymentID: p.ID,
+			Status:    domain.StateSucceeded,
+			Message:   "Payment already completed successfully",
+		}, nil
+	}
+
+	method := strings.ToLower(req.PaymentMethod)
+	if method == "" {
+		method = "telebirr"
+	}
+
+	// 2. Validate Payment Method against Merchant Config (if configured)
+	if allowed, err := o.GetAllowedPaymentMethods(ctx, p.MerchantID); err == nil && len(allowed) > 0 {
+		isAllowed := false
+		for _, m := range allowed {
+			if strings.EqualFold(m, method) {
+				isAllowed = true
+				break
+			}
+		}
+		if !isAllowed {
+			return nil, fmt.Errorf("payment method %s is not enabled for this merchant", req.PaymentMethod)
+		}
+	}
+
+	// 3. Resolve Provider ID
+	var providerID uuid.UUID
+	if p.ProviderID != nil && *p.ProviderID != uuid.Nil {
+		providerID = *p.ProviderID
+	} else {
+		providerID = uuid.NewSHA1(uuid.NameSpaceDNS, []byte("provider."+method))
+		p.ProviderID = &providerID
+	}
+	p.PaymentMethod = method
+
+	// 4. Transition to PROCESSING state
+	if err := o.transitionState(ctx, p, domain.StateProcessing, fmt.Sprintf("Public checkout initiating with %s", method), nil); err != nil {
+		log.Printf("[CHECKOUT] Warning: failed to transition state to PROCESSING: %v", err)
+	}
+
+	// 5. Call Provider Service
+	provStatus, err := o.provider.InitiatePayment(ctx, p.ID, providerID, p.Amount, p.Currency, p.Environment)
+	if err != nil {
+		log.Printf("[CHECKOUT] Provider initiation failed: %v", err)
+		o.transitionState(ctx, p, domain.StateUnknown, "Provider communication error/timeout", o.buildOutboxEvent(p, "PaymentUnknown"))
+		return &domain.PublicPaymentResponse{
+			PaymentID: p.ID,
+			Status:    domain.StateUnknown,
+			Message:   "Temporary provider timeout. Please check your status shortly.",
+		}, nil
+	}
+
+	// 6. Check for H5 Redirect URL (e.g. Telebirr toPayUrl)
+	if strings.HasPrefix(provStatus, "REDIRECT:") {
+		checkoutURL := strings.TrimPrefix(provStatus, "REDIRECT:")
+		_ = o.transitionState(ctx, p, domain.StateRequiresAction, "Redirecting to provider H5 checkout", nil)
+		return &domain.PublicPaymentResponse{
+			PaymentID:   p.ID,
+			Status:      domain.StateRequiresAction,
+			CheckoutURL: checkoutURL,
+			Message:     "Redirecting to Telebirr to complete payment",
+		}, nil
+	}
+
+	switch provStatus {
+	case "PENDING":
+		_ = o.transitionState(ctx, p, domain.StatePending, "Waiting for mobile PIN confirmation", nil)
+		return &domain.PublicPaymentResponse{
+			PaymentID: p.ID,
+			Status:    domain.StatePending,
+			Message:   "Payment prompt sent to phone. Please confirm on your device.",
+		}, nil
+
+	case "SUCCESS":
+		// Instant success (e.g. simulated or instant card capture)
+		provIDStr := providerID.String()
+		_ = o.ResolvePaymentStatus(ctx, p.ID, "SUCCESS", provIDStr, "txn-"+p.ID.String()[:8])
+		return &domain.PublicPaymentResponse{
+			PaymentID: p.ID,
+			Status:    domain.StateSucceeded,
+			Message:   "Payment processed successfully",
+		}, nil
+
+	default:
+		_ = o.transitionState(ctx, p, domain.StateFailed, "Provider declined payment", o.buildOutboxEvent(p, "PaymentFailed"))
+		return &domain.PublicPaymentResponse{
+			PaymentID: p.ID,
+			Status:    domain.StateFailed,
+			Message:   "Payment was declined by provider",
+		}, nil
+	}
+}
+

@@ -45,6 +45,26 @@ func (m *mockPayoutRepo) UpdatePayoutState(ctx context.Context, id uuid.UUID, ex
 	return nil
 }
 
+func (m *mockPayoutRepo) GetPayoutsPaginated(ctx context.Context, merchantID uuid.UUID, limit int, offset int) ([]*domain.Payout, error) {
+	var res []*domain.Payout
+	for _, p := range m.payouts {
+		if p.MerchantID == merchantID {
+			res = append(res, p)
+		}
+	}
+	return res, nil
+}
+
+func (m *mockPayoutRepo) CountPayouts(ctx context.Context, merchantID uuid.UUID) (int64, error) {
+	var count int64
+	for _, p := range m.payouts {
+		if p.MerchantID == merchantID {
+			count++
+		}
+	}
+	return count, nil
+}
+
 // Mock Ledger
 type mockLedger struct {
 	reserveError  error
@@ -186,5 +206,124 @@ func TestProcessSettlement_DefinitiveFailure(t *testing.T) {
 	}
 	if !ledger.released {
 		t.Fatalf("Ledger funds were not released on definitive failure!")
+	}
+}
+
+func TestCalculateSettlement_NetPayoutFormula(t *testing.T) {
+	repo := &mockPayoutRepo{payouts: make(map[uuid.UUID]*domain.Payout)}
+	ledger := &mockLedger{}
+	merchant := &mockMerchant{}
+	provider := &mockProvider{
+		result: domain.PayoutResult{Status: domain.ProviderStatusSuccess, ProviderReference: "ref-calc"},
+	}
+
+	svc := service.NewSettlementService(repo, ledger, merchant, provider)
+	merchantID := uuid.New()
+
+	// Create 2 completed payouts
+	p1, _ := svc.CreateSettlement(context.Background(), merchantID, "ETB", 5000000, "idem-calc-1") // 50,000.00 ETB
+	_ = svc.ProcessSettlement(context.Background(), p1.ID)
+
+	p2, _ := svc.CreateSettlement(context.Background(), merchantID, "ETB", 5000000, "idem-calc-2") // 50,000.00 ETB
+	_ = svc.ProcessSettlement(context.Background(), p2.ID)
+
+	calc, err := svc.CalculateSettlement(context.Background(), merchantID, "ETB", p1.CreatedAt, p2.CreatedAt, 0.05)
+	if err != nil {
+		t.Fatalf("CalculateSettlement failed: %v", err)
+	}
+
+	// Gross = 100,000.00 ETB (10,000,000 minor units)
+	if calc.GrossAmount != 10000000 {
+		t.Errorf("expected GrossAmount=10000000, got %d", calc.GrossAmount)
+	}
+
+	// 1.5% fee = 150,000 minor units (1,500.00 ETB)
+	if calc.GatewayFees != 150000 {
+		t.Errorf("expected GatewayFees=150000, got %d", calc.GatewayFees)
+	}
+
+	// 5% rolling reserve = 500,000 minor units (5,000.00 ETB)
+	if calc.RollingReserve != 500000 {
+		t.Errorf("expected RollingReserve=500000, got %d", calc.RollingReserve)
+	}
+
+	// Net payout must match: Gross - Fees - Refunds - Disputes - Reserve + Released
+	expectedNet := calc.GrossAmount - calc.GatewayFees - calc.Refunds - calc.DisputeHolds - calc.RollingReserve + calc.ReleasedReserves
+	if calc.NetPayout != expectedNet {
+		t.Errorf("expected NetPayout=%d, got %d", expectedNet, calc.NetPayout)
+	}
+}
+
+func TestGetAndListPayouts(t *testing.T) {
+	repo := &mockPayoutRepo{payouts: make(map[uuid.UUID]*domain.Payout)}
+	ledger := &mockLedger{}
+	merchant := &mockMerchant{}
+	provider := &mockProvider{
+		result: domain.PayoutResult{Status: domain.ProviderStatusSuccess, ProviderReference: "ref-get"},
+	}
+
+	svc := service.NewSettlementService(repo, ledger, merchant, provider)
+	merchantID := uuid.New()
+
+	payout, _ := svc.CreateSettlement(context.Background(), merchantID, "ETB", 75000, "idem-get-1")
+
+	// Get payout
+	found, err := svc.GetPayout(context.Background(), payout.ID)
+	if err != nil {
+		t.Fatalf("GetPayout failed: %v", err)
+	}
+	if found.ID != payout.ID || found.Amount != 75000 {
+		t.Errorf("unexpected payout returned: %+v", found)
+	}
+
+	// List payouts
+	list, total, err := svc.ListPayouts(context.Background(), merchantID, 10, 0)
+	if err != nil {
+		t.Fatalf("ListPayouts failed: %v", err)
+	}
+	if total != 1 || len(list) != 1 {
+		t.Errorf("expected 1 payout in list, got count=%d len=%d", total, len(list))
+	}
+}
+
+func TestGenerateStatement(t *testing.T) {
+	repo := &mockPayoutRepo{payouts: make(map[uuid.UUID]*domain.Payout)}
+	ledger := &mockLedger{}
+	merchant := &mockMerchant{}
+	provider := &mockProvider{
+		result: domain.PayoutResult{Status: domain.ProviderStatusSuccess, ProviderReference: "ref-stmt"},
+	}
+
+	svc := service.NewSettlementService(repo, ledger, merchant, provider)
+	merchantID := uuid.New()
+
+	payout, _ := svc.CreateSettlement(context.Background(), merchantID, "ETB", 100000, "idem-stmt-1")
+	_ = svc.ProcessSettlement(context.Background(), payout.ID)
+
+	stmt, err := svc.GenerateStatement(context.Background(), payout.ID)
+	if err != nil {
+		t.Fatalf("GenerateStatement failed: %v", err)
+	}
+
+	if stmt.PayoutID != payout.ID {
+		t.Errorf("expected PayoutID=%s, got %s", payout.ID, stmt.PayoutID)
+	}
+	if stmt.GrossAmount != 100000 {
+		t.Errorf("expected GrossAmount=100000, got %d", stmt.GrossAmount)
+	}
+	// Fee = 1.5% of 100000 = 1500
+	if stmt.FeeAmount != 1500 {
+		t.Errorf("expected FeeAmount=1500, got %d", stmt.FeeAmount)
+	}
+	// VAT = 15% of 1500 = 225
+	if stmt.TaxAmount != 225 {
+		t.Errorf("expected TaxAmount=225, got %d", stmt.TaxAmount)
+	}
+	// Net = 100000 - 1500 - 225 = 98275
+	if stmt.NetAmount != 98275 {
+		t.Errorf("expected NetAmount=98275, got %d", stmt.NetAmount)
+	}
+	if stmt.DownloadURL == "" {
+		t.Errorf("expected non-empty DownloadURL")
 	}
 }

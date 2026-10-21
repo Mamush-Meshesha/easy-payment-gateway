@@ -73,6 +73,7 @@ func main() {
 		api.POST("/simulate", handler.SimulateDispute)
 		api.GET("/:id", handler.GetDispute)
 		api.POST("/:id/evidence", handler.AddEvidence)
+		api.POST("/:id/evidence/presigned-url", handler.GetPresignedEvidenceURL)
 		api.POST("/:id/accept", handler.AcceptDispute)
 	}
 

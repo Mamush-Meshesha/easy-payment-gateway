@@ -43,4 +43,45 @@ router.put('/providers/:id', requireRole(['SUPER_ADMIN']) as any, (req, res, nex
   controller.updateProvider(req, res, next)
 );
 
+// Emergency Compliance Account Freeze
+router.post('/merchants/:id/freeze', requireRole(['SUPER_ADMIN']) as any, (req, res, next) =>
+  controller.freezeMerchant(req, res, next)
+);
+
+// Merchant Provider Routing Overrides
+router.get('/merchants/:id/providers', requireRole(['SUPER_ADMIN']) as any, (req, res, next) =>
+  controller.getMerchantProviders(req, res, next)
+);
+
+router.put('/merchants/:id/providers', requireRole(['SUPER_ADMIN']) as any, (req, res, next) =>
+  controller.updateMerchantProviders(req, res, next)
+);
+
+// Merchant Fee Schedules
+router.get('/merchants/:id/fees', requireRole(['SUPER_ADMIN']) as any, (req, res, next) =>
+  controller.getMerchantFees(req, res, next)
+);
+
+router.put('/merchants/:id/fees', requireRole(['SUPER_ADMIN']) as any, (req, res, next) =>
+  controller.updateMerchantFees(req, res, next)
+);
+
+// Admin KYC Review and Approvals
+router.get('/kyc', requireRole(['SUPER_ADMIN']) as any, (req, res, next) =>
+  controller.listKyc(req, res, next)
+);
+
+router.get('/kyc/:id', requireRole(['SUPER_ADMIN']) as any, (req, res, next) =>
+  controller.getKyc(req, res, next)
+);
+
+router.post('/kyc/:id/approve', requireRole(['SUPER_ADMIN']) as any, (req, res, next) =>
+  controller.approveKyc(req, res, next)
+);
+
+router.post('/kyc/:id/reject', requireRole(['SUPER_ADMIN']) as any, (req, res, next) =>
+  controller.rejectKyc(req, res, next)
+);
+
 export default router;
+

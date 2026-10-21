@@ -37,11 +37,11 @@ describe('MerchantConsumer', () => {
     await consumer.stop();
   });
 
-  it('should initialize and start consuming from merchant-events', async () => {
+  it('should initialize and start consuming from merchant.events', async () => {
     await consumer.start();
 
     expect(mockKafkaConsumerInstance.connect).toHaveBeenCalled();
-    expect(mockKafkaConsumerInstance.subscribe).toHaveBeenCalledWith('merchant-events', false);
+    expect(mockKafkaConsumerInstance.subscribe).toHaveBeenCalledWith('merchant.events', false);
     expect(mockKafkaConsumerInstance.start).toHaveBeenCalledWith(expect.any(Function));
   });
 
@@ -92,7 +92,7 @@ describe('MerchantConsumer', () => {
       expect(tx.processedEvent.create).toHaveBeenCalledWith({ data: { eventId: 'event-uuid' } });
     });
 
-    await messageHandler(mockPayload);
+    await messageHandler({ payload: mockPayload });
     expect(prisma.$transaction).toHaveBeenCalled();
   });
 
@@ -118,7 +118,7 @@ describe('MerchantConsumer', () => {
       expect(tx.user.findUnique).not.toHaveBeenCalled();
     });
 
-    await messageHandler(mockPayload);
+    await messageHandler({ payload: mockPayload });
     expect(prisma.$transaction).toHaveBeenCalled();
   });
 });

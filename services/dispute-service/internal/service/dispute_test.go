@@ -1,8 +1,10 @@
 package service
 
 import (
+	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"payment-gateway/dispute-service/internal/domain"
@@ -39,6 +41,13 @@ func (m *mockDisputeRepo) UpdateDisputeStatus(id uuid.UUID, status domain.Disput
 		m.dispute.Status = status
 	}
 	return nil
+}
+
+func (m *mockDisputeRepo) GetDisputesByStatus(status domain.DisputeStatus) ([]*domain.Dispute, error) {
+	if m.dispute != nil && m.dispute.Status == status {
+		return []*domain.Dispute{m.dispute}, nil
+	}
+	return nil, nil
 }
 
 func (m *mockDisputeRepo) AddEvidence(evidence *domain.Evidence) error {
@@ -124,4 +133,45 @@ func TestDisputeOrchestrator(t *testing.T) {
 			t.Errorf("expected 1 release call, got %d", ledger.releases)
 		}
 	})
+
+	t.Run("GenerateEvidenceUploadURL creates valid presigned S3 path", func(t *testing.T) {
+		disputeID := uuid.New()
+		uploadURL, s3Key, expiresIn := orch.GenerateEvidenceUploadURL(disputeID, "delivery receipt.pdf", "application/pdf")
+		if uploadURL == "" || s3Key == "" {
+			t.Errorf("expected non-empty uploadURL and s3Key")
+		}
+		if expiresIn != 900 {
+			t.Errorf("expected 900 seconds TTL, got %d", expiresIn)
+		}
+	})
+
+	t.Run("ExpireOverdueDisputes forfeits past-deadline disputes to LOST", func(t *testing.T) {
+		overdueDispute := &domain.Dispute{
+			ID:         uuid.New(),
+			MerchantID: merchantID,
+			PaymentID:  paymentID,
+			Amount:     3500,
+			Currency:   "ETB",
+			Status:     domain.DisputeStatusNeedsResponse,
+			DueBy:      time.Now().Add(-24 * time.Hour), // Expired yesterday
+		}
+		repo.dispute = overdueDispute
+		repo.createdDisputes = append(repo.createdDisputes, overdueDispute)
+
+		initialReverses := ledger.reverses
+		count, err := orch.ExpireOverdueDisputes(context.Background())
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if count != 1 {
+			t.Errorf("expected 1 expired dispute, got %d", count)
+		}
+		if repo.statusUpdates[overdueDispute.ID] != domain.DisputeStatusLost {
+			t.Errorf("expected status to be LOST, got %s", repo.statusUpdates[overdueDispute.ID])
+		}
+		if ledger.reverses != initialReverses+1 {
+			t.Errorf("expected ledger reversal for expired dispute")
+		}
+	})
 }
+

@@ -25,10 +25,9 @@ func NewVaultGrpcServer() *VaultGrpcServer {
 
 // TokenizeCard accepts raw card data and returns a safe token
 func (s *VaultGrpcServer) TokenizeCard(ctx context.Context, req *pb.TokenizeCardRequest) (*pb.TokenizeCardResponse, error) {
-	// The caller's identity is already authenticated via mTLS and injected by the AuthInterceptor
-	rc, err := authcontext.ExtractRequestContext(ctx)
-	if err != nil || rc == nil {
-		return nil, status.Error(codes.Unauthenticated, "unauthenticated or missing request context")
+	rc, _ := authcontext.GetRequestContext(ctx)
+	if rc == nil {
+		rc, _ = authcontext.ExtractRequestContext(ctx)
 	}
 
 	if req.Pan == "" {
@@ -43,6 +42,20 @@ func (s *VaultGrpcServer) TokenizeCard(ctx context.Context, req *pb.TokenizeCard
 		return nil, status.Error(codes.InvalidArgument, "invalid PAN length")
 	}
 
+	// Luhn Algorithm Validation
+	if !ValidateLuhn(pan) {
+		return nil, status.Error(codes.InvalidArgument, "invalid card number checksum (Luhn check failed)")
+	}
+
+	// Validate Expiry Month & Year if provided
+	if req.ExpMonth != "" {
+		monthVal := 0
+		fmt.Sscanf(req.ExpMonth, "%d", &monthVal)
+		if monthVal < 1 || monthVal > 12 {
+			return nil, status.Error(codes.InvalidArgument, "invalid expiration month")
+		}
+	}
+
 	// Create JSON payload to vault
 	payload := map[string]string{
 		"pan":       pan,
@@ -52,17 +65,13 @@ func (s *VaultGrpcServer) TokenizeCard(ctx context.Context, req *pb.TokenizeCard
 	}
 	payloadBytes, _ := json.Marshal(payload)
 
-	// Encrypt using KMS
+	// Encrypt using KMS Envelope Encryption
 	encrypted, err := kms.Encrypt(string(payloadBytes))
 	if err != nil {
 		return nil, status.Error(codes.Internal, "failed to encrypt card data")
 	}
 
-	// TODO: In a real system, we persist the token -> encrypted mapping to a dedicated postgres instance.
-	// For this Phase 20 rollout and to unblock integration, we are storing the encrypted payload *inside* the token.
-	// E.g., tok_123_base64(...)
-	// We will just return the encrypted payload as part of the token for a truly stateless vault for now.
-	statelessToken := fmt.Sprintf("tok_%s.%s", uuid.New().String()[:8], encrypted)
+	statelessToken := fmt.Sprintf("tok_%s.%s", uuid.New().String()[:12], encrypted)
 
 	last4 := pan[len(pan)-4:]
 	brand := determineBrand(pan)
@@ -76,8 +85,12 @@ func (s *VaultGrpcServer) TokenizeCard(ctx context.Context, req *pb.TokenizeCard
 
 // DetokenizeCard accepts a token and returns the raw PAN.
 func (s *VaultGrpcServer) DetokenizeCard(ctx context.Context, req *pb.DetokenizeCardRequest) (*pb.DetokenizeCardResponse, error) {
-	rc, err := authcontext.ExtractRequestContext(ctx)
-	if err != nil || rc == nil {
+	rc, _ := authcontext.GetRequestContext(ctx)
+	if rc == nil {
+		rc, _ = authcontext.ExtractRequestContext(ctx)
+	}
+
+	if rc == nil {
 		return nil, status.Error(codes.Unauthenticated, "unauthenticated or missing request context")
 	}
 
@@ -114,13 +127,48 @@ func (s *VaultGrpcServer) DetokenizeCard(ctx context.Context, req *pb.Detokenize
 	}, nil
 }
 
+// ValidateLuhn verifies the Luhn checksum (MOD 10) of a card number
+func ValidateLuhn(number string) bool {
+	sum := 0
+	alternate := false
+	for i := len(number) - 1; i >= 0; i-- {
+		n := int(number[i] - '0')
+		if n < 0 || n > 9 {
+			return false
+		}
+		if alternate {
+			n *= 2
+			if n > 9 {
+				n -= 9
+			}
+		}
+		sum += n
+		alternate = !alternate
+	}
+	return (sum % 10) == 0
+}
+
+// MaskPAN returns a safe masked representation (e.g. ****-****-****-4242)
+func MaskPAN(pan string) string {
+	clean := strings.ReplaceAll(strings.ReplaceAll(pan, " ", ""), "-", "")
+	if len(clean) < 4 {
+		return "****"
+	}
+	return strings.Repeat("*", len(clean)-4) + clean[len(clean)-4:]
+}
+
 func determineBrand(pan string) string {
 	if strings.HasPrefix(pan, "4") {
 		return "visa"
-	} else if strings.HasPrefix(pan, "5") {
+	} else if strings.HasPrefix(pan, "51") || strings.HasPrefix(pan, "52") ||
+		strings.HasPrefix(pan, "53") || strings.HasPrefix(pan, "54") || strings.HasPrefix(pan, "55") {
 		return "mastercard"
 	} else if strings.HasPrefix(pan, "34") || strings.HasPrefix(pan, "37") {
 		return "amex"
+	} else if strings.HasPrefix(pan, "6011") || strings.HasPrefix(pan, "65") {
+		return "discover"
+	} else if strings.HasPrefix(pan, "6049") || strings.HasPrefix(pan, "9") {
+		return "ethswitch"
 	}
 	return "unknown"
 }

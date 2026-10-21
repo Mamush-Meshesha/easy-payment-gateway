@@ -102,6 +102,18 @@ func (e *ReconciliationEngine) Run(ctx context.Context, jobID uuid.UUID, provide
 				return e.failJob(ctx, job, fmt.Errorf("failed to record status mismatch exception: %w", err))
 			}
 			isMatch = false
+		} else if pRec.Fee > 0 && lEntry.Fee > 0 {
+			// Check Fee Variance (Telecom tariff rounding / tiered pricing mismatch)
+			feeDiff := pRec.Fee - lEntry.Fee
+			if feeDiff < 0 {
+				feeDiff = -feeDiff
+			}
+			if feeDiff > 1 { // Tolerance threshold: > 0.01 ETB (1 minor unit)
+				if err := e.recordException(ctx, jobID, pTxID, &pid, domain.ExceptionFeeSkew, &pRec.Amount, &pRec.Currency, &lEntry.Amount, &lEntry.Currency); err != nil {
+					return e.failJob(ctx, job, fmt.Errorf("failed to record fee skew exception: %w", err))
+				}
+				isMatch = false
+			}
 		}
 
 		if isMatch {
@@ -111,13 +123,16 @@ func (e *ReconciliationEngine) Run(ctx context.Context, jobID uuid.UUID, provide
 		}
 	}
 
-	// Phase 4: Internal -> Provider Matching (Missing in Provider)
-	// We check if the ledger had entries that the provider file DID NOT have.
-	// Since we only fetched ledger entries matching the provider Tx IDs, we didn't catch the reverse.
-	// To do this properly, we must query the Ledger for ALL transactions on this ProviderID + Date,
-	// and see which ones are NOT in providerMap.
-	// We will implement this as a separate Ledger query in production.
-	// For this phase, we mock the `Missing in Provider` check assuming we fetched them.
+	// Phase 4: Internal -> Provider Matching (Timing Float: in Ledger, but not in Clearing Statement)
+	for lTxID, lEntry := range ledgerMap {
+		if _, exists := providerMap[lTxID]; !exists {
+			pid, _ := uuid.Parse(lEntry.ReferenceID)
+			if err := e.recordException(ctx, jobID, lTxID, &pid, domain.ExceptionTimingFloat, nil, nil, &lEntry.Amount, &lEntry.Currency); err != nil {
+				return e.failJob(ctx, job, fmt.Errorf("failed to record timing float exception: %w", err))
+			}
+			exceptionCount++
+		}
+	}
 
 	// Finalize Job
 	job.Status = domain.JobStatusCompleted

@@ -72,7 +72,11 @@ func (r *BillingRepositoryImpl) UpdateSubscriptionStatus(id uuid.UUID, status do
 func (r *BillingRepositoryImpl) GetDueSubscriptions(currentTime time.Time) ([]*domain.Subscription, error) {
 	var subs []*domain.Subscription
 	err := r.db.Preload("Plan").
-		Where("status = ?", domain.SubscriptionStatusActive).
+		Where("status IN ?", []domain.SubscriptionStatus{
+			domain.SubscriptionStatusActive,
+			domain.SubscriptionStatusTrialing,
+			domain.SubscriptionStatusPastDue,
+		}).
 		Where("current_period_end <= ?", currentTime).
 		Find(&subs).Error
 	return subs, err
@@ -108,4 +112,45 @@ func (r *BillingRepositoryImpl) GetInvoiceByPaymentID(paymentID uuid.UUID) (*dom
 		return nil, err
 	}
 	return &inv, nil
+}
+
+func (r *BillingRepositoryImpl) GetInvoice(id uuid.UUID) (*domain.Invoice, error) {
+	var inv domain.Invoice
+	if err := r.db.Preload("Subscription").First(&inv, "id = ?", id).Error; err != nil {
+		return nil, err
+	}
+	return &inv, nil
+}
+
+func (r *BillingRepositoryImpl) ListInvoices(merchantID uuid.UUID, limit, offset int) ([]*domain.Invoice, int64, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 20
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	query := r.db.Model(&domain.Invoice{})
+	if merchantID != uuid.Nil {
+		query = query.Where("merchant_id = ?", merchantID)
+	}
+	var total int64
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	var invoices []*domain.Invoice
+	if err := query.Limit(limit).Offset(offset).Order("created_at DESC").Find(&invoices).Error; err != nil {
+		return nil, 0, err
+	}
+	return invoices, total, nil
+}
+
+func (r *BillingRepositoryImpl) RecordInvoiceAttempt(invoiceID uuid.UUID, attemptCount int, nextRetryAt *time.Time, status domain.InvoiceStatus) error {
+	updates := map[string]interface{}{
+		"attempt_count": attemptCount,
+		"status":        status,
+	}
+	if nextRetryAt != nil {
+		updates["next_retry_at"] = nextRetryAt
+	}
+	return r.db.Model(&domain.Invoice{}).Where("id = ?", invoiceID).Updates(updates).Error
 }

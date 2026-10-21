@@ -39,6 +39,7 @@ type LedgerEntry struct {
 	ProviderID            string
 	ProviderTransactionID string
 	Amount                int64
+	Fee                   int64
 	Currency              string
 	EffectiveAt           string
 }

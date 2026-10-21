@@ -26,6 +26,9 @@ const (
 	ExceptionDuplicateProviderRec ExceptionType = "DUPLICATE_PROVIDER_RECORD"
 	ExceptionDuplicateInternalRec ExceptionType = "DUPLICATE_INTERNAL_RECORD"
 	ExceptionUnexpectedFee        ExceptionType = "UNEXPECTED_FEE"
+	ExceptionFeeSkew              ExceptionType = "FEE_SKEW"
+	ExceptionTimingFloat          ExceptionType = "TIMING_FLOAT"
+	ExceptionGhostSettlement      ExceptionType = "GHOST_SETTLEMENT"
 )
 
 type ExceptionStatus string
@@ -95,6 +98,8 @@ type ReconciliationExceptionAction struct {
 type ProviderRecord struct {
 	ProviderTransactionID string
 	Amount                int64
+	Fee                   int64
+	NetAmount             int64
 	Currency              string
 	Status                string
 	RawRowData            string // The original raw CSV row for debugging

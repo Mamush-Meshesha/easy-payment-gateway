@@ -19,7 +19,10 @@ func setupTestApp(t *testing.T) (*gorm.DB, domain.TransactionService) {
 	if err != nil {
 		t.Fatalf("failed to connect database: %v", err)
 	}
-	db.AutoMigrate(&domain.Transaction{}, &domain.OutboxEvent{})
+	domain.TablePrefix = ""
+	if err := db.AutoMigrate(&domain.Transaction{}, &domain.OutboxEvent{}); err != nil {
+		t.Fatalf("failed to auto migrate: %v", err)
+	}
 
 	repo := repository.NewTransactionRepository(db)
 	svc := service.NewTransactionService(repo)

@@ -1,8 +1,16 @@
 import React from 'react';
-import { createBrowserRouter } from 'react-router-dom';
+import { Outlet, createBrowserRouter } from 'react-router-dom';
 import PublicLayout from '../layouts/PublicLayout';
 import MerchantLayout from '../layouts/MerchantLayout';
 import ProtectedRoute from '../components/layout/ProtectedRoute';
+import { DevRoleSwitcher } from '../components/common/DevRoleSwitcher';
+
+const RootLayout: React.FC = () => (
+  <>
+    <Outlet />
+    <DevRoleSwitcher />
+  </>
+);
 
 // Lazy load pages for performance
 const Login = React.lazy(() => import('../pages/auth/Login'));
@@ -66,12 +74,19 @@ const Community = React.lazy(() => import('../pages/public/Community'));
 
 const Mock3dsChallenge = React.lazy(() => import('../pages/public/Mock3dsChallenge'));
 
+const Unauthorized = React.lazy(() => import('../pages/Unauthorized'));
+
 import { RouteErrorBoundary } from '../components/common/RouteErrorBoundary';
 
 export const router = createBrowserRouter([
   {
-    path: '/',
-    element: <PublicLayout />,
+    element: <RootLayout />,
+    errorElement: <RouteErrorBoundary />,
+    children: [
+      { path: '/unauthorized', element: <Unauthorized /> },
+      {
+        path: '/',
+        element: <PublicLayout />,
     errorElement: <RouteErrorBoundary />,
     children: [
       { index: true, element: <LandingPage /> },
@@ -171,8 +186,11 @@ export const router = createBrowserRouter([
           { path: 'preferences', element: <PreferencesTab /> },
           { path: 'payment-methods', element: <PaymentMethodsTab /> }
         ]
-      },    ],
+      },
+    ],
   },
   // Catch-all
   { path: '*', element: <div>404 Not Found</div> },
+    ],
+  },
 ]);

@@ -110,8 +110,23 @@ type PricingClient interface {
 	CalculateFee(ctx context.Context, merchantID uuid.UUID, paymentMethod string, amount int64, currency string) (*PricingResponse, error)
 }
 
+type PublicPaymentRequest struct {
+	PaymentID     uuid.UUID
+	PaymentMethod string
+	PhoneNumber   string
+	IPAddress     string
+}
+
+type PublicPaymentResponse struct {
+	PaymentID   uuid.UUID    `json:"id"`
+	Status      PaymentState `json:"status"`
+	CheckoutURL string       `json:"checkout_url,omitempty"`
+	Message     string       `json:"message,omitempty"`
+}
+
 type PaymentOrchestrator interface {
 	ProcessPayment(ctx context.Context, req *PaymentRequest, payloadHash string) (*PaymentResponse, error)
+	ProcessPublicPayment(ctx context.Context, req *PublicPaymentRequest) (*PublicPaymentResponse, error)
 	ResolvePaymentStatus(ctx context.Context, paymentID uuid.UUID, providerStatus string, providerID string, providerTransactionID string) error
 
 	ProcessRefund(ctx context.Context, req *RefundRequest, payloadHash string) (*RefundResponse, error)

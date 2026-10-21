@@ -42,7 +42,7 @@ redis_num_cache_clusters    = 2
 # Milestone 4: ECS Fargate Fleet & Cloud Map Service Discovery
 # ------------------------------------------------------------------------------
 enable_milestone4_ecs = true
-service_desired_count = 1
+service_desired_count = 0
 ecs_default_cpu       = 256
 ecs_default_memory    = 512
 

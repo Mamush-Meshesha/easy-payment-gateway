@@ -11,6 +11,7 @@ const CheckoutPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [paymentData, setPaymentData] = useState<any>(null);
   const [selectedMethod, setSelectedMethod] = useState('card');
+  const [phoneNumber, setPhoneNumber] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
 
@@ -61,26 +62,29 @@ const CheckoutPage: React.FC = () => {
         },
         body: JSON.stringify({
           paymentMethod: selectedMethod,
-          // cardDetails or phoneNumber would go here in a real app
+          phoneNumber: selectedMethod === 'telebirr' ? `+251${phoneNumber.replace(/^\+?251|^0/, '')}` : undefined,
         }),
       });
       
       if (!response.ok) {
-        throw new Error('Failed to process payment');
+        const errJson = await response.json().catch(() => ({}));
+        throw new Error(errJson.message || 'Failed to process payment');
       }
       
       const result = await response.json();
       if (result.status === 'SUCCEEDED') {
         setIsSuccess(true);
       } else if (result.status === 'REQUIRES_ACTION' && result.checkout_url) {
-        // Redirect to the 3DS2 Challenge URL
+        toast.loading('Redirecting to Telebirr H5 checkout...');
         window.location.href = result.checkout_url;
+      } else if (result.status === 'PENDING') {
+        toast.success(result.message || 'Payment prompt sent to phone. Please confirm on your device.');
       } else {
-        toast.error('Payment is still pending or failed: ' + result.status);
+        toast.error('Payment status: ' + (result.message || result.status));
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      toast.error('An error occurred while processing your payment. Please try again.');
+      toast.error(err.message || 'An error occurred while processing your payment. Please try again.');
     } finally {
       setIsProcessing(false);
     }
@@ -202,7 +206,14 @@ const CheckoutPage: React.FC = () => {
                   <label>Mobile Number</label>
                   <div className="phone-input-wrapper">
                     <span className="phone-prefix">+251</span>
-                    <input type="tel" placeholder="911 234 567" className="checkout-input phone-input" required />
+                    <input 
+                      type="tel" 
+                      placeholder="911 234 567" 
+                      className="checkout-input phone-input" 
+                      value={phoneNumber}
+                      onChange={(e) => setPhoneNumber(e.target.value)}
+                      required 
+                    />
                   </div>
                   <p className="input-hint">You will receive a prompt on your phone to confirm the payment.</p>
                 </div>

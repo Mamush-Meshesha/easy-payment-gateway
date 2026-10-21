@@ -5,6 +5,7 @@ import { GenerateApiKeyDto } from '../../src/dtos/merchant.dto';
 
 jest.mock('../../src/dal/prisma', () => ({
   prisma: {
+    merchant: { findUnique: jest.fn() },
     apiKey: { create: jest.fn(), findUnique: jest.fn(), update: jest.fn().mockReturnValue(Promise.resolve({})), updateMany: jest.fn() }
   }
 }));
@@ -19,6 +20,11 @@ describe('ApiKeyService', () => {
       const dto: GenerateApiKeyDto = { environment: 'LIVE', keyType: 'SECRET' };
       const merchantId = 'merch-1';
       
+      (prisma.merchant.findUnique as jest.Mock).mockResolvedValue({
+        id: merchantId,
+        status: 'ACTIVE'
+      });
+
       (prisma.apiKey.create as jest.Mock).mockResolvedValue({
         id: 'key-1',
         environment: 'LIVE',

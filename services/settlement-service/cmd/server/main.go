@@ -88,11 +88,7 @@ func main() {
 	})
 
 	settlementHandler := settlementhandler.NewSettlementHandler(settlementSvc)
-	internal := r.Group("/internal")
-	{
-		internal.POST("/settlements/trigger", settlementHandler.HandleTriggerSettlement)
-		internal.GET("/settlements/:id", settlementHandler.HandleGetSettlement)
-	}
+	settlementHandler.RegisterRoutes(r)
 
 	port := getEnv("PORT", "3010")
 	go func() {

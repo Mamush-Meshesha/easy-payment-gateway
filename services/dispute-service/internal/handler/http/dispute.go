@@ -2,6 +2,7 @@ package http
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -90,9 +91,46 @@ func (h *DisputeHandler) GetDispute(c *gin.Context) {
 	// Fetch evidence as well
 	evidence, _ := h.repo.ListEvidence(dispute.ID)
 
+	now := time.Now()
+	hoursRemaining := 0.0
+	if dispute.DueBy.After(now) {
+		hoursRemaining = dispute.DueBy.Sub(now).Hours()
+	}
+	isOverdue := now.After(dispute.DueBy)
+
 	c.JSON(http.StatusOK, gin.H{
-		"dispute":  dispute,
-		"evidence": evidence,
+		"dispute":        dispute,
+		"evidence":       evidence,
+		"hoursRemaining": hoursRemaining,
+		"isOverdue":      isOverdue,
+	})
+}
+
+type PresignedEvidenceURLRequest struct {
+	FileName string `json:"fileName" binding:"required"`
+	MimeType string `json:"mimeType" binding:"required"`
+}
+
+func (h *DisputeHandler) GetPresignedEvidenceURL(c *gin.Context) {
+	disputeIDStr := c.Param("id")
+	disputeID, err := uuid.Parse(disputeIDStr)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid dispute id"})
+		return
+	}
+
+	var req PresignedEvidenceURLRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	uploadURL, s3Key, expiresIn := h.orchestrator.GenerateEvidenceUploadURL(disputeID, req.FileName, req.MimeType)
+
+	c.JSON(http.StatusOK, gin.H{
+		"uploadUrl": uploadURL,
+		"s3Key":     s3Key,
+		"expiresIn": expiresIn,
 	})
 }
 

@@ -37,15 +37,27 @@ func (m *mockLedgerRepository) GetJournalEntriesByProviderReferences(ctx context
 	return nil, nil
 }
 
-func (m *mockLedgerRepository) ReserveFunds(ctx context.Context, merchantID uuid.UUID, currency string, amount int64, referenceID string) error {
+func (m *mockLedgerRepository) ReserveFunds(ctx context.Context, merchantID uuid.UUID, environment string, currency string, amount int64, referenceID string) error {
 	return nil
 }
 
-func (m *mockLedgerRepository) ReleaseReservedFunds(ctx context.Context, merchantID uuid.UUID, currency string, amount int64, originalReferenceID string) error {
+func (m *mockLedgerRepository) ReleaseReservedFunds(ctx context.Context, merchantID uuid.UUID, environment string, currency string, amount int64, originalReferenceID string) error {
 	return nil
 }
 
-func (m *mockLedgerRepository) CompleteSettlement(ctx context.Context, merchantID uuid.UUID, currency string, amount int64, originalReferenceID string) error {
+func (m *mockLedgerRepository) CompleteSettlement(ctx context.Context, merchantID uuid.UUID, environment string, currency string, amount int64, originalReferenceID string) error {
+	return nil
+}
+
+func (m *mockLedgerRepository) GetAccountsByMerchant(ctx context.Context, merchantID uuid.UUID, environment string, currency *string) ([]domain.Account, error) {
+	return nil, nil
+}
+
+func (m *mockLedgerRepository) GetLedgerEntriesPaginated(ctx context.Context, merchantID uuid.UUID, environment string, currency *string, limit int, afterCursor *string) ([]domain.JournalEntry, error) {
+	return nil, nil
+}
+
+func (m *mockLedgerRepository) FreezeAccounts(ctx context.Context, merchantID uuid.UUID) error {
 	return nil
 }
 

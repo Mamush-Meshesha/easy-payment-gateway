@@ -105,7 +105,12 @@ export const kycController = {
   submitKyc: async (req: Request, res: Response): Promise<void> => {
     try {
       const user = (req as any).user;
-      const merchantId = user?.roles?.find((r: any) => r.merchantId)?.merchantId;
+      const merchantId =
+        user?.merchantId ||
+        (Array.isArray(user?.roles) ? user.roles.find((r: any) => r?.merchantId)?.merchantId : undefined) ||
+        (req.body?.merchantId as string) ||
+        (req.query?.merchantId as string) ||
+        (req.headers['x-merchant-id'] as string);
       if (!merchantId) {
         res.status(401).json({ error: 'Unauthorized merchant context' });
         return;

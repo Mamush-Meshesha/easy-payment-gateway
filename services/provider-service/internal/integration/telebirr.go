@@ -49,24 +49,33 @@ func parsePublicKey(keyPEM string) (*rsa.PublicKey, error) {
 		return nil, nil // Return nil if not configured, allowing adapter to initialize but fail on use
 	}
 	keyPEM = strings.ReplaceAll(keyPEM, "\\n", "\n")
+	keyPEM = strings.TrimSpace(keyPEM)
+
+	var derBytes []byte
 	block, _ := pem.Decode([]byte(keyPEM))
-	if block == nil {
-		return nil, errors.New("failed to parse PEM block containing the public key")
-	}
-	pub, err := x509.ParsePKIXPublicKey(block.Bytes)
-	if err != nil {
-		// Fallback to PKCS1
-		pub, err = x509.ParsePKCS1PublicKey(block.Bytes)
+	if block != nil {
+		derBytes = block.Bytes
+	} else {
+		var err error
+		derBytes, err = base64.StdEncoding.DecodeString(keyPEM)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("failed to parse public key as PEM or base64: %w", err)
 		}
 	}
-	switch pub := pub.(type) {
-	case *rsa.PublicKey:
-		return pub, nil
-	default:
-		return nil, errors.New("key type is not RSA")
+
+	pub, err := x509.ParsePKIXPublicKey(derBytes)
+	if err == nil {
+		if rsaPub, ok := pub.(*rsa.PublicKey); ok {
+			return rsaPub, nil
+		}
 	}
+
+	rsaPub, err := x509.ParsePKCS1PublicKey(derBytes)
+	if err == nil {
+		return rsaPub, nil
+	}
+
+	return nil, errors.New("failed to parse public key: neither PKIX nor PKCS#1 RSA format")
 }
 
 func parsePrivateKey(keyPEM string) (*rsa.PrivateKey, error) {
@@ -74,24 +83,34 @@ func parsePrivateKey(keyPEM string) (*rsa.PrivateKey, error) {
 		return nil, nil
 	}
 	keyPEM = strings.ReplaceAll(keyPEM, "\\n", "\n")
+	keyPEM = strings.TrimSpace(keyPEM)
+
+	var derBytes []byte
 	block, _ := pem.Decode([]byte(keyPEM))
-	if block == nil {
-		return nil, errors.New("failed to parse PEM block containing the private key")
-	}
-	priv, err := x509.ParsePKCS8PrivateKey(block.Bytes)
-	if err != nil {
-		// Fallback to PKCS1
-		priv, err = x509.ParsePKCS1PrivateKey(block.Bytes)
+	if block != nil {
+		derBytes = block.Bytes
+	} else {
+		var err error
+		derBytes, err = base64.StdEncoding.DecodeString(keyPEM)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("failed to parse private key as PEM or base64: %w", err)
 		}
 	}
-	switch priv := priv.(type) {
-	case *rsa.PrivateKey:
-		return priv, nil
-	default:
-		return nil, errors.New("key type is not RSA")
+
+	priv, err := x509.ParsePKCS8PrivateKey(derBytes)
+	if err == nil {
+		if rsaPriv, ok := priv.(*rsa.PrivateKey); ok {
+			return rsaPriv, nil
+		}
 	}
+
+	// Fallback to PKCS1
+	rsaPriv, err := x509.ParsePKCS1PrivateKey(derBytes)
+	if err == nil {
+		return rsaPriv, nil
+	}
+
+	return nil, errors.New("failed to parse private key: neither PKCS#8 nor PKCS#1 RSA format")
 }
 
 func NewTelebirrAdapter(baseURL string) domain.ProviderAdapter {
@@ -105,8 +124,12 @@ func NewTelebirrAdapter(baseURL string) domain.ProviderAdapter {
 		log.Printf("[TELEBIRR] Warning: Failed to parse private key: %v", err)
 	}
 
-	if baseURL == "" {
-		baseURL = os.Getenv("TELEBIRR_BASE_URL")
+	if baseURL == "" || baseURL == "https://api.telebirr.example" {
+		if envURL := os.Getenv("TELEBIRR_BASE_URL"); envURL != "" {
+			baseURL = envURL
+		} else if envURL := os.Getenv("TELEBIRR_API_URL"); envURL != "" {
+			baseURL = envURL
+		}
 	}
 
 	cfg := TelebirrConfig{
@@ -173,6 +196,68 @@ func (a *TelebirrAdapter) encrypt(payload []byte) (string, error) {
 	}
 
 	return base64.StdEncoding.EncodeToString(encryptedData), nil
+}
+
+// VerifySignature verifies an RSA SHA256 signature against Telebirr's public key
+func (a *TelebirrAdapter) VerifySignature(payload string, signatureBase64 string) (bool, error) {
+	if a.config.PublicKey == nil {
+		return false, errors.New("telebirr public key not configured")
+	}
+	return VerifyRsaSha256Signature(payload, signatureBase64, a.config.PublicKey)
+}
+
+// DecryptPayload decrypts data encrypted with our public key using our private key
+func (a *TelebirrAdapter) DecryptPayload(encryptedBase64 string) ([]byte, error) {
+	if a.config.PrivateKey == nil {
+		return nil, errors.New("private key not configured")
+	}
+	return DecryptRsaPayload(encryptedBase64, a.config.PrivateKey)
+}
+
+// VerifyRsaSha256Signature verifies a SHA256withRSA signature against any RSA public key
+func VerifyRsaSha256Signature(payload string, signatureBase64 string, pubKey *rsa.PublicKey) (bool, error) {
+	if pubKey == nil {
+		return false, errors.New("public key is nil")
+	}
+	signature, err := base64.StdEncoding.DecodeString(signatureBase64)
+	if err != nil {
+		return false, fmt.Errorf("invalid base64 signature: %w", err)
+	}
+	hashed := sha256.Sum256([]byte(payload))
+	err = rsa.VerifyPKCS1v15(pubKey, crypto.SHA256, hashed[:], signature)
+	if err != nil {
+		return false, nil
+	}
+	return true, nil
+}
+
+// DecryptRsaPayload decrypts a base64 ciphertext using an RSA private key
+func DecryptRsaPayload(encryptedBase64 string, privKey *rsa.PrivateKey) ([]byte, error) {
+	if privKey == nil {
+		return nil, errors.New("private key is nil")
+	}
+	ciphertext, err := base64.StdEncoding.DecodeString(encryptedBase64)
+	if err != nil {
+		return nil, fmt.Errorf("failed to decode base64 ciphertext: %w", err)
+	}
+
+	keySize := privKey.Size()
+	var decryptedData []byte
+
+	for i := 0; i < len(ciphertext); i += keySize {
+		end := i + keySize
+		if end > len(ciphertext) {
+			end = len(ciphertext)
+		}
+
+		chunk, err := rsa.DecryptPKCS1v15(rand.Reader, privKey, ciphertext[i:end])
+		if err != nil {
+			return nil, fmt.Errorf("failed to decrypt chunk: %w", err)
+		}
+		decryptedData = append(decryptedData, chunk...)
+	}
+
+	return decryptedData, nil
 }
 
 // ApplyFabricToken fetches the authentication token required to make API calls to Telebirr.
@@ -255,8 +340,8 @@ func (a *TelebirrAdapter) InitiatePayment(ctx context.Context, paymentID string,
 	log.Printf("[TELEBIRR] Initiating payment request for PaymentID=%s, Amount=%d, Currency=%s\n", paymentID, amount, currency)
 
 	if a.config.AppID == "" {
-		log.Println("[TELEBIRR] Telebirr integration is missing credentials. Simulating SUCCESS for local MVP bypass.")
-		return "PENDING", nil
+		log.Println("[TELEBIRR] Telebirr credentials not configured. Returning checkout redirect for interactive simulation.")
+		return fmt.Sprintf("REDIRECT:https://easy-payment-gateway.vercel.app/checkout/telebirr-simulate?id=%s&amount=%d&currency=%s", paymentID, amount, currency), nil
 	}
 
 	// 1. Get Fabric Token
@@ -269,12 +354,13 @@ func (a *TelebirrAdapter) InitiatePayment(ctx context.Context, paymentID string,
 	timestamp := fmt.Sprintf("%d", time.Now().Unix())
 	nonceStr := uuid.New().String()
 
+	cleanOrderID := strings.ReplaceAll(paymentID, "-", "")
 	bizContent := map[string]interface{}{
 		"notify_url":            a.config.NotifyURL,
 		"trade_type":            "InApp",
 		"appid":                 a.config.AppID,
 		"merch_code":            a.config.ShortCode,
-		"merch_order_id":        paymentID,
+		"merch_order_id":        cleanOrderID,
 		"title":                 "Payment Request",
 		"total_amount":          amountStr,
 		"trans_currency":        "ETB",
@@ -283,6 +369,7 @@ func (a *TelebirrAdapter) InitiatePayment(ctx context.Context, paymentID string,
 		"payee_identifier":      a.config.ShortCode,
 		"payee_identifier_type": "04",
 		"payee_type":            "5000",
+		"redirect_url":          a.config.ReturnURL,
 	}
 
 	reqObj := map[string]interface{}{
@@ -327,20 +414,31 @@ func (a *TelebirrAdapter) InitiatePayment(ctx context.Context, paymentID string,
 		return "FAILED", fmt.Errorf("telebirr returned status %d", resp.StatusCode)
 	}
 
-	// Try to extract toPayUrl from response
+	// Try to extract toPayUrl or prepay_id from response
 	var respData struct {
-		Code interface{} `json:"code"`
-		Msg  string      `json:"msg"`
-		Data struct {
+		Code       interface{} `json:"code"`
+		Msg        string      `json:"msg"`
+		Result     string      `json:"result"`
+		Data       struct {
 			ToPayUrl string `json:"toPayUrl"`
 		} `json:"data"`
+		BizContent struct {
+			PrepayID     string `json:"prepay_id"`
+			MerchOrderID string `json:"merch_order_id"`
+		} `json:"biz_content"`
 	}
 
 	if err := json.Unmarshal(respBody, &respData); err == nil {
 		codeStr := fmt.Sprintf("%v", respData.Code)
-		log.Printf("[TELEBIRR_DEBUG] Parsed Code: %s, ToPayUrl: %s", codeStr, respData.Data.ToPayUrl)
-		if (codeStr == "200" || codeStr == "0") && respData.Data.ToPayUrl != "" {
-			return fmt.Sprintf("REDIRECT:%s", respData.Data.ToPayUrl), nil
+		log.Printf("[TELEBIRR_DEBUG] Parsed Code: %s, Result: %s, ToPayUrl: %s, PrepayID: %s", codeStr, respData.Result, respData.Data.ToPayUrl, respData.BizContent.PrepayID)
+		if codeStr == "200" || codeStr == "0" || respData.Result == "SUCCESS" {
+			if respData.Data.ToPayUrl != "" {
+				return fmt.Sprintf("REDIRECT:%s", respData.Data.ToPayUrl), nil
+			}
+			if respData.BizContent.PrepayID != "" {
+				toPayUrl := fmt.Sprintf("%s/payment/v1/toPayUrl?prepay_id=%s", a.config.BaseURL, respData.BizContent.PrepayID)
+				return fmt.Sprintf("REDIRECT:%s", toPayUrl), nil
+			}
 		}
 	} else {
 		log.Printf("[TELEBIRR] JSON Unmarshal error: %v", err)

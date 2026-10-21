@@ -6,6 +6,7 @@ import (
 	"io"
 	"payment-gateway/reconciliation-service/internal/domain"
 	"payment-gateway/reconciliation-service/internal/engine"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -28,7 +29,8 @@ func NewReconciliationService(repo domain.ReconciliationRepository, source domai
 func (s *ReconciliationServiceImpl) ProcessStatement(ctx context.Context, providerIDStr string, fileName string, fileHash string, reader io.Reader) (string, error) {
 	providerID, err := uuid.Parse(providerIDStr)
 	if err != nil {
-		return "", fmt.Errorf("invalid provider ID: %w", err)
+		// Fallback for human-readable provider codes (e.g. "TELEBIRR", "CBEBIRR") to deterministic UUIDv5
+		providerID = uuid.NewSHA1(uuid.NameSpaceDNS, []byte("provider."+strings.ToLower(providerIDStr)))
 	}
 
 	// 1. Parse CSV synchronously to ensure it's well-formed before creating the job

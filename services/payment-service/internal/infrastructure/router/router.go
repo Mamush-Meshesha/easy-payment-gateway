@@ -11,7 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func SetupRouter(paymentHandler *handlerhttp.PaymentHandler) *gin.Engine {
+func SetupRouter(paymentHandler *handlerhttp.PaymentHandler, linkHandlers ...*handlerhttp.PaymentLinkHandler) *gin.Engine {
 	r := gin.Default()
 
 	// ── Health ──────────────────────────────────────────────────────────────
@@ -49,10 +49,33 @@ func SetupRouter(paymentHandler *handlerhttp.PaymentHandler) *gin.Engine {
 		api.GET("/payments/:id", paymentHandler.HandleGetPayment)
 		api.POST("/payments/:id/refund", paymentHandler.HandleRefundPayment)
 
+		// ── Inbound Telecom Callbacks & Simulation ──
+		callbacks := api.Group("/payments/callbacks")
+		{
+			callbacks.GET("/health", paymentHandler.HandleCallbackHealth)
+			callbacks.POST("/telebirr", paymentHandler.HandleTelebirrCallback)
+			callbacks.POST("/cbebirr", paymentHandler.HandleCbebirrCallback)
+			callbacks.POST("/mpesa", paymentHandler.HandleMpesaCallback)
+			callbacks.POST("/simulate", paymentHandler.HandleSimulateCallback)
+		}
+
 		checkout := api.Group("/checkout")
 		{
 			checkout.GET("/payments/:id", paymentHandler.HandleGetPublicPayment)
 			checkout.POST("/payments/:id/process", paymentHandler.HandleProcessPublicPayment)
+		}
+
+		// ── Payment Links & QR Codes ──
+		if len(linkHandlers) > 0 && linkHandlers[0] != nil {
+			linkHandler := linkHandlers[0]
+			paymentLinks := api.Group("/payment-links")
+			{
+				paymentLinks.POST("", linkHandler.CreatePaymentLink)
+				paymentLinks.GET("", linkHandler.ListPaymentLinks)
+				paymentLinks.GET("/:id", linkHandler.GetPaymentLinkByID)
+				paymentLinks.PATCH("/:id/deactivate", linkHandler.DeactivatePaymentLink)
+			}
+			api.GET("/public/payment-links/:slug", linkHandler.GetPublicPaymentLink)
 		}
 	}
 

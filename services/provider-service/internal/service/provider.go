@@ -5,6 +5,7 @@ import (
 	"errors"
 	"payment-gateway/provider-service/internal/domain"
 	"payment-gateway/provider-service/internal/integration"
+	"strings"
 
 	"github.com/google/uuid"
 )
@@ -56,11 +57,36 @@ func (s *providerServiceImpl) CreateProvider(ctx context.Context, code, name str
 }
 
 func (s *providerServiceImpl) GetProvider(ctx context.Context, id string) (*domain.Provider, error) {
-	parsedID, err := uuid.Parse(id)
-	if err != nil {
-		return nil, domain.ErrInvalidInput
+	// 1. Try parsing as UUID
+	if parsedID, err := uuid.Parse(id); err == nil {
+		provider, err := s.repo.GetProviderByID(ctx, parsedID)
+		if err == nil && provider != nil {
+			return provider, nil
+		}
 	}
-	return s.repo.GetProviderByID(ctx, parsedID)
+
+	// 2. Try looking up by provider code (e.g. "telebirr", "cbebirr")
+	providerCode := strings.ToLower(id)
+	provider, err := s.repo.GetProviderByCode(ctx, providerCode)
+	if err == nil && provider != nil {
+		return provider, nil
+	}
+
+	// 3. Fallback for standard known provider codes or deterministic UUIDs
+	knownCodes := []string{"telebirr", "cbebirr", "awashpay", "mpesa", "card", "stripe", "cybersource", "ethswitch"}
+	for _, code := range knownCodes {
+		detUUID := uuid.NewSHA1(uuid.NameSpaceDNS, []byte("provider."+code)).String()
+		if providerCode == code || id == detUUID {
+			return &domain.Provider{
+				ID:     uuid.NewSHA1(uuid.NameSpaceDNS, []byte("provider."+code)),
+				Code:   code,
+				Name:   strings.ToUpper(code),
+				Status: domain.ProviderStatusActive,
+			}, nil
+		}
+	}
+
+	return nil, domain.ErrProviderNotFound
 }
 
 func (s *providerServiceImpl) ListProviders(ctx context.Context) ([]domain.Provider, error) {
@@ -85,7 +111,9 @@ func (s *providerServiceImpl) InitiatePayment(ctx context.Context, providerID st
 		case "awashpay":
 			adapter = integration.NewAwashPayAdapter("https://api.awashpay.example", "client-id", "secret")
 		case "mpesa":
-			adapter = integration.NewMPesaAdapter("https://api.safaricom.example", "consumer-key", "consumer-secret", "pass-key")
+			adapter = integration.NewMPesaAdapter("", "", "", "")
+		case "card", "stripe", "cybersource", "ethswitch":
+			adapter = integration.NewCardAcquiringAdapter(provider.Name)
 		default:
 			return "", errors.New("unsupported provider code")
 		}
@@ -112,7 +140,9 @@ func (s *providerServiceImpl) InitiateRefund(ctx context.Context, providerID str
 		case "awashpay":
 			adapter = integration.NewAwashPayAdapter("https://api.awashpay.example", "client-id", "secret")
 		case "mpesa":
-			adapter = integration.NewMPesaAdapter("https://api.safaricom.example", "consumer-key", "consumer-secret", "pass-key")
+			adapter = integration.NewMPesaAdapter("", "", "", "")
+		case "card", "stripe", "cybersource", "ethswitch":
+			adapter = integration.NewCardAcquiringAdapter(provider.Name)
 		default:
 			return "", errors.New("unsupported provider code")
 		}

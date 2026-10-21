@@ -19,8 +19,10 @@ type Transaction struct {
 	UpdatedAt             time.Time
 }
 
+var TablePrefix = "transaction."
+
 func (Transaction) TableName() string {
-	return "transaction.transactions"
+	return TablePrefix + "transactions"
 }
 
 type OutboxEvent struct {
@@ -32,7 +34,7 @@ type OutboxEvent struct {
 }
 
 func (OutboxEvent) TableName() string {
-	return "transaction.outbox_events"
+	return TablePrefix + "outbox_events"
 }
 
 func (o *OutboxEvent) SetPayload(v interface{}) error {

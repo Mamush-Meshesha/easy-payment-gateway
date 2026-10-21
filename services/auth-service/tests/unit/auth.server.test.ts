@@ -7,12 +7,15 @@ import bcrypt from 'bcryptjs';
 // but wait, we only export `startGrpcServer`. Let's mock grpc.Server and capture the implementation.
 
 jest.mock('@grpc/grpc-js', () => {
+  const actual = jest.requireActual('@grpc/grpc-js');
   return {
+    ...actual,
     Server: jest.fn().mockImplementation(() => ({
       addService: jest.fn(),
       bindAsync: jest.fn()
     })),
     ServerCredentials: {
+      ...actual.ServerCredentials,
       createInsecure: jest.fn()
     }
   };

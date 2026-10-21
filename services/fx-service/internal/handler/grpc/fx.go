@@ -4,74 +4,70 @@ import (
 	"context"
 	"time"
 
-	"github.com/google/uuid"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"payment-gateway/fx-service/internal/engine"
 	pb "payment-gateway/fx-service/proto"
 	authcontext "payment-gateway/go-grpc-auth"
 )
 
 type FxGrpcServer struct {
 	pb.UnimplementedFxServiceServer
+	engine *engine.FXEngine
 }
 
 func NewFxGrpcServer() *FxGrpcServer {
-	return &FxGrpcServer{}
+	return &FxGrpcServer{
+		engine: engine.NewFXEngine(),
+	}
+}
+
+func (s *FxGrpcServer) GetEngine() *engine.FXEngine {
+	return s.engine
 }
 
 func (s *FxGrpcServer) GetExchangeRate(ctx context.Context, req *pb.GetExchangeRateRequest) (*pb.GetExchangeRateResponse, error) {
-	rc, err := authcontext.ExtractRequestContext(ctx)
-	if err != nil || rc == nil {
-		return nil, status.Error(codes.Unauthenticated, "unauthenticated or missing request context")
+	rc, _ := authcontext.GetRequestContext(ctx)
+	if rc == nil {
+		rc, _ = authcontext.ExtractRequestContext(ctx)
 	}
 
 	if req.SourceCurrency == "" || req.TargetCurrency == "" {
 		return nil, status.Error(codes.InvalidArgument, "source and target currencies are required")
 	}
 
-	// Stub: In production this connects to Bloomberg/Fixer or a local Redis cache updated by a worker
-	var rate float64 = 1.0
-
-	if req.SourceCurrency == "USD" && req.TargetCurrency == "EUR" {
-		rate = 0.92
-	} else if req.SourceCurrency == "USD" && req.TargetCurrency == "ETB" {
-		rate = 57.50
-	} else if req.SourceCurrency == "EUR" && req.TargetCurrency == "USD" {
-		rate = 1.09
+	effectiveRate, _, err := s.engine.GetRate(req.SourceCurrency, req.TargetCurrency)
+	if err != nil {
+		return nil, status.Errorf(codes.NotFound, "unsupported currency pair: %v", err)
 	}
 
 	return &pb.GetExchangeRateResponse{
-		Rate:      rate,
+		Rate:      effectiveRate,
 		Timestamp: time.Now().Unix(),
-		Provider:  "mock-fx-provider",
+		Provider:  "nbe-interbank-fx",
 	}, nil
 }
 
 func (s *FxGrpcServer) LockExchangeRate(ctx context.Context, req *pb.LockExchangeRateRequest) (*pb.LockExchangeRateResponse, error) {
-	rc, err := authcontext.ExtractRequestContext(ctx)
-	if err != nil || rc == nil {
-		return nil, status.Error(codes.Unauthenticated, "unauthenticated or missing request context")
+	rc, _ := authcontext.GetRequestContext(ctx)
+	if rc == nil {
+		rc, _ = authcontext.ExtractRequestContext(ctx)
 	}
 
-	// Dynamic Currency Conversion (DCC) lock logic
-	resp, err := s.GetExchangeRate(ctx, &pb.GetExchangeRateRequest{
-		SourceCurrency: req.SourceCurrency,
-		TargetCurrency: req.TargetCurrency,
-	})
+	if req.SourceCurrency == "" || req.TargetCurrency == "" {
+		return nil, status.Error(codes.InvalidArgument, "source and target currencies are required")
+	}
+
+	quote, err := s.engine.LockRate(req.SourceCurrency, req.TargetCurrency, req.Amount)
 	if err != nil {
-		return nil, err
+		return nil, status.Errorf(codes.Internal, "failed to lock rate: %v", err)
 	}
-
-	// Lock the rate for 15 minutes
-	lockId := "fxlock_" + uuid.New().String()
-	expiresAt := time.Now().Add(15 * time.Minute).Unix()
-
-	// In production, we'd store `lockId -> rate` in Redis here.
 
 	return &pb.LockExchangeRateResponse{
-		LockId:    lockId,
-		Rate:      resp.Rate,
-		ExpiresAt: expiresAt,
+		LockId:    quote.LockID,
+		Rate:      quote.EffectiveRate,
+		ExpiresAt: quote.ExpiresAt.Unix(),
 	}, nil
 }
+

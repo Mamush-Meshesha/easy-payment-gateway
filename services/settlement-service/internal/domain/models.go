@@ -36,3 +36,37 @@ type Payout struct {
 	CreatedAt            time.Time   `json:"createdAt" gorm:"autoCreateTime"`
 	UpdatedAt            time.Time   `json:"updatedAt" gorm:"autoUpdateTime"`
 }
+
+// SettlementCalculation represents the itemized net financial breakdown for a settlement cycle
+type SettlementCalculation struct {
+	MerchantID       uuid.UUID `json:"merchantId"`
+	Currency         string    `json:"currency"`
+	GrossAmount      int64     `json:"grossAmount"`
+	GatewayFees      int64     `json:"gatewayFees"`
+	Refunds          int64     `json:"refunds"`
+	DisputeHolds     int64     `json:"disputeHolds"`
+	RollingReserve   int64     `json:"rollingReserve"`
+	ReleasedReserves int64     `json:"releasedReserves"`
+	NetPayout        int64     `json:"netPayout"`
+	ReserveRate      float64   `json:"reserveRate"`
+	PeriodStart      time.Time `json:"periodStart"`
+	PeriodEnd        time.Time `json:"periodEnd"`
+	TransactionCount int       `json:"transactionCount"`
+}
+
+// SettlementStatement represents the statement document metadata
+type SettlementStatement struct {
+	StatementID string    `json:"statementId"`
+	MerchantID  uuid.UUID `json:"merchantId"`
+	PeriodStart time.Time `json:"periodStart"`
+	PeriodEnd   time.Time `json:"periodEnd"`
+	Currency    string    `json:"currency"`
+	GrossAmount int64     `json:"grossAmount"`
+	FeeAmount   int64     `json:"feeAmount"`
+	TaxAmount   int64     `json:"taxAmount"`
+	NetAmount   int64     `json:"netAmount"`
+	PayoutID    uuid.UUID `json:"payoutId"`
+	Status      string    `json:"status"`
+	DownloadURL string    `json:"downloadUrl"`
+	GeneratedAt time.Time `json:"generatedAt"`
+}

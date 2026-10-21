@@ -25,6 +25,12 @@ func (m *MockRiskService) CreateRule(ctx context.Context, rule *domain.RiskRule)
 func (m *MockRiskService) GetActiveRules(ctx context.Context) ([]domain.RiskRule, error) {
 	return nil, nil
 }
+func (m *MockRiskService) GetAnalytics(ctx context.Context) (interface{}, error) {
+	return nil, nil
+}
+func (m *MockRiskService) RecordDecision(ctx context.Context, decision *domain.RiskDecision) error {
+	return nil
+}
 
 // Mock ML Client
 type MockMLClient struct {

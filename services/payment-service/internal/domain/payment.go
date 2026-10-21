@@ -42,12 +42,12 @@ type Payment struct {
 }
 
 type PaymentStateHistory struct {
-	ID         uuid.UUID    `gorm:"type:uuid;primary_key"`
+	ID         uuid.UUID    `gorm:"type:uuid;primaryKey"`
 	PaymentID  uuid.UUID    `gorm:"type:uuid;index"`
 	FromStatus PaymentState `gorm:"type:varchar(30)"`
 	ToStatus   PaymentState `gorm:"type:varchar(30);not null"`
 	Reason     string       `gorm:"type:varchar(255)"`
-	CreatedAt  time.Time
+	CreatedAt  time.Time    `gorm:"primaryKey;not null"`
 }
 
 type RefundState string

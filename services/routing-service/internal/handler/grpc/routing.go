@@ -7,47 +7,41 @@ import (
 	"google.golang.org/grpc/status"
 
 	authcontext "payment-gateway/go-grpc-auth"
+	"payment-gateway/routing-service/internal/engine"
 	pb "payment-gateway/routing-service/proto"
 )
 
 type RoutingGrpcServer struct {
 	pb.UnimplementedRoutingServiceServer
+	engine *engine.RoutingEngine
 }
 
 func NewRoutingGrpcServer() *RoutingGrpcServer {
-	return &RoutingGrpcServer{}
+	return &RoutingGrpcServer{
+		engine: engine.NewRoutingEngine(),
+	}
+}
+
+func (s *RoutingGrpcServer) GetEngine() *engine.RoutingEngine {
+	return s.engine
 }
 
 func (s *RoutingGrpcServer) DetermineRoute(ctx context.Context, req *pb.DetermineRouteRequest) (*pb.DetermineRouteResponse, error) {
-	rc, err := authcontext.ExtractRequestContext(ctx)
-	if err != nil || rc == nil {
-		return nil, status.Error(codes.Unauthenticated, "unauthenticated or missing request context")
+	rc, _ := authcontext.GetRequestContext(ctx)
+	if rc == nil {
+		rc, _ = authcontext.ExtractRequestContext(ctx)
 	}
 
 	if req.Bin == "" {
 		return nil, status.Error(codes.InvalidArgument, "BIN is required")
 	}
 
-	// Dynamic Routing Logic Stub
-	// In production, this would query a BIN database (like binlist) and evaluate historical provider success rates via reporting-service data.
-
-	providerId := "telebirr" // Default to telebirr
-	reason := "default_route"
-	var estimatedFee int32 = 100 // Example fee: 1.00
-
-	if req.Currency == "USD" || req.Currency == "EUR" {
-		providerId = "stripe"
-		reason = "currency_optimized_routing"
-		estimatedFee = 250 // Example fee: 2.50
-	} else if req.Currency == "ETB" {
-		providerId = "cbebirr" // Switch to CBE Birr or Telebirr depending on BIN or random heuristic for testing
-		reason = "local_acquirer_routing"
-		estimatedFee = 50 // Example fee: 0.50
-	}
+	route := s.engine.DetermineOptimalRoute(req.Bin, req.Currency, req.Amount, req.MerchantId)
 
 	return &pb.DetermineRouteResponse{
-		ProviderId:   providerId,
-		RouteReason:  reason,
-		EstimatedFee: estimatedFee,
+		ProviderId:   route.ProviderID,
+		RouteReason:  route.RouteReason,
+		EstimatedFee: route.EstimatedFee,
 	}, nil
 }
+

@@ -3,7 +3,7 @@ import { hashPassword, comparePassword } from '../utils/password.util';
 import { generateAccessToken, JwtPayload } from '@payment-gateway/shared-auth';
 import { generateRefreshToken, verifyAndConsumeRefreshToken } from '../utils/redis.util';
 import { LoginDto, RegisterInitialAdminDto, RegisterMerchantDto } from '../dtos/auth.dto';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'crypto';
 import { provisionMerchantViaGrpc } from './merchant.client';
 
 export class AuthService {
@@ -54,7 +54,7 @@ export class AuthService {
     }
 
     const hashedPassword = await hashPassword(data.password);
-    const merchantId = uuidv4();
+    const merchantId = randomUUID();
 
     const merchantRole = await prisma.role.upsert({
       where: { name: 'MERCHANT_OWNER' },

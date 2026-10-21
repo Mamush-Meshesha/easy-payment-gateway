@@ -5,8 +5,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
+	"strings"
+	"time"
 	apierrors "payment-gateway/go-apierrors"
 	"payment-gateway/payment-service/internal/domain"
 
@@ -351,17 +354,23 @@ func (h *PaymentHandler) HandleGetPublicPayment(c *gin.Context) {
 	})
 }
 
+type ProcessPublicPaymentBody struct {
+	PaymentMethod string `json:"paymentMethod"`
+	PhoneNumber   string `json:"phoneNumber"`
+}
+
 // HandleProcessPublicPayment is used by the frontend checkout page to finalize payment.
 //
 // @Summary      Process checkout payment
 // @Description  Finalizes a payment from the hosted checkout page.
 // @Tags         Checkout
 // @Produce      json
-// @Param        id  path  string  true  "Payment ID"
-// @Success      200  {object}  map[string]interface{}
-// @Failure      400  {object}  apierrors.APIError
-// @Failure      404  {object}  apierrors.APIError
-// @Failure      500  {object}  apierrors.APIError
+// @Param        id    path    string                   true  "Payment ID"
+// @Param        body  body    ProcessPublicPaymentBody false "Checkout parameters"
+// @Success      200   {object} domain.PublicPaymentResponse
+// @Failure      400   {object} apierrors.APIError
+// @Failure      404   {object} apierrors.APIError
+// @Failure      500   {object} apierrors.APIError
 // @Router       /checkout/payments/{id}/process [post]
 func (h *PaymentHandler) HandleProcessPublicPayment(c *gin.Context) {
 	paymentIDStr := c.Param("id")
@@ -371,32 +380,289 @@ func (h *PaymentHandler) HandleProcessPublicPayment(c *gin.Context) {
 		return
 	}
 
-	payment, err := h.orchestrator.GetPaymentByID(c.Request.Context(), paymentID)
+	var body ProcessPublicPaymentBody
+	_ = c.ShouldBindJSON(&body)
+
+	req := &domain.PublicPaymentRequest{
+		PaymentID:     paymentID,
+		PaymentMethod: body.PaymentMethod,
+		PhoneNumber:   body.PhoneNumber,
+		IPAddress:     c.ClientIP(),
+	}
+
+	res, err := h.orchestrator.ProcessPublicPayment(c.Request.Context(), req)
 	if err != nil {
-		apierrors.NotFound(c, apierrors.ErrCodePaymentNotFound, "No payment found with the provided ID")
+		if errors.Is(err, domain.ErrPaymentNotFound) {
+			apierrors.NotFound(c, apierrors.ErrCodePaymentNotFound, "No payment found with the provided ID")
+			return
+		}
+		log.Printf("[ERROR] ProcessPublicPayment failed: %v", err)
+		c.JSON(http.StatusUnprocessableEntity, gin.H{
+			"error":   "payment_processing_failed",
+			"message": err.Error(),
+		})
 		return
 	}
 
-	// In a real app, this endpoint would submit card details or phone number
-	// to the provider-service. Since provider-service is mocked to return PENDING,
-	// we simulate the async provider webhook callback here for the MVP.
-	if payment.Status == domain.StatePending || payment.Status == domain.StateUnknown || payment.Status == domain.StateRequiresAction {
-		// Simulate successful callback from provider
-		provID := "mock-prov-id"
-		if payment.ProviderID != nil {
-			provID = payment.ProviderID.String()
-		}
+	c.JSON(http.StatusOK, res)
+}
 
-		err = h.orchestrator.ResolvePaymentStatus(c.Request.Context(), payment.ID, "SUCCESS", provID, "txn-mock-12345")
-		if err != nil {
-			log.Printf("[ERROR] ResolvePaymentStatus failed: %v", err)
-			apierrors.InternalError(c, c.GetHeader("X-Trace-Id"))
-			return
+// TelebirrCallbackPayload represents the inbound webhook from Telebirr
+type TelebirrCallbackPayload struct {
+	Msisdn        string      `json:"msisdn"`
+	OutTradeNo    string      `json:"outTradeNo"`
+	TotalAmount   interface{} `json:"totalAmount"`
+	TradeDate     interface{} `json:"tradeDate"`
+	TradeNo       string      `json:"tradeNo"`
+	TradeStatus   string      `json:"tradeStatus"`
+	TransactionNo string      `json:"transactionNo"`
+	Sign          string      `json:"sign"`
+	SignType      string      `json:"sign_type"`
+}
+
+// HandleTelebirrCallback processes asynchronous payment outcome notifications from Telebirr
+func (h *PaymentHandler) HandleTelebirrCallback(c *gin.Context) {
+	var payload TelebirrCallbackPayload
+	if err := c.ShouldBindJSON(&payload); err != nil {
+		log.Printf("[TELEBIRR_CALLBACK] Failed to parse JSON payload: %v", err)
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "msg": "invalid payload format"})
+		return
+	}
+
+	tradeNo := payload.TradeNo
+	if tradeNo == "" {
+		tradeNo = payload.TransactionNo
+	}
+	log.Printf("[TELEBIRR_CALLBACK] Received notification: OutTradeNo=%s, TradeNo=%s, Status=%s", payload.OutTradeNo, tradeNo, payload.TradeStatus)
+
+	paymentID, err := uuid.Parse(payload.OutTradeNo)
+	if err != nil {
+		log.Printf("[TELEBIRR_CALLBACK] Invalid outTradeNo UUID: %s", payload.OutTradeNo)
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "msg": "invalid outTradeNo UUID"})
+		return
+	}
+
+	// Telebirr successful statuses: "Completed", "SUCCESS", "2"
+	statusUpper := strings.ToUpper(payload.TradeStatus)
+	isSuccess := statusUpper == "COMPLETED" || statusUpper == "SUCCESS" || statusUpper == "2"
+
+	targetStatus := "FAILED"
+	if isSuccess {
+		targetStatus = "SUCCESS"
+	}
+
+	telebirrProvID := "telebirr"
+	if err := h.orchestrator.ResolvePaymentStatus(c.Request.Context(), paymentID, targetStatus, telebirrProvID, tradeNo); err != nil {
+		log.Printf("[TELEBIRR_CALLBACK] Failed to resolve payment status for %s: %v", paymentID, err)
+		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "msg": "internal resolution error"})
+		return
+	}
+
+	log.Printf("[TELEBIRR_CALLBACK] Successfully resolved payment %s to %s", paymentID, targetStatus)
+	c.JSON(http.StatusOK, gin.H{
+		"code": 0,
+		"msg":  "success",
+	})
+}
+
+// CbebirrCallbackPayload represents the inbound webhook from CBE Birr
+type CbebirrCallbackPayload struct {
+	OrderId          string      `json:"orderId"`
+	CbeTransactionId string      `json:"cbeTransactionId"`
+	Amount           interface{} `json:"amount"`
+	Currency         string      `json:"currency"`
+	Status           string      `json:"status"`
+	Signature        string      `json:"signature"`
+}
+
+// HandleCbebirrCallback processes asynchronous payment outcome notifications from CBE Birr
+func (h *PaymentHandler) HandleCbebirrCallback(c *gin.Context) {
+	var payload CbebirrCallbackPayload
+	if err := c.ShouldBindJSON(&payload); err != nil {
+		log.Printf("[CBE_CALLBACK] Failed to parse JSON payload: %v", err)
+		c.JSON(http.StatusBadRequest, gin.H{"resultCode": "1", "resultMsg": "invalid payload format"})
+		return
+	}
+
+	log.Printf("[CBE_CALLBACK] Received notification: OrderId=%s, CbeTxId=%s, Status=%s", payload.OrderId, payload.CbeTransactionId, payload.Status)
+
+	paymentID, err := uuid.Parse(payload.OrderId)
+	if err != nil {
+		log.Printf("[CBE_CALLBACK] Invalid orderId UUID: %s", payload.OrderId)
+		c.JSON(http.StatusBadRequest, gin.H{"resultCode": "1", "resultMsg": "invalid orderId"})
+		return
+	}
+
+	statusUpper := strings.ToUpper(payload.Status)
+	isSuccess := statusUpper == "SUCCESS" || statusUpper == "COMPLETED"
+
+	targetStatus := "FAILED"
+	if isSuccess {
+		targetStatus = "SUCCESS"
+	}
+
+	cbeProvID := "cbebirr"
+	if err := h.orchestrator.ResolvePaymentStatus(c.Request.Context(), paymentID, targetStatus, cbeProvID, payload.CbeTransactionId); err != nil {
+		log.Printf("[CBE_CALLBACK] Failed to resolve payment status for %s: %v", paymentID, err)
+		c.JSON(http.StatusInternalServerError, gin.H{"resultCode": "1", "resultMsg": "internal error"})
+		return
+	}
+
+	log.Printf("[CBE_CALLBACK] Successfully resolved payment %s to %s", paymentID, targetStatus)
+	c.JSON(http.StatusOK, gin.H{
+		"resultCode": "0",
+		"resultMsg":  "SUCCESS",
+	})
+}
+
+// MpesaCallbackPayload represents the inbound STK Push callback from Safaricom Daraja
+type MpesaCallbackPayload struct {
+	PaymentID string `json:"paymentId,omitempty"` // For testing / enriched simulation
+	Body      struct {
+		StkCallback struct {
+			MerchantRequestID string      `json:"MerchantRequestID"`
+			CheckoutRequestID string      `json:"CheckoutRequestID"`
+			ResultCode        interface{} `json:"ResultCode"`
+			ResultDesc        string      `json:"ResultDesc"`
+			CallbackMetadata  *struct {
+				Item []struct {
+					Name  string      `json:"Name"`
+					Value interface{} `json:"Value"`
+				} `json:"Item"`
+			} `json:"CallbackMetadata"`
+		} `json:"stkCallback"`
+	} `json:"Body"`
+}
+
+// HandleMpesaCallback processes asynchronous payment outcome notifications from Safaricom Ethiopia M-PESA
+func (h *PaymentHandler) HandleMpesaCallback(c *gin.Context) {
+	var payload MpesaCallbackPayload
+	if err := c.ShouldBindJSON(&payload); err != nil {
+		log.Printf("[MPESA_CALLBACK] Failed to parse JSON payload: %v", err)
+		c.JSON(http.StatusBadRequest, gin.H{"ResultCode": 1, "ResultDesc": "invalid payload format"})
+		return
+	}
+
+	stk := payload.Body.StkCallback
+	log.Printf("[MPESA_CALLBACK] Received notification: CheckoutRequestID=%s, MerchantRequestID=%s, ResultCode=%v, Desc=%s",
+		stk.CheckoutRequestID, stk.MerchantRequestID, stk.ResultCode, stk.ResultDesc)
+
+	// 1. Resolve Payment ID from query param, payload, or request ID
+	paymentIDStr := c.Query("payment_id")
+	if paymentIDStr == "" {
+		paymentIDStr = c.Query("id")
+	}
+	if paymentIDStr == "" {
+		paymentIDStr = payload.PaymentID
+	}
+	if paymentIDStr == "" {
+		paymentIDStr = stk.MerchantRequestID
+	}
+
+	paymentID, err := uuid.Parse(paymentIDStr)
+	if err != nil {
+		log.Printf("[MPESA_CALLBACK] Failed to resolve valid payment UUID: '%s'", paymentIDStr)
+		c.JSON(http.StatusBadRequest, gin.H{"ResultCode": 1, "ResultDesc": "missing or invalid payment ID"})
+		return
+	}
+
+	// 2. Parse ResultCode: 0 is SUCCESS
+	resultCodeStr := fmt.Sprintf("%v", stk.ResultCode)
+	isSuccess := resultCodeStr == "0"
+
+	targetStatus := "FAILED"
+	if isSuccess {
+		targetStatus = "SUCCESS"
+	}
+
+	// 3. Extract M-Pesa Receipt Number from metadata if available
+	receiptNumber := stk.CheckoutRequestID
+	if stk.CallbackMetadata != nil {
+		for _, item := range stk.CallbackMetadata.Item {
+			if strings.EqualFold(item.Name, "MpesaReceiptNumber") {
+				if strVal := fmt.Sprintf("%v", item.Value); strVal != "" && strVal != "<nil>" {
+					receiptNumber = strVal
+				}
+				break
+			}
 		}
+	}
+	if receiptNumber == "" {
+		receiptNumber = fmt.Sprintf("mpesa-tx-%d", time.Now().Unix())
+	}
+
+	mpesaProvID := "mpesa"
+	if err := h.orchestrator.ResolvePaymentStatus(c.Request.Context(), paymentID, targetStatus, mpesaProvID, receiptNumber); err != nil {
+		log.Printf("[MPESA_CALLBACK] Failed to resolve payment status for %s: %v", paymentID, err)
+		c.JSON(http.StatusInternalServerError, gin.H{"ResultCode": 1, "ResultDesc": "internal resolution error"})
+		return
+	}
+
+	log.Printf("[MPESA_CALLBACK] Successfully resolved payment %s to %s (Receipt: %s)", paymentID, targetStatus, receiptNumber)
+	c.JSON(http.StatusOK, gin.H{
+		"ResultCode": 0,
+		"ResultDesc": "Accepted",
+	})
+}
+
+type SimulateCallbackRequest struct {
+	PaymentID              string `json:"paymentId" binding:"required"`
+	Status                 string `json:"status" binding:"required"` // SUCCESS or FAILED
+	Provider               string `json:"provider"`
+	ProviderTransactionID string `json:"providerTransactionId"`
+}
+
+// HandleSimulateCallback allows test/sandbox environments and integration tests to simulate webhook callbacks
+func (h *PaymentHandler) HandleSimulateCallback(c *gin.Context) {
+	var req SimulateCallbackRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		apierrors.BadRequest(c, apierrors.ErrCodeValidationFailed, err.Error())
+		return
+	}
+
+	paymentID, err := uuid.Parse(req.PaymentID)
+	if err != nil {
+		apierrors.BadRequest(c, apierrors.ErrCodeInvalidPaymentID, "Invalid payment ID UUID")
+		return
+	}
+
+	statusUpper := strings.ToUpper(req.Status)
+	if statusUpper != "SUCCESS" && statusUpper != "FAILED" {
+		apierrors.BadRequest(c, apierrors.ErrCodeValidationFailed, "status must be SUCCESS or FAILED")
+		return
+	}
+
+	prov := req.Provider
+	if prov == "" {
+		prov = "telebirr"
+	}
+	txID := req.ProviderTransactionID
+	if txID == "" {
+		txID = fmt.Sprintf("tx-sim-%d", time.Now().Unix())
+	}
+
+	if err := h.orchestrator.ResolvePaymentStatus(c.Request.Context(), paymentID, statusUpper, prov, txID); err != nil {
+		log.Printf("[SIMULATE_CALLBACK] Failed to resolve payment: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"status":  "SUCCEEDED",
-		"message": "Payment processed successfully",
+		"status":                statusUpper,
+		"paymentId":             paymentID.String(),
+		"provider":              prov,
+		"providerTransactionId": txID,
+		"message":               "Payment status resolved successfully via simulated callback",
 	})
 }
+
+// HandleCallbackHealth provides an operational probe for callback receivers
+func (h *PaymentHandler) HandleCallbackHealth(c *gin.Context) {
+	c.JSON(http.StatusOK, gin.H{
+		"status":    "healthy",
+		"component": "telecom-callback-receiver",
+		"telecoms":  []string{"TELEBIRR", "CBE_BIRR", "MPESA", "AWASH_PAY"},
+		"timestamp": time.Now().UTC().Format(time.RFC3339),
+	})
+}
+

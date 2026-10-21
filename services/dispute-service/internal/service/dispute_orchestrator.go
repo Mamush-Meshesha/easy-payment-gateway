@@ -1,8 +1,10 @@
 package service
 
 import (
+	"context"
 	"fmt"
 	"log"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -125,6 +127,42 @@ func (o *DisputeOrchestrator) ResolveDispute(disputeID uuid.UUID, won bool) erro
 		}
 		return nil
 	}
+}
+
+// ExpireOverdueDisputes auto-forfeits disputes where the 7-day response window passed
+func (o *DisputeOrchestrator) ExpireOverdueDisputes(ctx context.Context) (int, error) {
+	disputes, err := o.repo.GetDisputesByStatus(domain.DisputeStatusNeedsResponse)
+	if err != nil {
+		return 0, err
+	}
+
+	expiredCount := 0
+	now := time.Now()
+	for _, d := range disputes {
+		if now.After(d.DueBy) {
+			log.Printf("[DISPUTE] Dispute %s overdue (due %s). Auto-forfeiting to LOST.", d.ID, d.DueBy)
+			if err := o.repo.UpdateDisputeStatus(d.ID, domain.DisputeStatusLost); err != nil {
+				log.Printf("[ERROR] Failed to update overdue dispute %s: %v", d.ID, err)
+				continue
+			}
+			if o.ledgerClient != nil {
+				if err := o.ledgerClient.ReverseDisputeFunds(d.MerchantID, d.PaymentID, d.Amount, d.Currency); err != nil {
+					log.Printf("[WARN] Failed to reverse funds for overdue dispute %s: %v", d.ID, err)
+				}
+			}
+			expiredCount++
+		}
+	}
+	return expiredCount, nil
+}
+
+// GenerateEvidenceUploadURL simulates creating an S3 presigned PUT URL for uploading evidence
+func (o *DisputeOrchestrator) GenerateEvidenceUploadURL(disputeID uuid.UUID, fileName, mimeType string) (uploadURL, s3Key string, expiresIn int) {
+	cleanName := strings.ReplaceAll(fileName, " ", "_")
+	s3Key = fmt.Sprintf("disputes/%s/%s_%s", disputeID, uuid.New().String()[:8], cleanName)
+	uploadURL = fmt.Sprintf("https://s3.amazonaws.com/paymentgateway-evidence-vault/%s", s3Key)
+	expiresIn = 900 // 15 minutes
+	return uploadURL, s3Key, expiresIn
 }
 
 func (o *DisputeOrchestrator) GetDisputesByStatus(status domain.DisputeStatus) ([]*domain.Dispute, error) {

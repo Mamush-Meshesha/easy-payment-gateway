@@ -39,6 +39,11 @@ func (w *NetworkWorker) Start(ctx context.Context) {
 }
 
 func (w *NetworkWorker) pollNetworkAPIs(ctx context.Context) {
+	// First check and auto-forfeit overdue disputes (7-day regulatory response window expired)
+	if count, err := w.orchestrator.ExpireOverdueDisputes(ctx); err == nil && count > 0 {
+		log.Printf("NetworkWorker: Auto-forfeited %d overdue disputes past 7-day window", count)
+	}
+
 	// In a real Tier-1 integration, this would call VROL / MasterCom SOAP/REST endpoints.
 	// For this architecture demo, we occasionally check if there are any disputes
 	// stuck in "UNDER_REVIEW" and automatically simulate a network decision (WON/LOST).

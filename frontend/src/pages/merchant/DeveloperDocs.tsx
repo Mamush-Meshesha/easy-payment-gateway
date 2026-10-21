@@ -36,6 +36,13 @@ const DeveloperDocs: React.FC = () => {
             <Webhook size={18} />
             Webhook Verification
           </button>
+          <button 
+            className={`dev-docs-tab ${activeTab === ('telecom' as any) ? 'active' : ''}`}
+            onClick={() => setActiveTab('telecom' as any)}
+          >
+            <Terminal size={18} />
+            Telecom Drivers (Telebirr & CBE)
+          </button>
         </div>
 
         <div className="dev-docs-content">
@@ -148,6 +155,63 @@ app.post('/webhook', express.raw({ type: 'application/json' }), (req, res) => {
   }
 });`}</code>
               </pre>
+            </div>
+          )}
+
+          {activeTab === ('telecom' as any) && (
+            <div className="docs-section">
+              <h2>Telecom Drivers & Ethiopian Gateways</h2>
+              <p>
+                Our payment gateway features native integration with Ethiopia's primary mobile money and banking networks: 
+                <strong>Ethio Telecom (Telebirr)</strong> and <strong>Commercial Bank of Ethiopia (CBE Birr)</strong>.
+              </p>
+
+              <h3>1. Telebirr H5 / B2B Integration</h3>
+              <p>
+                Telebirr requests are cryptographically signed using <strong>RSA-SHA256</strong> with merchant private keys and payload content is encrypted via <strong>AES-128-CBC</strong>.
+              </p>
+              <div className="api-link-box">
+                <Terminal size={24} className="api-link-icon" />
+                <div className="api-link-content">
+                  <h4>Telebirr Callback Ingestion URL</h4>
+                  <code>POST /api/v1/payments/callbacks/telebirr</code>
+                  <p>Accepts raw encrypted notify payloads directly routed through AWS ALB.</p>
+                </div>
+              </div>
+
+              <h4 style={{ marginTop: '1.5rem' }}>Telebirr Payment Initiation Example</h4>
+              <pre className="code-block">
+                <code>{`const response = await fetch('/api/v1/payments', {
+  method: 'POST',
+  headers: {
+    'Authorization': 'Bearer sk_live_...',
+    'Content-Type': 'application/json'
+  },
+  body: JSON.stringify({
+    amount: 25000, // 250.00 ETB
+    currency: 'ETB',
+    paymentMethod: 'TELEBIRR',
+    customerPhone: '+251911234567',
+    returnUrl: 'https://merchant.et/checkout/success'
+  })
+});
+
+const { checkoutUrl, paymentId } = await response.json();
+// Redirect user to Telebirr H5 Web / App checkout portal`}</code>
+              </pre>
+
+              <h3 style={{ marginTop: '2rem' }}>2. CBE Birr USSD Push & Query Flow</h3>
+              <p>
+                CBE Birr supports instant USSD push triggers directly to the customer's phone. Requests use <strong>HMAC-SHA256</strong> signature authentication.
+              </p>
+              <div className="api-link-box">
+                <Terminal size={24} className="api-link-icon" />
+                <div className="api-link-content">
+                  <h4>CBE Birr Callback URL</h4>
+                  <code>POST /api/v1/payments/callbacks/cbebirr</code>
+                  <p>Inbound IPN notification endpoint with cryptographic HMAC verification.</p>
+                </div>
+              </div>
             </div>
           )}
         </div>
