@@ -18,6 +18,7 @@ const LandingPage = React.lazy(() => import('../pages/public/LandingPage'));
 const PricingPage = React.lazy(() => import('../pages/public/PricingPage'));
 const DashboardOverview = React.lazy(() => import('../pages/merchant/DashboardOverview'));
 const CheckoutPage = React.lazy(() => import('../pages/public/CheckoutPage'));
+const QrScanPage = React.lazy(() => import('../pages/public/QrScanPage'));
 const PaymentsList = React.lazy(() => import('../pages/merchant/PaymentsList'));
 const PaymentDetails = React.lazy(() => import('../pages/merchant/PaymentDetails'));
 const TransactionsList = React.lazy(() => import('../pages/merchant/TransactionsList'));
@@ -92,6 +93,8 @@ export const router = createBrowserRouter([
       { index: true, element: <LandingPage /> },
       { path: 'pricing', element: <PricingPage /> },
       { path: 'checkout/:paymentId', element: <CheckoutPage /> },
+      { path: 'scan', element: <QrScanPage /> },
+      { path: 'qr-scan', element: <QrScanPage /> },
       { path: 'mock-issuer/3ds2/challenge', element: <Mock3dsChallenge /> },
       
       { path: 'products/checkout', element: <OnlineCheckout /> },

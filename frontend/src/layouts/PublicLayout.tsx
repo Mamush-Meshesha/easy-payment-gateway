@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Outlet, Link } from 'react-router-dom';
-import { BookOpen, Code2, PlaySquare, Settings, Users, Terminal, Database, CreditCard, Link as LinkIcon, Smartphone, Shield, Laptop, Zap, PieChart, Globe, Building, ShoppingBag, Cloud, Rocket, LayoutDashboard } from 'lucide-react';
+import { BookOpen, Code2, PlaySquare, Settings, Users, Terminal, Database, CreditCard, Link as LinkIcon, Smartphone, Shield, Laptop, Zap, PieChart, Globe, Building, ShoppingBag, Cloud, Rocket, LayoutDashboard, QrCode } from 'lucide-react';
 import Footer from '@/components/layout/Footer';
 const PublicLayout: React.FC = () => {
   const [activeMenu, setActiveMenu] = useState<string | null>(null);
@@ -73,6 +73,10 @@ const PublicLayout: React.FC = () => {
             </div>
 
             <Link to="/pricing" style={{ cursor: 'pointer', textDecoration: 'none', color: '#111827' }}>Pricing</Link>
+            <Link to="/scan" style={{ cursor: 'pointer', textDecoration: 'none', color: '#059669', display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <QrCode size={16} />
+              Scan QR
+            </Link>
           </nav>
 
           {/* Center Logo */}
@@ -171,6 +175,7 @@ const PublicLayout: React.FC = () => {
               <Link to="/products/checkout" className="mega-menu-item"><div className="icon-box"><CreditCard size={18}/></div><div><h4>Online Checkout</h4><p>Accept cards and mobile money globally.</p></div></Link>
               <Link to="/products/payment-links" className="mega-menu-item"><div className="icon-box"><LinkIcon size={18}/></div><div><h4>Payment Links</h4><p>Get paid via WhatsApp, SMS, or email.</p></div></Link>
               <Link to="/products/qr-payments" className="mega-menu-item"><div className="icon-box"><Smartphone size={18}/></div><div><h4>QR Payments</h4><p>In-person contactless payments.</p></div></Link>
+              <Link to="/scan" className="mega-menu-item"><div className="icon-box"><QrCode size={18}/></div><div><h4>Scan &amp; Pay (Live)</h4><p>Scan a checkout QR code with your camera.</p></div></Link>
             </div>
             <div>
               <div style={{ fontSize: '0.75rem', fontWeight: 800, color: '#64748b', letterSpacing: '1px', marginBottom: '24px' }}>INFRASTRUCTURE</div>

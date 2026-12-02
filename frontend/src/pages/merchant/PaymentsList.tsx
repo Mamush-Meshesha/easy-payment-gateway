@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { CreditCard, Search, Filter, Download, ArrowLeftRight, X, Eye, Loader2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { apiFetch, apiFetchBlob } from '../../lib/api';
+import { QrCodeDisplay } from '../../components/common/QrCodeDisplay';
 import './DashboardShared.css';
 
 const PaymentsList: React.FC = () => {
@@ -360,11 +361,11 @@ const CreatePaymentModal: React.FC<{ onClose: () => void, onSuccess: () => void 
 
     try {
       // Direct call to gateway, requires API key and Idempotency-Key
-      const response = await fetch('/api/v1/payments', {
+      const data = await apiFetch('/api/v1/payments', {
         method: 'POST',
+        requireAuth: false,
         headers: {
-          'Content-Type': 'application/json',
-          'X-Api-Key': apiKey,
+          'X-Api-Key': apiKey.trim(),
           'Idempotency-Key': crypto.randomUUID(),
         },
         body: JSON.stringify({
@@ -378,12 +379,6 @@ const CreatePaymentModal: React.FC<{ onClose: () => void, onSuccess: () => void 
         })
       });
 
-      if (!response.ok) {
-        const err = await response.json().catch(() => ({}));
-        throw new Error(err.error || err.message || 'Failed to create payment');
-      }
-
-      const data = await response.json();
       setPaymentLink(`${window.location.origin}/checkout/${data.id}`);
     } catch (err: any) {
       setError(err.message || 'Failed to create payment link');
@@ -414,15 +409,23 @@ const CreatePaymentModal: React.FC<{ onClose: () => void, onSuccess: () => void 
           )}
 
           {paymentLink ? (
-            <div style={{ background: 'rgba(16, 185, 129, 0.1)', padding: '1rem', borderRadius: '8px', border: '1px solid rgba(16, 185, 129, 0.2)' }}>
-              <h3 style={{ color: '#10b981', fontSize: '0.9rem', marginBottom: '0.5rem' }}>Payment Link Generated!</h3>
-              <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '1rem' }}>
-                Share this link with your customer.
-              </p>
-              <div style={{ display: 'flex', gap: '0.5rem' }}>
-                <input type="text" className="dashboard-form-input" value={paymentLink} readOnly />
-                <button className="dashboard-primary-btn" onClick={copyToClipboard}>Copy</button>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              <div style={{ background: 'rgba(16, 185, 129, 0.1)', padding: '1rem', borderRadius: '8px', border: '1px solid rgba(16, 185, 129, 0.2)' }}>
+                <h3 style={{ color: '#10b981', fontSize: '0.9rem', marginBottom: '0.5rem' }}>Payment Link Generated!</h3>
+                <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '1rem' }}>
+                  Share this link or scan the QR code below to pay.
+                </p>
+                <div style={{ display: 'flex', gap: '0.5rem' }}>
+                  <input type="text" className="dashboard-form-input" value={paymentLink} readOnly />
+                  <button className="dashboard-primary-btn" onClick={copyToClipboard}>Copy</button>
+                </div>
               </div>
+              <QrCodeDisplay
+                value={paymentLink}
+                size={180}
+                title="Checkout QR Code"
+                subtitle="Customers can scan this QR at /scan to open hosted checkout."
+              />
             </div>
           ) : (
             <>

@@ -45,6 +45,7 @@ const Footer: React.FC = () => {
               <li><Link to="/products/checkout" className="hover:text-emerald-400 transition-colors">Online Checkout</Link></li>
               <li><Link to="/products/payment-links" className="hover:text-emerald-400 transition-colors">Payment Links</Link></li>
               <li><Link to="/products/qr-payments" className="hover:text-emerald-400 transition-colors">QR Payments</Link></li>
+              <li><Link to="/scan" className="hover:text-emerald-400 transition-colors">Scan QR to Pay</Link></li>
               <li><Link to="/products/radar" className="hover:text-emerald-400 transition-colors">Fraud Radar</Link></li>
               <li><Link to="/products/ledger" className="hover:text-emerald-400 transition-colors">Core Ledger</Link></li>
               <li><Link to="/products/settlements" className="hover:text-emerald-400 transition-colors">Settlements</Link></li>

@@ -15,63 +15,111 @@ const CheckoutPage: React.FC = () => {
   const [isProcessing, setIsProcessing] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
 
+  const [countdown, setCountdown] = useState<number | null>(null);
+
   useEffect(() => {
     const fetchPaymentInfo = async () => {
       try {
-        const data = await apiFetch(`/api/v1/checkout/payments/${paymentId}`);
+        const data = await apiFetch(`/api/v1/checkout/payments/${paymentId}`, {
+          requireAuth: false,
+        });
         
         setPaymentData({
           amount: data.amount,
           currency: data.currency || 'ETB',
-          merchantName: data.merchantName || 'Demo Merchant',
+          merchantName: data.merchantName || 'Merchant',
           status: data.status,
-          allowedPaymentMethods: data.allowedPaymentMethods || ['CARD']
+          allowedPaymentMethods: data.allowedPaymentMethods || ['CARD'],
+          returnUrl: data.returnUrl,
+          cancelUrl: data.cancelUrl,
         });
+
+        if (data.status === 'SUCCEEDED') {
+          setIsSuccess(true);
+        }
 
         if (data.paymentMethod) {
           setSelectedMethod(data.paymentMethod.toLowerCase() === 'telebirr' ? 'telebirr' : 'card');
         } else if (data.allowedPaymentMethods && data.allowedPaymentMethods.length > 0) {
           setSelectedMethod(data.allowedPaymentMethods[0].toLowerCase());
         }
-      } catch (err) {
-        // Fallback for missing or unroutable data (local dev)
-        setPaymentData({
-          amount: 150000,
-          currency: 'ETB',
-          merchantName: 'Premium Tech Store',
-          status: 'PENDING',
-          allowedPaymentMethods: ['CARD', 'TELEBIRR']
-        });
+      } catch (err: any) {
+        console.error('Failed to load payment checkout:', err);
+        toast.error('Unable to load payment details. Please check the checkout link.');
+        setPaymentData(null);
       } finally {
-        setTimeout(() => setIsLoading(false), 500);
+        setIsLoading(false);
       }
     };
 
     if (paymentId) fetchPaymentInfo();
   }, [paymentId]);
 
+  useEffect(() => {
+    if (isSuccess && paymentData?.returnUrl) {
+      setCountdown(3);
+      const timer = setInterval(() => {
+        setCountdown((prev) => {
+          if (prev === null || prev <= 1) {
+            clearInterval(timer);
+            handleReturnToMerchant();
+            return 0;
+          }
+          return prev - 1;
+        });
+      }, 1000);
+      return () => clearInterval(timer);
+    }
+  }, [isSuccess, paymentData?.returnUrl]);
+
+  const handleReturnToMerchant = () => {
+    if (paymentData?.returnUrl) {
+      try {
+        const redirectUrl = new URL(paymentData.returnUrl, window.location.origin);
+        redirectUrl.searchParams.set('payment_id', paymentId || '');
+        redirectUrl.searchParams.set('status', 'SUCCEEDED');
+        window.location.href = redirectUrl.toString();
+        return;
+      } catch (e) {
+        // Fallback for simple path
+        const separator = paymentData.returnUrl.includes('?') ? '&' : '?';
+        window.location.href = `${paymentData.returnUrl}${separator}payment_id=${paymentId}&status=SUCCEEDED`;
+        return;
+      }
+    }
+    window.history.back();
+  };
+
+  const handleCancelPayment = () => {
+    if (paymentData?.cancelUrl) {
+      try {
+        const redirectUrl = new URL(paymentData.cancelUrl, window.location.origin);
+        redirectUrl.searchParams.set('payment_id', paymentId || '');
+        redirectUrl.searchParams.set('status', 'CANCELLED');
+        window.location.href = redirectUrl.toString();
+        return;
+      } catch (e) {
+        const separator = paymentData.cancelUrl.includes('?') ? '&' : '?';
+        window.location.href = `${paymentData.cancelUrl}${separator}payment_id=${paymentId}&status=CANCELLED`;
+        return;
+      }
+    }
+    window.history.back();
+  };
+
   const handlePayment = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsProcessing(true);
     
     try {
-      const response = await fetch(`/api/v1/checkout/payments/${paymentId}/process`, {
+      const result = await apiFetch(`/api/v1/checkout/payments/${paymentId}/process`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        requireAuth: false,
         body: JSON.stringify({
           paymentMethod: selectedMethod,
           phoneNumber: selectedMethod === 'telebirr' ? `+251${phoneNumber.replace(/^\+?251|^0/, '')}` : undefined,
         }),
       });
-      
-      if (!response.ok) {
-        const errJson = await response.json().catch(() => ({}));
-        throw new Error(errJson.message || 'Failed to process payment');
-      }
-      
-      const result = await response.json();
       if (result.status === 'SUCCEEDED') {
         setIsSuccess(true);
       } else if (result.status === 'REQUIRES_ACTION' && result.checkout_url) {
@@ -98,6 +146,20 @@ const CheckoutPage: React.FC = () => {
     );
   }
 
+  if (!paymentData) {
+    return (
+      <div className="checkout-page-container">
+        <div className="checkout-success-container">
+          <h2 className="success-heading" style={{ color: '#ef4444' }}>Payment Session Error</h2>
+          <p className="success-subheading">Unable to load the requested payment session or it has expired.</p>
+          <button className="checkout-btn-secondary" onClick={() => window.history.back()}>
+            Go Back
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   if (isSuccess) {
     return (
       <div className="checkout-page-container">
@@ -118,8 +180,14 @@ const CheckoutPage: React.FC = () => {
               <span className="detail-value font-mono">{paymentId?.split('-')[0]}</span>
             </div>
           </div>
+
+          {countdown !== null && countdown > 0 && (
+            <p className="text-sm text-gray-500 mb-3" style={{ fontSize: '0.875rem', color: '#6b7280', margin: '0.75rem 0' }}>
+              Redirecting back to {paymentData.merchantName} in {countdown}s...
+            </p>
+          )}
           
-          <button className="checkout-btn-secondary" onClick={() => window.close()}>
+          <button className="checkout-btn-secondary" onClick={handleReturnToMerchant}>
             Return to merchant
           </button>
         </div>
@@ -134,7 +202,7 @@ const CheckoutPage: React.FC = () => {
         {/* Left Column: Summary */}
         <div className="checkout-summary-column">
           <div className="summary-header">
-            <button className="back-link">
+            <button className="back-link" onClick={handleCancelPayment}>
               <ChevronLeft size={16} /> Back
             </button>
             <div className="merchant-brand">{paymentData.merchantName}</div>

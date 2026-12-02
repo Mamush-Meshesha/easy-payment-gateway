@@ -48,6 +48,12 @@ export default function QrPayments() {
                   <ArrowRight className="ml-2 w-5 h-5 group-hover:translate-x-1 transition-transform" />
                 </Link>
               </Button>
+              <Button size="lg" variant="outline" className="border-purple-200 text-purple-700 bg-white hover:bg-purple-50 rounded-full px-8 h-14 font-bold text-base">
+                <Link to="/scan" className="flex items-center gap-2">
+                  <QrCode className="w-5 h-5" />
+                  Launch QR Scanner
+                </Link>
+              </Button>
             </motion.div>
           </motion.div>
 

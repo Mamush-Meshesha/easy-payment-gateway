@@ -1,8 +1,9 @@
 import toast from 'react-hot-toast';
 import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { ArrowLeft, CreditCard, Loader2 } from 'lucide-react';
+import { ArrowLeft, CreditCard, Loader2, Copy } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
+import { QrCodeDisplay } from '../../components/common/QrCodeDisplay';
 import './DashboardShared.css';
 
 const PaymentDetails: React.FC = () => {
@@ -151,10 +152,39 @@ const PaymentDetails: React.FC = () => {
           </div>
         </div>
 
-        <div className="dashboard-card" style={{ height: 'fit-content' }}>
-          <h3 style={{ fontSize: '1rem', fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '1rem' }}>Raw Data</h3>
-          <div style={{ background: 'var(--bg-secondary)', padding: '1rem', borderRadius: '8px', fontFamily: 'monospace', fontSize: '0.85rem', color: 'var(--text-primary)', wordBreak: 'break-all', overflow: 'auto', maxHeight: '400px' }}>
-            {JSON.stringify(payment, null, 2)}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+          {!isSuccess && (
+            <div className="dashboard-card" style={{ height: 'fit-content', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <h3 style={{ fontSize: '1rem', fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.5px', margin: 0 }}>Scan to Pay</h3>
+                <button
+                  type="button"
+                  className="dashboard-btn-secondary"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', padding: '0.35rem 0.65rem', fontSize: '0.75rem' }}
+                  onClick={() => {
+                    const url = `${window.location.origin}/checkout/${payment.id || payment.paymentId || payment.payment_id || id}`;
+                    navigator.clipboard.writeText(url);
+                    toast.success('Checkout URL copied');
+                  }}
+                >
+                  <Copy size={13} />
+                  Copy Link
+                </button>
+              </div>
+              <QrCodeDisplay
+                value={`${window.location.origin}/checkout/${payment.id || payment.paymentId || payment.payment_id || id}`}
+                size={180}
+                subtitle="Scan with /scan or mobile camera to complete payment."
+                downloadFileName={`easypay-${String(id).slice(0, 8)}.png`}
+              />
+            </div>
+          )}
+
+          <div className="dashboard-card" style={{ height: 'fit-content' }}>
+            <h3 style={{ fontSize: '1rem', fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '1rem' }}>Raw Data</h3>
+            <div style={{ background: 'var(--bg-secondary)', padding: '1rem', borderRadius: '8px', fontFamily: 'monospace', fontSize: '0.85rem', color: 'var(--text-primary)', wordBreak: 'break-all', overflow: 'auto', maxHeight: '400px' }}>
+              {JSON.stringify(payment, null, 2)}
+            </div>
           </div>
         </div>
       </div>
