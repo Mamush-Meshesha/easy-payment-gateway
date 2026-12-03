@@ -2,8 +2,6 @@ import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ShieldCheck,
-  CreditCard,
-  Smartphone,
   ArrowRight,
   Loader2,
   AlertTriangle,
@@ -12,12 +10,16 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { isValidUuid } from '@/lib/qrCheckout';
+import {
+  resolveCheckoutMethods,
+  type PaymentMethodDescriptor,
+} from '@/lib/paymentMethods';
 
 interface MerchantPayProfile {
   merchantId: string;
   merchantName: string;
   status: string;
-  allowedPaymentMethods: string[];
+  methods: PaymentMethodDescriptor[];
   defaultCurrency: string;
 }
 
@@ -30,9 +32,8 @@ interface FetchState {
 const PRESET_AMOUNTS = [50, 100, 250, 500, 1000];
 
 /**
- * Clean, mobile-first customer payment entry page opened by scanning a tenant's permanent QR code (`/pay/:merchantId`).
- * Any number of customers can scan the same merchant QR; each submission creates an isolated payment session
- * and redirects directly to `/checkout/:paymentId`.
+ * Clean, mobile-first customer amount entry page opened by scanning a tenant's permanent QR code (`/pay/:merchantId`).
+ * Payment method selection happens once on `/checkout/:paymentId` to avoid duplication.
  */
 const MerchantPayPage: React.FC = () => {
   const { merchantId } = useParams<{ merchantId?: string }>();
@@ -41,7 +42,6 @@ const MerchantPayPage: React.FC = () => {
   const [fetchState, setFetchState] = useState<FetchState | null>(null);
   const [amountMajor, setAmountMajor] = useState<string>('');
   const [currency, setCurrency] = useState<'ETB' | 'USD'>('ETB');
-  const [selectedMethod, setSelectedMethod] = useState<string>('');
   const [customerNote, setCustomerNote] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [submitError, setSubmitError] = useState<string>('');
@@ -60,9 +60,10 @@ const MerchantPayPage: React.FC = () => {
         if (!raw || typeof raw !== 'object' || typeof raw.merchantName !== 'string') {
           throw new Error('Merchant verification returned an invalid response.');
         }
-        const methods = Array.isArray(raw.allowedPaymentMethods)
-          ? raw.allowedPaymentMethods.filter((m: unknown): m is string => typeof m === 'string')
-          : ['TELEBIRR', 'CARD'];
+
+        const { methods } = resolveCheckoutMethods(
+          Array.isArray(raw.allowedPaymentMethods) ? raw.allowedPaymentMethods : ['TELEBIRR', 'CARD']
+        );
 
         setFetchState({
           forId: validId,
@@ -70,7 +71,7 @@ const MerchantPayPage: React.FC = () => {
             merchantId: raw.merchantId || validId,
             merchantName: raw.merchantName.trim(),
             status: raw.status || 'ACTIVE',
-            allowedPaymentMethods: methods.length > 0 ? methods : ['TELEBIRR', 'CARD'],
+            methods,
             defaultCurrency: raw.defaultCurrency || 'ETB',
           },
           error: '',
@@ -92,9 +93,6 @@ const MerchantPayPage: React.FC = () => {
   const profile = currentFetch?.profile ?? null;
   const isLoading = Boolean(validId && !currentFetch);
   const loadError = idError || currentFetch?.error || '';
-
-  const effectiveMethod =
-    selectedMethod || profile?.allowedPaymentMethods[0] || 'TELEBIRR';
 
   const parsedMajor = Number(amountMajor);
   const isValidAmount = Number.isFinite(parsedMajor) && parsedMajor > 0;
@@ -128,7 +126,6 @@ const MerchantPayPage: React.FC = () => {
           body: JSON.stringify({
             amount: amountMinor,
             currency,
-            paymentMethod: effectiveMethod,
             customerNote: customerNote.trim() || undefined,
           }),
         }
@@ -248,36 +245,6 @@ const MerchantPayPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Payment Method Picker */}
-              <div>
-                <div className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
-                  Payment Method
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  {profile.allowedPaymentMethods.map((method) => {
-                    const upper = method.toUpperCase();
-                    const active = effectiveMethod.toUpperCase() === upper;
-                    const isCard = upper === 'CARD';
-                    return (
-                      <button
-                        key={upper}
-                        type="button"
-                        disabled={isSubmitting}
-                        onClick={() => setSelectedMethod(upper)}
-                        className={`min-h-[46px] inline-flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-bold transition ${
-                          active
-                            ? 'border-emerald-600 bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600'
-                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                        }`}
-                      >
-                        {isCard ? <CreditCard size={15} /> : <Smartphone size={15} />}
-                        {isCard ? 'Card' : upper === 'TELEBIRR' ? 'Telebirr' : upper}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
               {/* Optional Reference / Note */}
               <div>
                 <label
@@ -313,19 +280,25 @@ const MerchantPayPage: React.FC = () => {
                 {isSubmitting ? (
                   <>
                     <Loader2 size={18} className="animate-spin" />
-                    Preparing Checkout...
+                    Opening Checkout...
                   </>
                 ) : (
                   <>
                     <span>
                       {isValidAmount
                         ? `Continue • ${parsedMajor.toFixed(2)} ${currency}`
-                        : 'Continue to Pay'}
+                        : 'Continue to Checkout'}
                     </span>
                     <ArrowRight size={18} />
                   </>
                 )}
               </button>
+
+              {profile.methods.length > 0 && (
+                <div className="text-center text-[11px] text-slate-500">
+                  Accepted: {profile.methods.map((m) => m.label).join(' • ')}
+                </div>
+              )}
 
               <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
                 <Lock size={12} />
@@ -340,4 +313,3 @@ const MerchantPayPage: React.FC = () => {
 };
 
 export default MerchantPayPage;
-
