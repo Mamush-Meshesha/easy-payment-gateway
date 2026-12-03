@@ -19,6 +19,8 @@ const PricingPage = React.lazy(() => import('../pages/public/PricingPage'));
 const DashboardOverview = React.lazy(() => import('../pages/merchant/DashboardOverview'));
 const CheckoutPage = React.lazy(() => import('../pages/public/CheckoutPage'));
 const QrScanPage = React.lazy(() => import('../pages/public/QrScanPage'));
+const QrPayPage = React.lazy(() => import('../pages/public/QrPayPage'));
+const QrTerminal = React.lazy(() => import('../pages/merchant/QrTerminal'));
 const PaymentsList = React.lazy(() => import('../pages/merchant/PaymentsList'));
 const PaymentDetails = React.lazy(() => import('../pages/merchant/PaymentDetails'));
 const TransactionsList = React.lazy(() => import('../pages/merchant/TransactionsList'));
@@ -95,6 +97,8 @@ export const router = createBrowserRouter([
       { path: 'checkout/:paymentId', element: <CheckoutPage /> },
       { path: 'scan', element: <QrScanPage /> },
       { path: 'qr-scan', element: <QrScanPage /> },
+      { path: 'qr', element: <QrPayPage /> },
+      { path: 'qr/:paymentId', element: <QrPayPage /> },
       { path: 'mock-issuer/3ds2/challenge', element: <Mock3dsChallenge /> },
       
       { path: 'products/checkout', element: <OnlineCheckout /> },
@@ -167,6 +171,7 @@ export const router = createBrowserRouter([
       { index: true, element: <DashboardOverview /> },
       { path: 'payments', element: <PaymentsList /> },
       { path: 'payments/:id', element: <PaymentDetails /> },
+      { path: 'qr-terminal', element: <QrTerminal /> },
       { path: 'transactions', element: <TransactionsList /> },
       { path: 'refunds', element: <RefundsList /> },
       { path: 'settlements', element: <SettlementsList /> },

@@ -8,6 +8,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { WaveBackground } from '@/components/ui/WaveBackground';
+import { QrCodeDisplay } from '@/components/common/QrCodeDisplay';
 
 const fadeIn: any = {
   hidden: { opacity: 0, y: 30 },
@@ -41,14 +42,14 @@ export default function QrPayments() {
               Transform your physical storefront. Generate dynamic QR codes for customers to scan and pay instantly using Telebirr, CBEBirr, or M-Pesa.
             </motion.p>
             
-            <motion.div variants={fadeIn} className="flex flex-col sm:flex-row gap-4">
-              <Button size="lg" className="bg-purple-600 hover:bg-purple-700 text-white rounded-full px-8 h-14 font-bold text-base shadow-lg shadow-purple-600/20 group">
-                <Link to="/login" className="flex items-center">
-                  Start Generating 
+            <motion.div variants={fadeIn} className="flex flex-wrap gap-3">
+              <Button size="lg" className="bg-purple-600 hover:bg-purple-700 text-white rounded-full px-7 h-14 font-bold text-base shadow-lg shadow-purple-600/20 group">
+                <Link to="/qr" className="flex items-center">
+                  Display Payment QR
                   <ArrowRight className="ml-2 w-5 h-5 group-hover:translate-x-1 transition-transform" />
                 </Link>
               </Button>
-              <Button size="lg" variant="outline" className="border-purple-200 text-purple-700 bg-white hover:bg-purple-50 rounded-full px-8 h-14 font-bold text-base">
+              <Button size="lg" variant="outline" className="border-purple-200 text-purple-700 bg-white hover:bg-purple-50 rounded-full px-7 h-14 font-bold text-base">
                 <Link to="/scan" className="flex items-center gap-2">
                   <QrCode className="w-5 h-5" />
                   Launch QR Scanner
@@ -85,8 +86,13 @@ export default function QrPayments() {
                 <div className="text-sm text-slate-500 mt-2 flex items-center gap-1"><Store size={14}/> Addis Coffee</div>
               </div>
               
-              <div className="w-24 h-24 bg-slate-50 border-2 border-dashed border-slate-200 rounded-xl flex items-center justify-center p-2">
-                <QrCode size={48} className="text-slate-800" strokeWidth={1.5} />
+              <div className="shrink-0">
+                <QrCodeDisplay
+                  value={`${typeof window !== 'undefined' ? window.location.origin : 'https://easy-payment-gateway.vercel.app'}/scan`}
+                  size={108}
+                  showDownload={false}
+                  compact
+                />
               </div>
             </div>
           </motion.div>

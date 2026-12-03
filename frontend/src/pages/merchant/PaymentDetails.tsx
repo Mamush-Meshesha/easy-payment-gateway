@@ -177,6 +177,15 @@ const PaymentDetails: React.FC = () => {
                 subtitle="Scan with /scan or mobile camera to complete payment."
                 downloadFileName={`easypay-${String(id).slice(0, 8)}.png`}
               />
+              <a
+                href={`/qr/${payment.id || payment.paymentId || payment.payment_id || id}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="dashboard-btn-secondary"
+                style={{ display: 'block', textAlign: 'center', marginTop: '0.75rem', textDecoration: 'none' }}
+              >
+                Open Fullscreen QR Screen
+              </a>
             </div>
           )}
 

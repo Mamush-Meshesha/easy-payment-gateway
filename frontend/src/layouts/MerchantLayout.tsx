@@ -24,7 +24,8 @@ import {
   X,
   ChevronLeft,
   ChevronRight,
-  BarChart3
+  BarChart3,
+  QrCode
 } from 'lucide-react';
 
 const MerchantLayout: React.FC = () => {
@@ -93,6 +94,7 @@ const MerchantLayout: React.FC = () => {
           <div className={`hidden lg:block h-px bg-slate-100 my-2 ${isCollapsed ? '' : 'hidden'}`}></div>
           
           <NavItem to="/dashboard/payments" icon={<CreditCard size={18} />} label="Payments" isCollapsed={isCollapsed} />
+          <NavItem to="/dashboard/qr-terminal" icon={<QrCode size={18} />} label="QR Terminal" isCollapsed={isCollapsed} />
           <NavItem to="/dashboard/transactions" icon={<Activity size={18} />} label="Transactions" isCollapsed={isCollapsed} />
           
           {user?.role !== 'MERCHANT_DEV' && (

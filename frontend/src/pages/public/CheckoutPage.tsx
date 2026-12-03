@@ -1,8 +1,9 @@
 import toast from 'react-hot-toast';
 import React, { useState, useEffect } from 'react';
-import { useParams } from 'react-router-dom';
-import { CreditCard, Smartphone, CheckCircle2, Lock, ChevronLeft } from 'lucide-react';
+import { Link, useParams } from 'react-router-dom';
+import { CreditCard, Smartphone, CheckCircle2, Lock, ChevronLeft, QrCode, ExternalLink } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
+import { QrCodeDisplay } from '../../components/common/QrCodeDisplay';
 import './Checkout.css';
 
 const CheckoutPage: React.FC = () => {
@@ -14,6 +15,7 @@ const CheckoutPage: React.FC = () => {
   const [phoneNumber, setPhoneNumber] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [showQrPanel, setShowQrPanel] = useState(false);
 
   const [countdown, setCountdown] = useState<number | null>(null);
 
@@ -222,6 +224,62 @@ const CheckoutPage: React.FC = () => {
               <span className="font-semibold">{paymentData.currency} {(paymentData.amount / 100).toFixed(2)}</span>
             </div>
           </div>
+
+          {paymentId && (
+            <div style={{ marginTop: '1.25rem' }}>
+              <button
+                type="button"
+                onClick={() => setShowQrPanel((prev) => !prev)}
+                style={{
+                  width: '100%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '0.5rem',
+                  padding: '0.75rem 1rem',
+                  borderRadius: '12px',
+                  border: '1px solid rgba(255, 255, 255, 0.14)',
+                  background: showQrPanel ? 'rgba(99, 102, 241, 0.22)' : 'rgba(255, 255, 255, 0.06)',
+                  color: '#e2e8f0',
+                  fontSize: '0.875rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                <QrCode size={16} />
+                {showQrPanel ? 'Hide Checkout QR Code' : 'Scan QR Code with Phone'}
+              </button>
+
+              {showQrPanel && (
+                <div style={{ marginTop: '0.85rem', display: 'flex', flexDirection: 'column', gap: '0.6rem', alignItems: 'center' }}>
+                  <QrCodeDisplay
+                    value={`${window.location.origin}/checkout/${paymentId}`}
+                    size={164}
+                    title="Scan to Open on Phone"
+                    downloadFileName={`easypay-checkout-${paymentId.slice(0, 8)}.png`}
+                    compact
+                  />
+                  <Link
+                    to={`/qr/${paymentId}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.35rem',
+                      color: '#a5b4fc',
+                      fontSize: '0.8rem',
+                      fontWeight: 600,
+                      textDecoration: 'none',
+                    }}
+                  >
+                    Open fullscreen QR display
+                    <ExternalLink size={13} />
+                  </Link>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Right Column: Payment Form */}

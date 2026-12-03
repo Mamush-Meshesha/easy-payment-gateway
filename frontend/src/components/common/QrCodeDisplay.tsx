@@ -8,6 +8,8 @@ interface QrCodeDisplayProps {
   title?: string;
   subtitle?: string;
   downloadFileName?: string;
+  showDownload?: boolean;
+  compact?: boolean;
 }
 
 /**
@@ -19,6 +21,8 @@ export const QrCodeDisplay: React.FC<QrCodeDisplayProps> = ({
   title,
   subtitle,
   downloadFileName = 'easypay-checkout-qr.png',
+  showDownload = true,
+  compact = false,
 }) => {
   const [qrState, setQrState] = useState<{
     forValue: string;
@@ -78,7 +82,11 @@ export const QrCodeDisplay: React.FC<QrCodeDisplayProps> = ({
   }
 
   return (
-    <div className="flex flex-col items-center gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <div
+      className={`flex flex-col items-center rounded-2xl border border-slate-200 bg-white shadow-sm ${
+        compact ? 'gap-2 p-2.5' : 'gap-3 p-5'
+      }`}
+    >
       {title && (
         <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
           <QrCode size={14} className="text-emerald-600" />
@@ -92,7 +100,7 @@ export const QrCodeDisplay: React.FC<QrCodeDisplayProps> = ({
           alt={title || 'Checkout QR Code'}
           width={size}
           height={size}
-          className="rounded-xl border border-slate-100 bg-white p-2"
+          className={`rounded-xl border border-slate-100 bg-white ${compact ? 'p-1' : 'p-2'}`}
         />
       ) : (
         <div
@@ -105,7 +113,7 @@ export const QrCodeDisplay: React.FC<QrCodeDisplayProps> = ({
         <p className="text-center text-xs text-slate-500 max-w-xs break-words">{subtitle}</p>
       )}
 
-      {dataUrl && (
+      {showDownload && dataUrl && (
         <a
           href={dataUrl}
           download={downloadFileName}

@@ -344,6 +344,7 @@ const CreatePaymentModal: React.FC<{ onClose: () => void, onSuccess: () => void 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [paymentLink, setPaymentLink] = useState('');
+  const [createdPaymentId, setCreatedPaymentId] = useState('');
 
   const handleSubmit = async () => {
     const parsedAmount = parseFloat(amount);
@@ -379,6 +380,7 @@ const CreatePaymentModal: React.FC<{ onClose: () => void, onSuccess: () => void 
         })
       });
 
+      setCreatedPaymentId(data.id);
       setPaymentLink(`${window.location.origin}/checkout/${data.id}`);
     } catch (err: any) {
       setError(err.message || 'Failed to create payment link');
@@ -424,8 +426,20 @@ const CreatePaymentModal: React.FC<{ onClose: () => void, onSuccess: () => void 
                 value={paymentLink}
                 size={180}
                 title="Checkout QR Code"
-                subtitle="Customers can scan this QR at /scan to open hosted checkout."
+                subtitle="Customers can scan this QR with their phone camera or at /scan to open hosted checkout."
+                downloadFileName={createdPaymentId ? `easypay-qr-${createdPaymentId.slice(0, 8)}.png` : undefined}
               />
+              {createdPaymentId && (
+                <a
+                  href={`/qr/${createdPaymentId}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="dashboard-btn-secondary"
+                  style={{ textAlign: 'center', textDecoration: 'none' }}
+                >
+                  Open Fullscreen Customer QR Screen (/qr/{createdPaymentId.slice(0, 8)}...)
+                </a>
+              )}
             </div>
           ) : (
             <>

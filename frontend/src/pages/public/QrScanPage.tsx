@@ -410,6 +410,15 @@ const QrScanPage: React.FC = () => {
           <p className="text-slate-600 text-base max-w-lg mx-auto">
             Point your camera at a merchant checkout QR code, upload a QR screenshot, or paste a payment link to verify and pay securely.
           </p>
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-3 text-sm">
+            <Link
+              to="/qr"
+              className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-white px-4 py-1.5 font-semibold text-emerald-700 hover:bg-emerald-50 transition-colors"
+            >
+              <QrCode size={15} />
+              Need a scannable QR code? Display / Generate QR →
+            </Link>
+          </div>
         </div>
 
         {/* Main Card */}
