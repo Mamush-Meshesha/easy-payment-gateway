@@ -20,6 +20,7 @@ const DashboardOverview = React.lazy(() => import('../pages/merchant/DashboardOv
 const CheckoutPage = React.lazy(() => import('../pages/public/CheckoutPage'));
 const QrScanPage = React.lazy(() => import('../pages/public/QrScanPage'));
 const QrPayPage = React.lazy(() => import('../pages/public/QrPayPage'));
+const MerchantPayPage = React.lazy(() => import('../pages/public/MerchantPayPage'));
 const QrTerminal = React.lazy(() => import('../pages/merchant/QrTerminal'));
 const PaymentsList = React.lazy(() => import('../pages/merchant/PaymentsList'));
 const PaymentDetails = React.lazy(() => import('../pages/merchant/PaymentDetails'));
@@ -87,6 +88,13 @@ export const router = createBrowserRouter([
     errorElement: <RouteErrorBoundary />,
     children: [
       { path: '/unauthorized', element: <Unauthorized /> },
+      // Standalone Clean Mobile-First Customer QR, Pay, Scanner & Checkout Pages (No Website Header/Footer)
+      { path: '/checkout/:paymentId', element: <CheckoutPage /> },
+      { path: '/pay/:merchantId', element: <MerchantPayPage /> },
+      { path: '/qr', element: <QrPayPage /> },
+      { path: '/qr/:id', element: <QrPayPage /> },
+      { path: '/scan', element: <QrScanPage /> },
+      { path: '/qr-scan', element: <QrScanPage /> },
       {
         path: '/',
         element: <PublicLayout />,
@@ -94,11 +102,6 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <LandingPage /> },
       { path: 'pricing', element: <PricingPage /> },
-      { path: 'checkout/:paymentId', element: <CheckoutPage /> },
-      { path: 'scan', element: <QrScanPage /> },
-      { path: 'qr-scan', element: <QrScanPage /> },
-      { path: 'qr', element: <QrPayPage /> },
-      { path: 'qr/:paymentId', element: <QrPayPage /> },
       { path: 'mock-issuer/3ds2/challenge', element: <Mock3dsChallenge /> },
       
       { path: 'products/checkout', element: <OnlineCheckout /> },

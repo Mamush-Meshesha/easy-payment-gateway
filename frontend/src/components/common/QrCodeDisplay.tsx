@@ -83,9 +83,10 @@ export const QrCodeDisplay: React.FC<QrCodeDisplayProps> = ({
 
   return (
     <div
-      className={`flex flex-col items-center rounded-2xl border border-slate-200 bg-white shadow-sm ${
-        compact ? 'gap-2 p-2.5' : 'gap-3 p-5'
+      className={`flex flex-col items-center rounded-2xl border border-slate-200 bg-white shadow-sm w-full ${
+        compact ? 'gap-2 p-2.5' : 'gap-3 p-4 sm:p-5'
       }`}
+      style={{ maxWidth: size + (compact ? 24 : 44) }}
     >
       {title && (
         <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
@@ -97,15 +98,16 @@ export const QrCodeDisplay: React.FC<QrCodeDisplayProps> = ({
       {dataUrl ? (
         <img
           src={dataUrl}
-          alt={title || 'Checkout QR Code'}
+          alt={title || 'EasyPay QR Code'}
           width={size}
           height={size}
-          className={`rounded-xl border border-slate-100 bg-white ${compact ? 'p-1' : 'p-2'}`}
+          className={`w-full h-auto aspect-square rounded-xl border border-slate-100 bg-white ${compact ? 'p-1' : 'p-2'}`}
+          style={{ maxWidth: size }}
         />
       ) : (
         <div
-          style={{ width: size, height: size }}
-          className="animate-pulse rounded-xl bg-slate-100"
+          style={{ maxWidth: size }}
+          className="w-full aspect-square animate-pulse rounded-xl bg-slate-100"
         />
       )}
 
@@ -117,7 +119,7 @@ export const QrCodeDisplay: React.FC<QrCodeDisplayProps> = ({
         <a
           href={dataUrl}
           download={downloadFileName}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
+          className="print:hidden inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
         >
           <Download size={14} />
           Download QR PNG

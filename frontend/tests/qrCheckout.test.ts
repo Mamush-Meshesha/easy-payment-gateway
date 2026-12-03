@@ -15,6 +15,24 @@ test('parses official Vercel checkout URL', () => {
   });
 });
 
+test('parses per-tenant static merchant QR URL (/pay/:merchantId and /qr/:merchantId)', () => {
+  const payUrl = parseQrCheckoutTarget(
+    `https://easy-payment-gateway.vercel.app/pay/${SAMPLE_UUID}`
+  );
+  assert.deepEqual(payUrl, {
+    kind: 'merchant_pay',
+    merchantId: SAMPLE_UUID,
+    payPath: `/pay/${SAMPLE_UUID}`,
+  });
+
+  const qrUrl = parseQrCheckoutTarget(`/qr/${SAMPLE_UUID}`);
+  assert.deepEqual(qrUrl, {
+    kind: 'merchant_pay',
+    merchantId: SAMPLE_UUID,
+    payPath: `/pay/${SAMPLE_UUID}`,
+  });
+});
+
 test('parses current host checkout URL cleanly', () => {
   const res = parseQrCheckoutTarget(
     `https://custom-preview.example.com/checkout/${SAMPLE_UUID}?utm_source=qr`,

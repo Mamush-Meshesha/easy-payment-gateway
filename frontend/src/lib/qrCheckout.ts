@@ -1,5 +1,10 @@
 export type ParsedQrTarget =
   | {
+      kind: 'merchant_pay';
+      merchantId: string;
+      payPath: string;
+    }
+  | {
       kind: 'checkout';
       paymentId: string;
       checkoutPath: string;
@@ -20,6 +25,11 @@ export type ParsedQrTarget =
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CHECKOUT_PATH_REGEX = /^\/checkout\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i;
+const MERCHANT_PAY_PATH_REGEX = /^\/(?:pay|qr)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i;
+
+export function isValidUuid(value: string): boolean {
+  return UUID_REGEX.test(value.trim());
+}
 
 const DEFAULT_ALLOWED_HOSTS = new Set([
   'easy-payment-gateway.vercel.app',
@@ -123,6 +133,23 @@ export function parseQrCheckoutTarget(
     };
   }
 
+  if (trimmed.startsWith('/pay/') || trimmed.startsWith('/qr/')) {
+    const pathOnly = trimmed.split('?')[0].split('#')[0];
+    const match = pathOnly.match(MERCHANT_PAY_PATH_REGEX);
+    if (!match) {
+      return {
+        kind: 'invalid',
+        reason: 'Invalid merchant ID format in QR path.',
+      };
+    }
+    const id = match[1].toLowerCase();
+    return {
+      kind: 'merchant_pay',
+      merchantId: id,
+      payPath: `/pay/${id}`,
+    };
+  }
+
   if (trimmed.startsWith('/checkout/')) {
     const pathOnly = trimmed.split('?')[0].split('#')[0];
     const match = pathOnly.match(CHECKOUT_PATH_REGEX);
@@ -150,7 +177,7 @@ export function parseQrCheckoutTarget(
   } catch {
     return {
       kind: 'invalid',
-      reason: 'Unrecognized QR format. Expected an EasyPay /checkout/<payment-id> URL or payment UUID.',
+      reason: 'Unrecognized QR format. Expected an EasyPay /pay/<merchant-id>, /checkout/<payment-id> URL, or UUID.',
     };
   }
 
@@ -174,15 +201,25 @@ export function parseQrCheckoutTarget(
     };
   }
 
-  const match = parsedUrl.pathname.match(CHECKOUT_PATH_REGEX);
-  if (!match) {
+  const merchantMatch = parsedUrl.pathname.match(MERCHANT_PAY_PATH_REGEX);
+  if (merchantMatch) {
+    const id = merchantMatch[1].toLowerCase();
     return {
-      kind: 'invalid',
-      reason: `URL path "${parsedUrl.pathname}" is not a valid /checkout/<payment-id> session.`,
+      kind: 'merchant_pay',
+      merchantId: id,
+      payPath: `/pay/${id}`,
     };
   }
 
-  const id = match[1].toLowerCase();
+  const checkoutMatch = parsedUrl.pathname.match(CHECKOUT_PATH_REGEX);
+  if (!checkoutMatch) {
+    return {
+      kind: 'invalid',
+      reason: `URL path "${parsedUrl.pathname}" is not a valid /pay/<merchant-id> or /checkout/<payment-id> session.`,
+    };
+  }
+
+  const id = checkoutMatch[1].toLowerCase();
   return {
     kind: 'checkout',
     paymentId: id,

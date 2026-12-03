@@ -30,6 +30,12 @@ interface CheckoutPreview {
   allowedPaymentMethods: string[];
 }
 
+interface MerchantQrPreview {
+  merchantId: string;
+  merchantName: string;
+  allowedPaymentMethods: string[];
+}
+
 interface BarcodeDetectorResult {
   rawValue?: string;
 }
@@ -123,6 +129,7 @@ const QrScanPage: React.FC = () => {
   const [scanError, setScanError] = useState<string>('');
   const [emvcoResult, setEmvcoResult] = useState<Extract<ParsedQrTarget, { kind: 'emvco' }> | null>(null);
   const [checkoutPreview, setCheckoutPreview] = useState<CheckoutPreview | null>(null);
+  const [merchantPreview, setMerchantPreview] = useState<MerchantQrPreview | null>(null);
   const [lastScannedText, setLastScannedText] = useState<string>('');
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -164,6 +171,7 @@ const QrScanPage: React.FC = () => {
       setScanError('');
       setEmvcoResult(null);
       setCheckoutPreview(null);
+      setMerchantPreview(null);
       const trimmedPayload = rawPayload.trim();
       lastScannedTextRef.current = trimmedPayload;
       setLastScannedText(trimmedPayload);
@@ -182,6 +190,38 @@ const QrScanPage: React.FC = () => {
         setEmvcoResult(parsed);
         toast.success('Decoded EMVCo Merchant QR payload');
         isProcessingScanRef.current = false;
+        return;
+      }
+
+      if (parsed.kind === 'merchant_pay') {
+        setIsValidatingSession(true);
+        try {
+          const data = await apiFetch(`/api/v1/checkout/merchants/${parsed.merchantId}`, {
+            requireAuth: false,
+          });
+          const preview: MerchantQrPreview = {
+            merchantId: data.merchantId || parsed.merchantId,
+            merchantName: data.merchantName || 'Merchant',
+            allowedPaymentMethods: Array.isArray(data.allowedPaymentMethods)
+              ? data.allowedPaymentMethods
+              : ['TELEBIRR', 'CARD'],
+          };
+          stopCamera();
+          setMerchantPreview(preview);
+          if (autoRedirect) {
+            toast.success(`Verified ${preview.merchantName} — opening payment page...`);
+            navigate(parsed.payPath);
+            return;
+          }
+        } catch (err: unknown) {
+          const message =
+            err instanceof Error ? err.message : 'Merchant QR could not be verified.';
+          setScanError(`Merchant verification failed: ${message}`);
+          toast.error('Merchant QR unavailable');
+        } finally {
+          setIsValidatingSession(false);
+          isProcessingScanRef.current = false;
+        }
         return;
       }
 
@@ -381,6 +421,7 @@ const QrScanPage: React.FC = () => {
     setScanError('');
     setEmvcoResult(null);
     setCheckoutPreview(null);
+    setMerchantPreview(null);
     setLastScannedText('');
     if (activeTab === 'camera') {
       void startCamera();
@@ -396,27 +437,27 @@ const QrScanPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 pt-28 pb-20 px-4 sm:px-6 font-sans">
-      <div className="mx-auto max-w-2xl">
-        {/* Header */}
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center gap-2 rounded-full bg-emerald-100 px-3.5 py-1.5 text-xs font-bold uppercase tracking-wider text-emerald-700 mb-4">
+    <div className="min-h-[100dvh] bg-slate-950 py-6 sm:py-10 px-4 font-sans flex flex-col items-center justify-center">
+      <div className="w-full max-w-lg">
+        {/* Clean Minimal Top Header (No website navbar) */}
+        <div className="text-center mb-5">
+          <div className="inline-flex items-center gap-2 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-3.5 py-1 text-xs font-bold uppercase tracking-wider text-emerald-400 mb-3">
             <QrCode size={14} />
-            Scan &amp; Pay
+            EasyPay Scanner
           </div>
-          <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 mb-3">
-            Scan EasyPay Checkout QR
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white mb-1.5">
+            Scan to Pay
           </h1>
-          <p className="text-slate-600 text-base max-w-lg mx-auto">
-            Point your camera at a merchant checkout QR code, upload a QR screenshot, or paste a payment link to verify and pay securely.
+          <p className="text-slate-400 text-xs sm:text-sm max-w-sm mx-auto">
+            Scan a merchant&apos;s QR code or upload a QR image to pay instantly.
           </p>
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-3 text-sm">
+          <div className="mt-3 flex justify-center">
             <Link
               to="/qr"
-              className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-white px-4 py-1.5 font-semibold text-emerald-700 hover:bg-emerald-50 transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800 transition-colors"
             >
-              <QrCode size={15} />
-              Need a scannable QR code? Display / Generate QR →
+              <QrCode size={14} className="text-emerald-400" />
+              Show My Merchant QR →
             </Link>
           </div>
         </div>
@@ -673,6 +714,46 @@ const QrScanPage: React.FC = () => {
                 <p className="text-xs text-slate-600">
                   This is a raw EMVCo bank/telecom QR string rather than an EasyPay hosted checkout URL. Scan it directly with your mobile money app (Telebirr/CBE Birr), or scan an EasyPay Checkout QR (`/checkout/&lt;paymentId&gt;`) to pay in-browser.
                 </p>
+              </div>
+            )}
+
+            {/* Verified Static Merchant QR Preview */}
+            {merchantPreview && (
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-5 space-y-4">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-emerald-800 font-bold">
+                    <CheckCircle2 size={18} className="text-emerald-600" />
+                    <span>Verified EasyPay Merchant</span>
+                  </div>
+                  <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-emerald-700 border border-emerald-200">
+                    STATIC QR
+                  </span>
+                </div>
+
+                <div className="rounded-xl bg-white p-4 border border-emerald-100">
+                  <div className="text-xs text-slate-500">Merchant</div>
+                  <div className="font-extrabold text-lg text-slate-900">
+                    {merchantPreview.merchantName}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/pay/${merchantPreview.merchantId}`)}
+                    className="flex-1 min-h-[46px] inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white shadow-sm hover:bg-emerald-700 transition-colors"
+                  >
+                    Enter Amount &amp; Pay
+                    <ArrowRight size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleReset}
+                    className="min-h-[46px] inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Scan Another
+                  </button>
+                </div>
               </div>
             )}
 
