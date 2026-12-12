@@ -4,7 +4,27 @@ import { generateAccessToken, JwtPayload } from '@payment-gateway/shared-auth';
 import { generateRefreshToken, verifyAndConsumeRefreshToken } from '../utils/redis.util';
 import { LoginDto, RegisterInitialAdminDto, RegisterMerchantDto } from '../dtos/auth.dto';
 import { randomUUID } from 'crypto';
-import { provisionMerchantViaGrpc } from './merchant.client';
+import { getMerchantSummary, provisionMerchantViaGrpc } from './merchant.client';
+
+export interface Membership {
+  merchantId: string;
+  role: string;
+  /** null when merchant-service could not be reached; the UI shows the id. */
+  merchantName: string | null;
+  merchantStatus: string | null;
+}
+
+/** The merchants a user can act for, with names for the workspace switcher. */
+async function buildMemberships(roles: Array<{ role: string; merchantId: string | null }>): Promise<Membership[]> {
+  const scoped = roles.filter((r): r is { role: string; merchantId: string } => Boolean(r.merchantId));
+  const summaries = await Promise.all(scoped.map((r) => getMerchantSummary(r.merchantId)));
+  return scoped.map((r, i) => ({
+    merchantId: r.merchantId,
+    role: r.role,
+    merchantName: summaries[i]?.name || null,
+    merchantStatus: summaries[i]?.status || null,
+  }));
+}
 
 export class AuthService {
   static async registerInitialAdmin(data: RegisterInitialAdminDto) {
@@ -104,13 +124,15 @@ export class AuthService {
     const accessToken = generateAccessToken(jwtPayload);
     const refreshToken = await generateRefreshToken(user.id);
 
+    const memberships = await buildMemberships(rolesPayload);
     return { 
       accessToken, 
       refreshToken, 
       user: { 
         id: user.id, 
         email: user.email, 
-        roles: rolesPayload 
+        roles: rolesPayload,
+        memberships
       } 
     };
   }
@@ -156,7 +178,8 @@ export class AuthService {
     const accessToken = generateAccessToken(payload);
     const refreshToken = await generateRefreshToken(user.id);
 
-    return { accessToken, refreshToken, user: { id: user.id, email: user.email, roles: rolesPayload } };
+    const memberships = await buildMemberships(rolesPayload);
+    return { accessToken, refreshToken, user: { id: user.id, email: user.email, roles: rolesPayload, memberships } };
   }
 
   static async refresh(refreshToken: string) {

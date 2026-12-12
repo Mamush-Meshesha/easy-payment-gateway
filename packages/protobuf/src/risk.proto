@@ -15,6 +15,7 @@ message CheckRiskRequest {
   string customer_id = 5;
   string ip_address = 6;
   string payment_method = 7;
+  string environment = 8; // TEST or LIVE
 }
 
 message CheckRiskResponse {

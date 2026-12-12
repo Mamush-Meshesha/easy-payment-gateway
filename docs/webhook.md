@@ -19,20 +19,16 @@ If a merchant's server returns a non-200 HTTP status code, or if the request tim
 
 ## Security & Signature (HMAC)
 
-To prove that a webhook originated from our gateway and the payload hasn't been tampered with, every webhook request includes an `X-Signature` header.
+To prove that a webhook originated from our gateway and the payload hasn't been tampered with, every webhook request includes an `X-Webhook-Signature` header: `t=<unix seconds>,v1=<hex>`.
 
 1. The signature is an HMAC-SHA256 hash.
 2. The key is the merchant's webhook secret (generated in their dashboard).
-3. The payload is the raw JSON body of the webhook.
+3. The signed content is `<t>.<raw JSON body>`, so the timestamp cannot be changed.
+4. Reject a `t` more than 5 minutes from now; that stops a captured webhook being replayed.
+5. While a secret is rotated the header carries two `v1=` entries; either may match.
 
-**Verification Example (Node.js)**:
+**Verification (Node.js SDK)**:
 ```javascript
-const crypto = require('crypto');
-const signature = crypto.createHmac('sha256', WEBHOOK_SECRET)
-                        .update(rawBody)
-                        .digest('hex');
-
-if (req.headers['x-signature'] !== signature) {
-    return res.status(401).send('Invalid Signature');
-}
+// Throws on a bad signature or a timestamp outside 300 seconds.
+gateway.webhooks.verifySignature(rawBody, req.headers['x-webhook-signature'], WEBHOOK_SECRET);
 ```

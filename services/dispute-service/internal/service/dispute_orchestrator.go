@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"strings"
@@ -12,46 +13,65 @@ import (
 	"payment-gateway/dispute-service/internal/domain"
 )
 
+// defaultResponseDays is the time to answer a dispute of a payment whose scheme
+// is not in routing-service's catalog.
+const defaultResponseDays = 7
+
 type DisputeOrchestrator struct {
-	repo         domain.DisputeRepository
-	ledgerClient domain.LedgerClient
+	repo     domain.DisputeRepository
+	ledger   domain.LedgerClient
+	payments domain.PaymentClient
+	schemes  domain.SchemeClient
 }
 
-func NewDisputeOrchestrator(repo domain.DisputeRepository, ledgerClient domain.LedgerClient) *DisputeOrchestrator {
-	return &DisputeOrchestrator{
-		repo:         repo,
-		ledgerClient: ledgerClient,
-	}
+func NewDisputeOrchestrator(repo domain.DisputeRepository, ledger domain.LedgerClient, payments domain.PaymentClient, schemes domain.SchemeClient) *DisputeOrchestrator {
+	return &DisputeOrchestrator{repo: repo, ledger: ledger, payments: payments, schemes: schemes}
 }
 
-func (o *DisputeOrchestrator) HandleIncomingDispute(merchantID, paymentID uuid.UUID, amount int64, currency string, reason domain.DisputeReason) (*domain.Dispute, error) {
-	dispute := &domain.Dispute{
-		ID:         uuid.Must(uuid.NewV7()),
-		PaymentID:  paymentID,
-		MerchantID: merchantID,
-		Amount:     amount,
-		Currency:   currency,
-		Reason:     reason,
-		Status:     domain.DisputeStatusNeedsResponse,
-		DueBy:      time.Now().Add(7 * 24 * time.Hour), // Merchant has 7 days to respond
+// HandleIncomingDispute opens a dispute of a payment and holds its amount from
+// the merchant. The payment decides who is disputed and what is held; a request
+// that says otherwise is refused. The scheme decides how long the merchant has.
+func (o *DisputeOrchestrator) HandleIncomingDispute(merchantID, paymentID uuid.UUID, environment string, amount int64, currency string, reason domain.DisputeReason) (*domain.Dispute, error) {
+	if environment != "LIVE" {
+		return nil, domain.ErrNotLive
 	}
-
-	if err := o.repo.CreateDispute(dispute); err != nil {
+	t, err := o.payments.DisputeTerms(paymentID, amount)
+	if err != nil {
+		return nil, err
+	}
+	if t.MerchantID != merchantID || t.Environment != environment || t.Currency != currency {
+		return nil, fmt.Errorf("%w: it is not this merchant's payment in %s", domain.ErrNotDisputable, currency)
+	}
+	scheme, days, err := o.schemes.DisputeRules(t)
+	if err != nil {
+		// The dispute must not be lost over this.
+		if !errors.Is(err, domain.ErrNoSchemeRules) {
+			log.Printf("[DISPUTE] payment %s: scheme rules: %v", paymentID, err)
+		}
+		scheme, days = "", defaultResponseDays
+	}
+	d := &domain.Dispute{
+		ID: uuid.Must(uuid.NewV7()), PaymentID: paymentID, MerchantID: merchantID, Environment: environment,
+		Amount: amount, Currency: currency, Reason: reason, Status: domain.DisputeStatusNeedsResponse,
+		DueBy: time.Now().AddDate(0, 0, days), Scheme: scheme,
+		HoldAmount: t.HoldAmount, HoldCurrency: t.HoldCurrency, FxRate: t.FxRate, MoneyState: domain.MoneyPending,
+	}
+	if err := o.repo.CreateDispute(d); err != nil {
 		return nil, fmt.Errorf("failed to create dispute: %w", err)
 	}
-
-	// Freeze funds in ledger (best-effort async; background sync worker reconciles)
-	if o.ledgerClient != nil {
-		if err := o.ledgerClient.FreezeDisputeFunds(merchantID, paymentID, amount, currency); err != nil {
-			log.Printf("[WARN] Dispute %s created, but failed to freeze ledger funds: %v", dispute.ID, err)
-		}
-	}
-
-	return dispute, nil
+	o.settleOrLater(d)
+	return d, nil
 }
 
 // SubmitEvidence transitions the dispute to UNDER_REVIEW
 func (o *DisputeOrchestrator) SubmitEvidence(disputeID uuid.UUID, fileName, s3Key, mimeType string) (*domain.Evidence, error) {
+	moved, err := o.repo.TransitionStatus(disputeID, domain.OpenStatuses, domain.DisputeStatusUnderReview)
+	if err != nil {
+		return nil, fmt.Errorf("failed to update dispute status: %w", err)
+	}
+	if !moved {
+		return nil, domain.ErrInvalidState
+	}
 	evidence := &domain.Evidence{
 		ID:        uuid.Must(uuid.NewV7()),
 		DisputeID: disputeID,
@@ -59,101 +79,146 @@ func (o *DisputeOrchestrator) SubmitEvidence(disputeID uuid.UUID, fileName, s3Ke
 		S3Key:     s3Key,
 		MimeType:  mimeType,
 	}
-
 	if err := o.repo.AddEvidence(evidence); err != nil {
 		return nil, fmt.Errorf("failed to add evidence: %w", err)
 	}
-
-	// Move status to under review
-	if err := o.repo.UpdateDisputeStatus(disputeID, domain.DisputeStatusUnderReview); err != nil {
-		return nil, fmt.Errorf("failed to update dispute status: %w", err)
-	}
-
 	return evidence, nil
 }
 
-// AcceptDispute means the merchant agrees with the chargeback, funds are immediately reversed.
+// AcceptDispute means the merchant agrees with the chargeback.
 func (o *DisputeOrchestrator) AcceptDispute(disputeID uuid.UUID) error {
-	dispute, err := o.repo.GetDispute(disputeID)
+	return o.decide(disputeID, domain.OpenStatuses, domain.DisputeStatusAccepted)
+}
+
+// ResolveDispute stores the scheme's decision.
+func (o *DisputeOrchestrator) ResolveDispute(disputeID uuid.UUID, won bool) error {
+	to := domain.DisputeStatusLost
+	if won {
+		to = domain.DisputeStatusWon
+	}
+	return o.decide(disputeID, domain.OpenStatuses, to)
+}
+
+// decide ends a dispute once (concurrent decisions cannot both count) and moves its money.
+func (o *DisputeOrchestrator) decide(disputeID uuid.UUID, from []domain.DisputeStatus, to domain.DisputeStatus) error {
+	moved, err := o.repo.TransitionStatus(disputeID, from, to)
 	if err != nil {
 		return err
 	}
-
-	if dispute.Status != domain.DisputeStatusNeedsResponse && dispute.Status != domain.DisputeStatusUnderReview {
-		return fmt.Errorf("dispute cannot be accepted in state %s", dispute.Status)
+	if !moved {
+		return domain.ErrInvalidState
 	}
-
-	if err := o.repo.UpdateDisputeStatus(disputeID, domain.DisputeStatusAccepted); err != nil {
+	d, err := o.repo.GetDispute(disputeID)
+	if err != nil {
 		return err
 	}
-
-	// Reverse the frozen funds to the provider network (best-effort async)
-	if o.ledgerClient != nil {
-		if err := o.ledgerClient.ReverseDisputeFunds(dispute.MerchantID, dispute.PaymentID, dispute.Amount, dispute.Currency); err != nil {
-			log.Printf("[WARN] Failed to reverse funds in ledger for dispute %s: %v", disputeID, err)
+	if d.MoneyState == domain.MoneyLegacy {
+		d.MoneyState, d.HoldAmount, d.HoldCurrency = domain.MoneyHeld, d.Amount, d.Currency
+		if err := o.repo.UpdateMoney(d); err != nil {
+			return err
 		}
 	}
-
+	o.settleOrLater(d)
 	return nil
 }
 
-// ResolveDispute is called (usually via webhook from Provider) when a dispute is won or lost.
-func (o *DisputeOrchestrator) ResolveDispute(disputeID uuid.UUID, won bool) error {
-	dispute, err := o.repo.GetDispute(disputeID)
-	if err != nil {
-		return err
-	}
-
-	if won {
-		if err := o.repo.UpdateDisputeStatus(disputeID, domain.DisputeStatusWon); err != nil {
-			return err
-		}
-		// Release funds back to merchant
-		if o.ledgerClient != nil {
-			if err := o.ledgerClient.ReleaseDisputeFunds(dispute.MerchantID, dispute.PaymentID, dispute.Amount, dispute.Currency); err != nil {
-				log.Printf("[WARN] Failed to release funds in ledger for dispute %s: %v", disputeID, err)
-			}
-		}
-		return nil
-	} else {
-		if err := o.repo.UpdateDisputeStatus(disputeID, domain.DisputeStatusLost); err != nil {
-			return err
-		}
-		// Reverse funds to provider
-		if o.ledgerClient != nil {
-			if err := o.ledgerClient.ReverseDisputeFunds(dispute.MerchantID, dispute.PaymentID, dispute.Amount, dispute.Currency); err != nil {
-				log.Printf("[WARN] Failed to reverse funds in ledger for dispute %s: %v", disputeID, err)
-			}
-		}
-		return nil
+// settleOrLater moves the money now; what fails is tried again by SettleMoney.
+func (o *DisputeOrchestrator) settleOrLater(d *domain.Dispute) {
+	if err := o.settle(d); err != nil {
+		log.Printf("[DISPUTE] %s: money is %s, will try again: %v", d.ID, d.MoneyState, err)
 	}
 }
 
-// ExpireOverdueDisputes auto-forfeits disputes where the 7-day response window passed
+// settle moves a dispute's money as far as it can: hold it, and once decided
+// release it to the merchant or pay it back.
+func (o *DisputeOrchestrator) settle(d *domain.Dispute) error {
+	if d.MoneyState == domain.MoneyPending {
+		if d.Status == domain.DisputeStatusWon {
+			return o.setMoney(d, domain.MoneyClosed) // nothing was held
+		}
+		// Priced again at each try: the rate and the balance move.
+		t, err := o.payments.DisputeTerms(d.PaymentID, d.Amount)
+		if err != nil {
+			return err
+		}
+		if !t.Covered {
+			return domain.ErrInsufficientFunds
+		}
+		d.HoldAmount, d.HoldCurrency, d.FxRate = t.HoldAmount, t.HoldCurrency, t.FxRate
+		if err := o.setMoney(d, domain.MoneyHolding); err != nil {
+			return err
+		}
+	}
+	if d.MoneyState == domain.MoneyHolding {
+		err := o.ledger.Hold(d)
+		if errors.Is(err, domain.ErrInsufficientFunds) {
+			if serr := o.setMoney(d, domain.MoneyPending); serr != nil {
+				return serr
+			}
+		}
+		if err != nil {
+			return err
+		}
+		if err := o.setMoney(d, domain.MoneyHeld); err != nil {
+			return err
+		}
+	}
+	if d.MoneyState != domain.MoneyHeld || d.Status.Open() {
+		return nil
+	}
+	move := o.ledger.Reverse
+	if d.Status == domain.DisputeStatusWon {
+		move = o.ledger.Release
+	}
+	if err := move(d); err != nil {
+		return err
+	}
+	return o.setMoney(d, domain.MoneyClosed)
+}
+
+func (o *DisputeOrchestrator) setMoney(d *domain.Dispute, to domain.MoneyState) error {
+	before := d.MoneyState
+	d.MoneyState = to
+	if err := o.repo.UpdateMoney(d); err != nil {
+		d.MoneyState = before
+		return err
+	}
+	return nil
+}
+
+// SettleMoney goes on with the disputes whose money did not move yet.
+func (o *DisputeOrchestrator) SettleMoney(limit int) error {
+	disputes, err := o.repo.ListUnsettled(limit)
+	if err != nil {
+		return err
+	}
+	for _, d := range disputes {
+		o.settleOrLater(d)
+	}
+	return nil
+}
+
+// ExpireOverdueDisputes forfeits disputes the merchant did not answer in time.
 func (o *DisputeOrchestrator) ExpireOverdueDisputes(ctx context.Context) (int, error) {
 	disputes, err := o.repo.GetDisputesByStatus(domain.DisputeStatusNeedsResponse)
 	if err != nil {
 		return 0, err
 	}
-
-	expiredCount := 0
+	expired := 0
 	now := time.Now()
 	for _, d := range disputes {
-		if now.After(d.DueBy) {
-			log.Printf("[DISPUTE] Dispute %s overdue (due %s). Auto-forfeiting to LOST.", d.ID, d.DueBy)
-			if err := o.repo.UpdateDisputeStatus(d.ID, domain.DisputeStatusLost); err != nil {
-				log.Printf("[ERROR] Failed to update overdue dispute %s: %v", d.ID, err)
-				continue
-			}
-			if o.ledgerClient != nil {
-				if err := o.ledgerClient.ReverseDisputeFunds(d.MerchantID, d.PaymentID, d.Amount, d.Currency); err != nil {
-					log.Printf("[WARN] Failed to reverse funds for overdue dispute %s: %v", d.ID, err)
-				}
-			}
-			expiredCount++
+		if !now.After(d.DueBy) {
+			continue
 		}
+		log.Printf("[DISPUTE] Dispute %s overdue (due %s). Auto-forfeiting to LOST.", d.ID, d.DueBy)
+		err := o.decide(d.ID, []domain.DisputeStatus{domain.DisputeStatusNeedsResponse}, domain.DisputeStatusLost)
+		if err != nil {
+			log.Printf("[ERROR] Failed to update overdue dispute %s: %v", d.ID, err)
+			continue
+		}
+		expired++
 	}
-	return expiredCount, nil
+	return expired, nil
 }
 
 // GenerateEvidenceUploadURL simulates creating an S3 presigned PUT URL for uploading evidence
@@ -163,8 +228,4 @@ func (o *DisputeOrchestrator) GenerateEvidenceUploadURL(disputeID uuid.UUID, fil
 	uploadURL = fmt.Sprintf("https://s3.amazonaws.com/paymentgateway-evidence-vault/%s", s3Key)
 	expiresIn = 900 // 15 minutes
 	return uploadURL, s3Key, expiresIn
-}
-
-func (o *DisputeOrchestrator) GetDisputesByStatus(status domain.DisputeStatus) ([]*domain.Dispute, error) {
-	return o.repo.GetDisputesByStatus(status)
 }

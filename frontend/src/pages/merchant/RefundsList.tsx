@@ -1,88 +1,75 @@
-import React, { useState, useEffect } from 'react';
-import { ArrowLeftRight, Plus, Loader2 } from 'lucide-react';
-import { apiFetch } from '../../lib/api';
-import './DashboardShared.css';
+import type { ColumnDef } from '@tanstack/react-table';
+import { X } from 'lucide-react';
+import { useState } from 'react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Button } from '@/components/ui/button';
+import { DataTable, DateTime, Money, PageHeader, StatusBadge } from '@/components/patterns';
+import { useSession } from '@/hooks/useSession';
+import { useGetRefundsQuery, type Refund } from '@/services/api/refundApi';
 
-const RefundsList: React.FC = () => {
-  const [refunds, setRefunds] = useState<any[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState('');
+const PAGE_SIZE = 25;
 
-  useEffect(() => {
-    const fetchRefunds = async () => {
-      try {
-        const res = await apiFetch('/api/v1/dashboard/refunds?limit=50');
-        setRefunds(res.data || []);
-      } catch (err: any) {
-        setError(err.message || 'Failed to fetch refunds');
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    fetchRefunds();
-  }, []);
+const columns: ColumnDef<Refund>[] = [
+  { accessorKey: 'amount', header: 'Amount', cell: ({ row }) => <Money amount={row.original.amount} currency={row.original.currency} className="font-medium" /> },
+  { accessorKey: 'status', header: 'Status', cell: ({ row }) => <StatusBadge status={row.original.status} /> },
+  {
+    accessorKey: 'reason',
+    header: 'Reason',
+    cell: ({ row }) => <span className="line-clamp-1 max-w-xs text-muted-foreground">{row.original.reason || '—'}</span>,
+    meta: { hideOnMobile: true },
+  },
+  {
+    accessorKey: 'paymentId',
+    header: 'Payment',
+    cell: ({ row }) => <span className="font-mono text-xs">{row.original.paymentId.slice(0, 8)}…</span>,
+    meta: { hideOnMobile: true },
+  },
+  { accessorKey: 'createdAt', header: 'Requested', cell: ({ row }) => <DateTime value={row.original.createdAt} /> },
+];
+
+export default function RefundsList() {
+  const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  const isAdmin = useLocation().pathname.startsWith('/admin');
+  const { isTest } = useSession();
+  const paymentId = params.get('paymentId') ?? undefined;
+  // Paging belongs to one filter: a new filter starts at page 1.
+  const [paging, setPaging] = useState({ key: paymentId, page: 1 });
+  const page = paging.key === paymentId ? paging.page : 1;
+
+  const { data, isLoading, isFetching, error, refetch } = useGetRefundsQuery({ page, limit: PAGE_SIZE, paymentId });
 
   return (
-    <div>
-      <div className="dashboard-page-header">
-        <h1 className="dashboard-page-title">Refunds</h1>
-        <button className="dashboard-primary-btn">
-          <Plus size={18} /> Issue Refund
-        </button>
-      </div>
+    <>
+      <PageHeader
+        title="Refunds"
+        description="Money returned to payers, newest first. “Unknown” means the provider has not confirmed the refund yet."
+      />
 
-      <div className="dashboard-card">
-        {isLoading ? (
-          <div style={{ textAlign: 'center', padding: '3rem' }}>
-            <Loader2 size={24} style={{ margin: '0 auto', color: 'var(--brand-primary)', animation: 'spin 1s linear infinite' }} />
-          </div>
-        ) : error ? (
-          <div style={{ textAlign: 'center', padding: '3rem', color: '#ef4444' }}>
-            {error}
-          </div>
-        ) : refunds.length === 0 ? (
-          <div className="dashboard-empty-state">
-            <div className="dashboard-empty-icon">
-              <ArrowLeftRight size={32} />
-            </div>
-            <h3 className="dashboard-empty-title">No refunds</h3>
-            <p className="dashboard-empty-desc">Refunds issued to your customers will be listed here.</p>
-          </div>
-        ) : (
-          <div className="dashboard-table-wrapper">
-            <table className="dashboard-table">
-              <thead>
-                <tr>
-                  <th>Refund ID</th>
-                  <th>Payment Ref</th>
-                  <th>Amount</th>
-                  <th>Date</th>
-                  <th>Status</th>
-                  <th>Reason</th>
-                </tr>
-              </thead>
-              <tbody>
-                {refunds.map((refund) => (
-                  <tr key={refund.id}>
-                    <td style={{ fontWeight: 500 }}>{refund.id}</td>
-                    <td>{refund.payment_id || refund.paymentId}</td>
-                    <td style={{ fontWeight: 600 }}>{refund.currency} {(parseInt(refund.amount) / 100).toFixed(2)}</td>
-                    <td style={{ color: 'var(--text-muted)' }}>{new Date(refund.created_at || refund.createdAt).toLocaleDateString()}</td>
-                    <td>
-                      <span className={`dashboard-status-badge dashboard-status-badge--${refund.status === 'COMPLETED' ? 'success' : 'pending'}`}>
-                        {refund.status}
-                      </span>
-                    </td>
-                    <td style={{ color: 'var(--text-muted)' }}>{refund.reason || 'N/A'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-    </div>
+      {paymentId && (
+        <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-muted-foreground">For payment</span>
+          <span className="font-mono text-xs">{paymentId}</span>
+          <Button variant="ghost" size="sm" onClick={() => setParams({}, { replace: true })}>
+            <X /> Show all
+          </Button>
+        </div>
+      )}
+
+      <DataTable
+        columns={columns}
+        data={data?.data}
+        loading={isLoading || (isFetching && !data)}
+        error={error}
+        onRetry={refetch}
+        getRowId={(r) => r.id}
+        onRowClick={isAdmin ? undefined : (r) => navigate(`/dashboard/payments/${r.paymentId}`)}
+        pagination={{ page, pageCount: data?.totalPages || 1, total: data?.total, onPageChange: (p) => setPaging({ key: paymentId, page: p }) }}
+        empty={{
+          title: 'No refunds yet',
+          description: isTest ? 'Refund a test payment from its detail page to see it here.' : 'Refunds you make from a payment’s page show up here.',
+        }}
+      />
+    </>
   );
-};
-
-export default RefundsList;
+}

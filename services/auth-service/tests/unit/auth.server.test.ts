@@ -15,8 +15,9 @@ jest.mock('@grpc/grpc-js', () => {
       bindAsync: jest.fn()
     })),
     ServerCredentials: {
-      ...actual.ServerCredentials,
-      createInsecure: jest.fn()
+      // Static methods are not enumerable, so spreading the real class drops them.
+      createInsecure: jest.fn(),
+      createSsl: jest.fn()
     }
   };
 });

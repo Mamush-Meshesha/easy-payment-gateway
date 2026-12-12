@@ -33,7 +33,7 @@ PAYMENTS_URL="$GW/api/v1/payments"
 DASHBOARD_URL="$GW/api/v1/dashboard"
 LEDGER_URL="$GW/api/v1/ledger"
 PROVIDERS_URL="http://localhost:8087/api/v1/providers"
-SETTLEMENT_URL="http://localhost:3010/internal/settlements"
+. "$(cd "$(dirname "$0")/.." && pwd)/lib/settlement-internal.sh"
 
 # ── helpers ──────────────────────────────────────────────────────────────────
 http_code() { tail -n1 <<< "$1"; }
@@ -369,9 +369,8 @@ sep
 info "F14: Settlement trigger POST /internal/settlements/trigger"
 
 IDEM_SETTLE=$(uuidgen)
-SETTLE_RES=$(curl -s -w "\n%{http_code}" -X POST "$SETTLEMENT_URL/trigger" \
-  -H "Content-Type: application/json" \
-  -d "{\"merchantId\":\"$MERCHANT_ID\",\"currency\":\"ETB\",\"amount\":30000,\"idempotencyKey\":\"$IDEM_SETTLE\"}")
+SETTLE_RES=$(settlement_internal POST /trigger \
+  "{\"merchantId\":\"$MERCHANT_ID\",\"currency\":\"ETB\",\"amount\":30000,\"idempotencyKey\":\"$IDEM_SETTLE\"}")
 SETTLE_CODE=$(http_code "$SETTLE_RES")
 SETTLE_BODY=$(body "$SETTLE_RES")
 PAYOUT_ID=$(extract "$SETTLE_BODY" "['payout']['id']" 2>/dev/null || \
@@ -398,9 +397,8 @@ fi
 sep
 info "F15: Settlement idempotency — repeat same idempotency key"
 
-SETTLE_REPLAY=$(curl -s -w "\n%{http_code}" -X POST "$SETTLEMENT_URL/trigger" \
-  -H "Content-Type: application/json" \
-  -d "{\"merchantId\":\"$MERCHANT_ID\",\"currency\":\"ETB\",\"amount\":30000,\"idempotencyKey\":\"$IDEM_SETTLE\"}")
+SETTLE_REPLAY=$(settlement_internal POST /trigger \
+  "{\"merchantId\":\"$MERCHANT_ID\",\"currency\":\"ETB\",\"amount\":30000,\"idempotencyKey\":\"$IDEM_SETTLE\"}")
 SETTLE_R_CODE=$(http_code "$SETTLE_REPLAY")
 SETTLE_R_BODY=$(body "$SETTLE_REPLAY")
 PAYOUT_R_ID=$(extract "$SETTLE_R_BODY" "['payout']['id']" 2>/dev/null || echo "")

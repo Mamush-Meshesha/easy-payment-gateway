@@ -1,258 +1,202 @@
-import React from 'react';
-import { Server, Users, Activity, ShieldAlert, ArrowUpRight, ArrowDownRight, Database, Download } from 'lucide-react';
-import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import type { ColumnDef } from '@tanstack/react-table';
+import { Building2, CheckCircle2, CircleDollarSign, FileCheck, Percent } from 'lucide-react';
+import { useMemo } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { VolumeChart } from '@/components/charts/VolumeChart';
+import { AttentionItem, DataTable, EmptyState, ErrorState, Money, PageHeader, Panel, StatCard } from '@/components/patterns';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useSession } from '@/hooks/useSession';
+import { change, daysIn, DEFAULT_RANGE, RANGE_OPTIONS, rangeFor } from '@/lib/dates';
+import { formatNumber, formatPercent } from '@/lib/format';
+import { getPaymentMethodDescriptor } from '@/lib/paymentMethods';
+import { NEEDS_CONFIRMATION_STATUSES, providerRate, TERMINAL_STATUSES } from '@/lib/payments';
+import { useGetFxPositionsQuery, useGetKycQueueQuery, useGetMerchantCountQuery, useGetSystemHealthQuery } from '@/services/api/adminApi';
+import { useGetPaymentStatsQuery, type PaymentStats } from '@/services/api/paymentApi';
 
-const chartData = [
-  { time: '00:00', tps: 12 },
-  { time: '04:00', tps: 18 },
-  { time: '08:00', tps: 85 },
-  { time: '12:00', tps: 140 },
-  { time: '16:00', tps: 110 },
-  { time: '20:00', tps: 45 },
-  { time: '24:00', tps: 20 },
+type MethodRow = PaymentStats['methods'][number];
+
+
+const methodColumns: ColumnDef<MethodRow>[] = [
+  {
+    accessorKey: 'method',
+    header: 'Method',
+    meta: { primary: true },
+    cell: ({ row }) => <span className="font-medium">{row.original.method ? getPaymentMethodDescriptor(row.original.method).label : 'Not chosen yet'}</span>,
+  },
+  { accessorKey: 'totalCount', header: 'Payments', cell: ({ row }) => <span className="tabular-nums">{formatNumber(row.original.totalCount)}</span> },
+  { accessorKey: 'succeededCount', header: 'Succeeded', cell: ({ row }) => <span className="tabular-nums">{formatNumber(row.original.succeededCount)}</span>, meta: { hideOnMobile: true } },
+  { accessorKey: 'failedCount', header: 'Failed', cell: ({ row }) => <span className="tabular-nums">{formatNumber(row.original.failedCount)}</span>, meta: { hideOnMobile: true } },
+  {
+    id: 'rate',
+    header: 'Success rate',
+    accessorFn: (m) => providerRate(m) ?? -1,
+    cell: ({ row }) => {
+      const rate = providerRate(row.original);
+      return <span className="font-medium tabular-nums">{formatPercent(rate)}</span>;
+    },
+  },
 ];
 
-const AdminDashboard: React.FC = () => {
+function totals(stats: PaymentStats | undefined, currency: string) {
+  const c = stats?.currencies.find((x) => x.currency === currency);
+  const count = (pred: (s: string) => boolean) => (stats?.statuses ?? []).filter((s) => pred(s.status)).reduce((n, s) => n + s.count, 0);
+  const terminal = count((s) => TERMINAL_STATUSES.has(s));
+  const succeeded = count((s) => s === 'SUCCEEDED');
+  return {
+    gross: c?.succeededAmount ?? 0,
+    succeeded,
+    successRate: terminal > 0 ? succeeded / terminal : null,
+    failed: count((s) => s === 'FAILED'),
+    confirming: count((s) => NEEDS_CONFIRMATION_STATUSES.has(s)),
+  };
+}
+
+export default function AdminDashboard() {
+  const [params, setParams] = useSearchParams();
+  const { environment, isTest } = useSession();
+  const rangeValue = params.get('range') ?? DEFAULT_RANGE;
+  const { current, previous } = useMemo(() => rangeFor(rangeValue), [rangeValue]);
+
+  const stats = useGetPaymentStatsQuery({ from: current.from.toISOString(), to: current.to.toISOString() });
+  const prevStats = useGetPaymentStatsQuery({ from: previous.from.toISOString(), to: previous.to.toISOString() });
+  const merchants = useGetMerchantCountQuery();
+  const kycQueue = useGetKycQueueQuery({ status: 'UNDER_REVIEW', limit: 1 });
+  const health = useGetSystemHealthQuery();
+  const positions = useGetFxPositionsQuery(environment);
+
+  const currencies = stats.data?.currencies.map((c) => c.currency) ?? [];
+  const currency = (params.get('currency') && currencies.includes(params.get('currency')!) ? params.get('currency') : currencies[0]) ?? '';
+  const now = totals(stats.data, currency);
+  const before = totals(prevStats.data, currency);
+  const byDay = new Map((stats.data?.daily ?? []).filter((d) => d.currency === currency).map((d) => [d.date, d]));
+  const series = daysIn(current).map((date) => ({ date, amount: byDay.get(date)?.succeededAmount ?? 0, count: byDay.get(date)?.succeededCount ?? 0 }));
+
+  const setParam = (key: string, value: string) => {
+    const next = new URLSearchParams(params);
+    next.set(key, value);
+    setParams(next, { replace: true });
+  };
+
+  const rangeLabel = RANGE_OPTIONS.find((r) => r.value === rangeValue)?.label.toLowerCase() ?? '';
+  const loading = stats.isLoading;
+  const awaitingReview = kycQueue.data?.total ?? 0;
+  const down = (health.data?.components ?? []).filter((c) => c.status === 'down');
+  const exposed = (positions.data ?? []).filter((p) => p.state === 'OVER' || p.state === 'NEAR');
+
   return (
-    <div className="p-8 w-full animate-in fade-in slide-in-from-bottom-4 duration-500 font-sans">
-      
-      {/* PREMIUM HEADER BANNER */}
-      <div className="bg-[#1e1b4b] rounded-2xl p-8 mb-8 flex flex-col md:flex-row justify-between items-start md:items-center text-white shadow-xl relative overflow-hidden border border-indigo-900">
-        {/* Glow effect */}
-        <div className="absolute top-0 left-1/4 w-96 h-96 bg-pink-600 rounded-full mix-blend-screen filter blur-[100px] opacity-20 pointer-events-none"></div>
-        <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-purple-600 rounded-full mix-blend-screen filter blur-[100px] opacity-20 pointer-events-none"></div>
-        
-        <div className="relative z-10 mb-4 md:mb-0">
-          <h1 className="text-lg font-bold tracking-tight mb-2 text-white">System Overview</h1>
-          <p className="text-indigo-200 text-[13px] font-medium flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.8)]"></span>
-            All 6 microservices operational. Multi-region routing active.
+    <>
+      <PageHeader
+        title="Overview"
+        description={`All merchants${isTest ? ' · test data' : ' · live'}`}
+        actions={
+          <Tabs value={rangeValue} onValueChange={(v) => setParam('range', String(v))}>
+            <TabsList>
+              {RANGE_OPTIONS.map((r) => (
+                <TabsTrigger key={r.value} value={r.value} className="px-3">
+                  {r.value}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+        }
+      />
+
+      {stats.isError ? (
+        <Panel>
+          <ErrorState error={stats.error} onRetry={stats.refetch} />
+        </Panel>
+      ) : (
+        <div className="space-y-6">
+          {currencies.length > 1 && (
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <span className="text-muted-foreground">Currency</span>
+              <Tabs value={currency} onValueChange={(v) => setParam('currency', String(v))}>
+                <TabsList>
+                  {currencies.map((c) => (
+                    <TabsTrigger key={c} value={c} className="px-3">
+                      {c}
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+              </Tabs>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <StatCard
+              label="Gross volume"
+              icon={CircleDollarSign}
+              loading={loading}
+              value={currency ? <Money amount={now.gross} currency={currency} /> : '—'}
+              delta={change(now.gross, before.gross)}
+              hint={`vs previous ${current.days} days`}
+            />
+            <StatCard label="Success rate" icon={Percent} loading={loading} value={formatPercent(now.successRate)} hint={`${formatNumber(now.succeeded)} successful payments`} />
+            <StatCard label="Merchants" icon={Building2} loading={merchants.isLoading} value={merchants.isError ? '—' : formatNumber(merchants.data ?? 0)} hint="on the platform" />
+            <StatCard label="Awaiting KYC review" icon={FileCheck} loading={kycQueue.isLoading} value={kycQueue.isError ? '—' : formatNumber(awaitingReview)} hint="submitted businesses" />
+          </div>
+
+          <div className="grid gap-6 lg:grid-cols-3">
+            <Panel className="lg:col-span-2" title="Volume" description={currency ? `Successful payments in ${currency}, ${rangeLabel} (UTC days)` : rangeLabel}>
+              {loading ? (
+                <Skeleton className="h-64 w-full" />
+              ) : currencies.length === 0 ? (
+                <EmptyState title="No payments in this period" description={isTest ? 'TEST payments from any merchant show up here.' : 'Live payments from any merchant show up here.'} />
+              ) : (
+                <VolumeChart data={series} currency={currency} />
+              )}
+            </Panel>
+
+            <Panel title="Needs attention" flush>
+              {loading || health.isLoading || kycQueue.isLoading ? (
+                <div className="space-y-2 p-4">
+                  <Skeleton className="h-5 w-3/4" />
+                  <Skeleton className="h-5 w-1/2" />
+                </div>
+              ) : awaitingReview + down.length + exposed.length + now.confirming + now.failed === 0 && !health.isError && !positions.isError ? (
+                <p className="flex items-center gap-2 p-4 text-sm text-muted-foreground sm:px-5">
+                  <CheckCircle2 className="size-4 text-success" aria-hidden /> Nothing needs your attention.
+                </p>
+              ) : (
+                <ul className="divide-y">
+                  {awaitingReview > 0 && <AttentionItem to="/admin/kyc" text={`${formatNumber(awaitingReview)} ${awaitingReview === 1 ? 'business is' : 'businesses are'} waiting for KYC review`} />}
+                  {positions.isError && <AttentionItem to="/admin/corridors" text="Currency positions could not be checked" />}
+                  {exposed.map((p) => (
+                    <AttentionItem key={p.currency} to="/admin/corridors" text={p.state === 'OVER' ? `${p.currency} is at its position limit: conversions that add to it are paused` : `${p.currency} is near its position limit`} />
+                  ))}
+                  {health.isError && <AttentionItem to="/admin/health" text="System health could not be checked" />}
+                  {down.length > 0 && <AttentionItem to="/admin/health" text={`${down.length} ${down.length === 1 ? 'service is' : 'services are'} not responding`} />}
+                  {now.confirming > 0 && (
+                    <AttentionItem to="/admin/payments?status=UNKNOWN" text={`${formatNumber(now.confirming)} payments are being confirmed with the provider`} />
+                  )}
+                  {now.failed > 0 && <AttentionItem to="/admin/payments?status=FAILED" text={`${formatNumber(now.failed)} failed ${now.failed === 1 ? 'payment' : 'payments'} ${rangeLabel}`} />}
+                </ul>
+              )}
+            </Panel>
+          </div>
+
+          <Panel
+            title="By payment method"
+            description="Success rate counts succeeded and failed payments only; cancelled and expired ones are the payer's choice."
+            flush
+            className="overflow-hidden"
+          >
+            <DataTable
+              columns={methodColumns}
+              data={stats.data?.methods}
+              loading={loading}
+              getRowId={(m) => m.method || 'none'}
+              empty={{ title: 'No payments in this period' }}
+              className="rounded-none border-0 shadow-none"
+            />
+          </Panel>
+
+          <p className="text-xs text-muted-foreground">
+            Figures are for {isTest ? 'TEST' : 'LIVE'} mode. <Link to="/admin/payments" className="font-medium text-primary hover:underline">See all payments</Link>
           </p>
         </div>
-        <div className="relative z-10 flex gap-3">
-          <button className="flex items-center gap-2 px-3 py-1.5 rounded-xl font-semibold text-[13px] bg-indigo-950/50 text-indigo-200 hover:bg-indigo-900 hover:text-white transition-colors border border-indigo-800 shadow-sm">
-            <Download size={16} /> Audit Log
-          </button>
-        </div>
-      </div>
-
-      {/* STATS ROW */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 mb-8">
-        <StatCard 
-          title="Active Merchants" 
-          value="2,450" 
-          trend="up" 
-          trendValue="12.5%" 
-          icon={<Users size={18} />} 
-          color="blue" 
-        />
-        <StatCard 
-          title="System Uptime" 
-          value="99.99%" 
-          trend="neutral" 
-          trendValue="0.0%" 
-          icon={<Server size={18} />} 
-          color="emerald" 
-        />
-        <StatCard 
-          title="Peak TPS" 
-          value="142.5" 
-          trend="up" 
-          trendValue="18.1%" 
-          icon={<Activity size={18} />} 
-          color="purple" 
-        />
-        <StatCard 
-          title="Fraud Alerts" 
-          value="12" 
-          trend="down" 
-          trendValue="4.0%" 
-          icon={<ShieldAlert size={18} />} 
-          color="rose" 
-        />
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        
-        {/* MAIN CHART AREA */}
-        <div className="lg:col-span-2 space-y-8">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-[0_4px_20px_-10px_rgba(0,0,0,0.08)] p-6">
-            <div className="flex justify-between items-center mb-6">
-              <div>
-                <h3 className="text-[15px] font-bold text-slate-900 mb-1">Global Transaction Throughput</h3>
-                <p className="text-[12px] text-slate-500 font-medium">Transactions per second (TPS) across all regions</p>
-              </div>
-              <select className="px-3 py-1.5 rounded-lg border border-slate-200 text-[12px] font-semibold text-slate-600 outline-none hover:border-slate-300">
-                <option>Today</option>
-                <option>Yesterday</option>
-                <option>Last 7 Days</option>
-              </select>
-            </div>
-            <div className="h-[280px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={chartData} margin={{ top: 10, right: 0, left: -20, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="colorTps" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#db2777" stopOpacity={0.3}/>
-                      <stop offset="95%" stopColor="#db2777" stopOpacity={0}/>
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                  <XAxis dataKey="time" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#64748b' }} dy={10} />
-                  <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#64748b' }} dx={-10} />
-                  <Tooltip 
-                    contentStyle={{ borderRadius: '12px', border: '1px solid #e2e8f0', boxShadow: '0 10px 15px -3px rgba(0,0,0,0.1)', fontSize: '12px', fontWeight: 600 }}
-                  />
-                  <Area type="monotone" dataKey="tps" stroke="#db2777" strokeWidth={3} fillOpacity={1} fill="url(#colorTps)" />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-
-          {/* PLATFORM ACTIVITY STREAM */}
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-[0_4px_20px_-10px_rgba(0,0,0,0.08)] overflow-hidden">
-            <div className="px-6 py-5 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
-              <h3 className="text-[15px] font-bold text-slate-900">Platform Activity Stream</h3>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-slate-50/50 border-b border-slate-100">
-                    <th className="px-5 py-3 text-[10px] font-bold text-slate-400 uppercase tracking-wider">Event</th>
-                    <th className="px-5 py-3 text-[10px] font-bold text-slate-400 uppercase tracking-wider">Tenant ID</th>
-                    <th className="px-5 py-3 text-[10px] font-bold text-slate-400 uppercase tracking-wider">Status</th>
-                    <th className="px-5 py-3 text-[10px] font-bold text-slate-400 uppercase tracking-wider">Time</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-50">
-                  <tr className="hover:bg-slate-50/50 transition-colors">
-                    <td className="px-5 py-3">
-                      <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-full bg-amber-50 flex items-center justify-center text-amber-600">
-                          <Activity size={14} />
-                        </div>
-                        <div>
-                          <div className="text-[13px] font-bold text-slate-800">Provider Timeout (Telebirr)</div>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-5 py-3 font-mono text-[11px] text-slate-500">SYSTEM</td>
-                    <td className="px-5 py-3">
-                      <span className="inline-flex items-center px-2 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-100 text-amber-700">Warning</span>
-                    </td>
-                    <td className="px-5 py-3 text-[12px] text-slate-500 font-medium">Just now</td>
-                  </tr>
-                  <tr className="hover:bg-slate-50/50 transition-colors">
-                    <td className="px-5 py-3">
-                      <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-full bg-rose-50 flex items-center justify-center text-rose-600">
-                          <ShieldAlert size={14} />
-                        </div>
-                        <div>
-                          <div className="text-[13px] font-bold text-slate-800">High Velocity Trigger</div>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-5 py-3 font-mono text-[11px] text-slate-500">MERCH_9921</td>
-                    <td className="px-5 py-3">
-                      <span className="inline-flex items-center px-2 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-rose-100 text-rose-700">Blocked</span>
-                    </td>
-                    <td className="px-5 py-3 text-[12px] text-slate-500 font-medium">2 mins ago</td>
-                  </tr>
-                  <tr className="hover:bg-slate-50/50 transition-colors">
-                    <td className="px-5 py-3">
-                      <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-full bg-emerald-50 flex items-center justify-center text-emerald-600">
-                          <Database size={14} />
-                        </div>
-                        <div>
-                          <div className="text-[13px] font-bold text-slate-800">Batch Settlement Run</div>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-5 py-3 font-mono text-[11px] text-slate-500">SYSTEM</td>
-                    <td className="px-5 py-3">
-                      <span className="inline-flex items-center px-2 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-700">Success</span>
-                    </td>
-                    <td className="px-5 py-3 text-[12px] text-slate-500 font-medium">1 hr ago</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-
-        {/* SIDEBAR COLUMNS */}
-        <div className="space-y-8">
-          
-          {/* SYSTEM HEALTH WIDGET */}
-          <div className="bg-slate-900 rounded-2xl border border-slate-800 shadow-2xl p-6 relative overflow-hidden">
-            <div className="absolute top-0 right-0 w-32 h-32 bg-pink-500 rounded-full mix-blend-screen filter blur-[50px] opacity-20 pointer-events-none"></div>
-            <div className="flex items-center gap-3 mb-6 relative z-10">
-              <div className="w-10 h-10 rounded-xl bg-slate-800 flex items-center justify-center border border-slate-700">
-                <Server size={20} className="text-pink-400" />
-              </div>
-              <div>
-                <h3 className="text-[14px] font-bold text-white">Cluster Health</h3>
-                <p className="text-[11px] text-slate-400 font-medium">All nodes active</p>
-              </div>
-            </div>
-            
-            <div className="space-y-4 relative z-10">
-              <div className="flex justify-between items-center">
-                <span className="text-[12px] text-slate-300 font-medium">API Gateway</span>
-                <span className="text-[12px] font-bold text-emerald-400">99.99%</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-[12px] text-slate-300 font-medium">PostgreSQL DB</span>
-                <span className="text-[12px] font-bold text-emerald-400">99.95%</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-[12px] text-slate-300 font-medium">Redis Cache</span>
-                <span className="text-[12px] font-bold text-emerald-400">100%</span>
-              </div>
-            </div>
-            <button className="mt-6 w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-[12px] font-bold text-center transition-colors">
-              View Node Details &rarr;
-            </button>
-          </div>
-
-        </div>
-
-      </div>
-    </div>
+      )}
+    </>
   );
-};
-
-const StatCard = ({ title, value, trend, trendValue, icon, color }: { title: string, value: string, trend: 'up' | 'down' | 'neutral', trendValue: string, icon: React.ReactNode, color: string }) => {
-  const colorMap: Record<string, string> = {
-    emerald: 'bg-emerald-50 text-emerald-600 border-emerald-100',
-    blue: 'bg-blue-50 text-blue-600 border-blue-100',
-    purple: 'bg-purple-50 text-purple-600 border-purple-100',
-    rose: 'bg-rose-50 text-rose-600 border-rose-100',
-  };
-  
-  const trendColor = trend === 'up' ? 'text-emerald-600' : trend === 'down' ? 'text-red-600' : 'text-slate-400';
-  
-  return (
-    <div className="bg-white rounded-2xl border border-slate-200 shadow-[0_2px_15px_-10px_rgba(0,0,0,0.05)] p-5 hover:shadow-[0_8px_25px_-10px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300">
-      <div className="flex justify-between items-start mb-4">
-        <h3 className="text-[12px] font-bold text-slate-500 uppercase tracking-wider">{title}</h3>
-        <div className={`w-8 h-8 rounded-lg flex items-center justify-center border ${colorMap[color]}`}>
-          {icon}
-        </div>
-      </div>
-      <div className="text-lg font-black text-slate-900 tracking-tight mb-2">{value}</div>
-      <div className="flex items-center gap-1.5">
-        <span className={`inline-flex items-center text-[11px] font-bold ${trendColor}`}>
-          {trend === 'up' && <ArrowUpRight size={12} className="mr-0.5" />}
-          {trend === 'down' && <ArrowDownRight size={12} className="mr-0.5" />}
-          {trendValue}
-        </span>
-        <span className="text-[11px] text-slate-400 font-medium tracking-wide">vs last month</span>
-      </div>
-    </div>
-  );
-};
-
-export default AdminDashboard;
+}

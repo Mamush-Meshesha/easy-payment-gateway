@@ -1,10 +1,10 @@
-import { Request, Response, NextFunction } from 'express';
-import { logger } from '../utils/logger';
+import { Request, Response } from 'express';
+import { replyGrpcError } from '../utils/grpc-errors';
 import { buildRequestContext } from '../context/request-context.builder';
+import { resolveTenantOrReply } from '../context/tenant';
 import * as grpc from '@grpc/grpc-js';
 import * as protoLoader from '@grpc/proto-loader';
 import path from 'path';
-import fs from 'fs';
 
 import { getGrpcCredentials } from '../utils/grpc-credentials';
 
@@ -24,126 +24,61 @@ const client = new protoDescriptor.webhook_read.WebhookReadService(
   credentials
 );
 
+const MAX_PAGE_SIZE = 100;
+const DEFAULT_PAGE_SIZE = 25;
+
+function call<T = any>(method: string, request: object, metadata: grpc.Metadata): Promise<T> {
+  return new Promise((resolve, reject) => client[method](request, metadata, (err: any, res: T) => (err ? reject(err) : resolve(res))));
+}
+
+function scope(req: Request, res: Response) {
+  const tenant = resolveTenantOrReply(req, res);
+  if (!tenant) return null;
+  if (!tenant.merchantId) {
+    res.status(400).json({ error: 'Choose a merchant to see its webhook deliveries' });
+    return null;
+  }
+  return { merchantId: tenant.merchantId, metadata: buildRequestContext((req as any).user, tenant.environment, tenant.merchantId) };
+}
+
+export function toDelivery(d: any) {
+  return {
+    id: d.id,
+    eventType: d.event_type,
+    status: d.status,
+    attemptCount: Number(d.attempt_count) || 0,
+    createdAt: d.created_at,
+    nextRetryAt: d.next_retry_at || null,
+    lastError: d.last_error || null,
+    payload: d.payload,
+  };
+}
+
 export class WebhookReadController {
-  async getDeliveries(req: Request, res: Response, next: NextFunction): Promise<void> {
+  /** GET ?page&limit → deliveries in the caller's environment, newest first. */
+  async getDeliveries(req: Request, res: Response): Promise<void> {
+    const s = scope(req, res);
+    if (!s) return;
+    const limit = Math.min(Math.max(parseInt(String(req.query.limit), 10) || DEFAULT_PAGE_SIZE, 1), MAX_PAGE_SIZE);
+    const page = Math.max(parseInt(String(req.query.page), 10) || 1, 1);
     try {
-      const user = (req as any).user;
-      let merchantId = user?.roles?.find((r: any) => r.merchantId)?.merchantId;
-      const isSuperAdmin = user?.roles?.some((r: any) => r.role === 'SUPER_ADMIN');
-      if (!merchantId && !isSuperAdmin) {
-        res.status(403).json({ error: 'Forbidden: merchant context required' });
-        return;
-      }
-      if (isSuperAdmin && !merchantId) {
-        if (req.query.merchantId) {
-          merchantId = req.query.merchantId as string;
-        } else {
-          res.json({
-            data: [],
-            total: 0,
-            page: 1,
-            limit: parseInt(req.query.limit as string) || 50,
-            totalPages: 0
-          });
-          return;
-        }
-      }
-
-      const limit = parseInt(req.query.limit as string) || 50;
-      const offset = parseInt(req.query.offset as string) || 0;
-
-      const environment = (req.headers['x-environment'] as string)?.toUpperCase() || 'LIVE';
-      const metadata = buildRequestContext(user, environment);
-
-      client.GetWebhookDeliveries({ merchant_id: merchantId, limit, offset }, metadata, (err: any, response: any) => {
-        try {
-          if (err) {
-            logger.error('gRPC GetWebhookDeliveries error', { error: err.message });
-            res.status(500).json({ error: 'Internal Server Error' });
-            return;
-          }
-          
-          let data = response?.deliveries || [];
-          data = data.map((d: any) => ({
-            id: d.id,
-            merchantId: d.merchant_id,
-            eventId: d.event_id,
-            eventType: d.event_type,
-            status: d.status,
-            attemptCount: d.attempt_count,
-            responseStatusCode: d.response_status_code,
-            responseBody: d.response_body,
-            createdAt: d.created_at,
-            nextRetryAt: d.next_retry_at,
-            lastError: d.last_error,
-            payload: d.payload,
-          }));
-
-          const total = response?.total || 0;
-          const page = Math.floor(offset / limit) + 1;
-          const totalPages = Math.ceil(total / limit);
-
-          res.json({
-            data,
-            total,
-            page,
-            limit,
-            totalPages
-          });
-        } catch (callbackErr) {
-          next(callbackErr);
-        }
-      });
+      const r = await call('GetWebhookDeliveries', { merchant_id: s.merchantId, limit, offset: (page - 1) * limit }, s.metadata);
+      const total = Number(r.total) || 0;
+      res.json({ data: (r.deliveries || []).map(toDelivery), total, page, limit, totalPages: Math.ceil(total / limit) });
     } catch (err) {
-      next(err);
+      replyGrpcError(res, err, 'webhook deliveries');
     }
   }
 
-  async replayDelivery(req: Request, res: Response, next: NextFunction): Promise<void> {
+  /** POST /:id/replay → queues the delivery to be sent again. */
+  async replayDelivery(req: Request, res: Response): Promise<void> {
+    const s = scope(req, res);
+    if (!s) return;
     try {
-      const user = (req as any).user;
-      let merchantId = user?.roles?.find((r: any) => r.merchantId)?.merchantId;
-      const isSuperAdmin = user?.roles?.some((r: any) => r.role === 'SUPER_ADMIN');
-      if (!merchantId && !isSuperAdmin) {
-        res.status(403).json({ error: 'Forbidden: merchant context required' });
-        return;
-      }
-      if (isSuperAdmin && !merchantId) {
-        merchantId = '';
-      }
-
-      const deliveryId = req.params.id;
-      if (!deliveryId) {
-        res.status(400).json({ error: 'Delivery ID is required' });
-        return;
-      }
-
-      const environment = (req.headers['x-environment'] as string)?.toUpperCase() || 'LIVE';
-      const metadata = buildRequestContext(user, environment);
-
-      client.ReplayWebhookDelivery({ merchant_id: merchantId, delivery_id: deliveryId }, metadata, (err: any, response: any) => {
-        try {
-          if (err) {
-            logger.error('gRPC ReplayWebhookDelivery error', { error: err.message });
-            res.status(500).json({ error: 'Internal Server Error' });
-            return;
-          }
-          
-          if (!response.success) {
-            res.status(400).json({ error: response.message });
-            return;
-          }
-
-          res.json({
-            success: true,
-            message: response.message,
-          });
-        } catch (callbackErr) {
-          next(callbackErr);
-        }
-      });
+      await call('ReplayWebhookDelivery', { merchant_id: s.merchantId, delivery_id: String(req.params.id) }, s.metadata);
+      res.status(202).json({ status: 'QUEUED' });
     } catch (err) {
-      next(err);
+      replyGrpcError(res, err, 'webhook delivery');
     }
   }
 }

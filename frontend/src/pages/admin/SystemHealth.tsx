@@ -1,237 +1,150 @@
-import toast from 'react-hot-toast';
-import React, { useState, useEffect } from 'react';
-import { Activity, Server, Database, Shield, RefreshCcw, CheckCircle2, AlertCircle, Clock, Zap } from 'lucide-react';
-import { apiFetch } from '../../lib/api';
+import type { ColumnDef } from '@tanstack/react-table';
+import { AlertTriangle, CheckCircle2, RefreshCcw, XCircle } from 'lucide-react';
+import { useMemo } from 'react';
+import { DataTable, DateTime, ErrorState, PageHeader, PageLoader, Panel, StatusBadge } from '@/components/patterns';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+import { useGetSystemHealthQuery, type ComponentHealth, type HealthStatus } from '@/services/api/adminApi';
 
-interface ServiceHealth {
-  name: string;
-  status: 'ok' | 'degraded' | 'down' | 'loading';
-  latency?: number;
-  timestamp?: string;
-  icon: React.FC<any>;
-}
+const REFRESH_MS = 30_000;
 
-const SystemHealth: React.FC = () => {
-  const [adminHealth, setAdminHealth] = useState<any>(null);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [lastUpdated, setLastUpdated] = useState<Date>(new Date());
-  const [error, setError] = useState<string | null>(null);
+const STATUS: Record<HealthStatus, { label: string; tone: 'success' | 'warning' | 'danger' | 'neutral'; rank: number }> = {
+  down: { label: 'Down', tone: 'danger', rank: 0 },
+  slow: { label: 'Slow', tone: 'warning', rank: 1 },
+  unchecked: { label: 'Not checked', tone: 'neutral', rank: 2 },
+  ok: { label: 'Up', tone: 'success', rank: 3 },
+};
 
-  const fetchHealth = async () => {
-    setIsRefreshing(true);
-    setError(null);
-    const startTime = performance.now();
-    try {
-      const data = await apiFetch('/api/v1/admin/system/health');
-      const latency = Math.round(performance.now() - startTime);
-      setAdminHealth({ ...data, latency });
-      setLastUpdated(new Date());
-    } catch (err: any) {
-      setError(err.message || 'Failed to fetch system health');
-    } finally {
-      setTimeout(() => setIsRefreshing(false), 500);
-    }
-  };
+const CHECK: Record<ComponentHealth['check'], string> = {
+  postgres: 'Runs a query',
+  redis: 'Ping',
+  http: 'Health endpoint',
+  tcp: 'Port accepts connections',
+  none: 'None',
+};
 
-  useEffect(() => {
-    fetchHealth();
-    const interval = setInterval(fetchHealth, 30000);
-    return () => clearInterval(interval);
-  }, []);
+const GROUPS: { group: ComponentHealth['group']; title: string; description: string }[] = [
+  { group: 'infrastructure', title: 'Infrastructure', description: 'Storage and messaging every service depends on.' },
+  { group: 'service', title: 'Services', description: 'Port checks show a service is listening, not that it works end to end.' },
+  { group: 'worker', title: 'Workers', description: 'Background consumers.' },
+];
 
-  const detailsArray = adminHealth?.detailsArray || [];
+function Summary({ components, slowMs }: { components: ComponentHealth[]; slowMs: number }) {
+  const of = (s: HealthStatus) => components.filter((c) => c.status === s);
+  const down = of('down');
+  const criticalDown = down.filter((c) => c.critical);
+  const slow = of('slow');
+  const unchecked = of('unchecked');
+  const names = (cs: ComponentHealth[]) => cs.map((c) => c.name).join(', ');
 
-  const services: ServiceHealth[] = [
-    { name: 'Admin Service (BFF)', status: error ? 'down' : (adminHealth ? 'ok' : 'loading'), latency: adminHealth?.latency, timestamp: adminHealth?.timestamp, icon: Server },
-    ...detailsArray.map((item: any) => ({
-      name: item.name,
-      status: error ? 'down' : (item.status || 'loading'),
-      latency: item.latency,
-      icon: item.name.includes('Database') || item.name.includes('Redis') ? Database : Activity
-    }))
-  ];
-
-  const overallStatus = error ? 'System Degraded' : 'All Systems Operational';
-  const isHealthy = !error;
+  const state = criticalDown.length
+    ? { tone: 'danger', Icon: XCircle, title: 'Payments are affected', text: `${names(criticalDown)} ${criticalDown.length === 1 ? 'is' : 'are'} down, and payments depend on ${criticalDown.length === 1 ? 'it' : 'them'}.` }
+    : down.length
+      ? { tone: 'warning', Icon: AlertTriangle, title: 'Partly degraded', text: `${names(down)} ${down.length === 1 ? 'is' : 'are'} down. Payments are not affected.` }
+      : slow.length
+        ? { tone: 'warning', Icon: AlertTriangle, title: 'Up, some slow', text: `${names(slow)} took longer than ${slowMs} ms to answer.` }
+        : { tone: 'success', Icon: CheckCircle2, title: 'All systems up', text: `${components.length - unchecked.length} components answered.` };
 
   return (
-    <div className="p-8 w-full animate-in fade-in slide-in-from-bottom-4 duration-500 font-sans">
-      <div className="bg-[#1e1b4b] rounded-2xl p-8 mb-8 flex flex-col md:flex-row justify-between items-start md:items-center text-white shadow-xl relative overflow-hidden border border-indigo-900">
-        <div className="absolute top-0 left-1/4 w-96 h-96 bg-pink-600 rounded-full mix-blend-screen filter blur-[100px] opacity-20 pointer-events-none"></div>
-        <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-purple-600 rounded-full mix-blend-screen filter blur-[100px] opacity-20 pointer-events-none"></div>
-        
-        <div className="relative z-10 mb-4 md:mb-0">
-          <h1 className="text-2xl font-bold tracking-tight mb-2 text-white flex items-center gap-2">
-            <Zap className="text-pink-400" /> System Health
-          </h1>
-          <p className="text-indigo-200 text-[13px] font-medium">Real-time status of gateway microservices and infrastructure.</p>
-        </div>
-        <div className="relative z-10">
-          <button onClick={fetchHealth} disabled={isRefreshing} className="flex items-center gap-2 px-4 py-2 rounded-xl font-bold text-[13px] bg-pink-600 text-white hover:bg-pink-500 transition-colors shadow-sm disabled:opacity-50">
-            <RefreshCcw size={16} className={isRefreshing ? 'animate-spin' : ''} />
-            {isRefreshing ? 'Checking...' : 'Refresh Status'}
-          </button>
-        </div>
-      </div>
-
-      <div className={`rounded-2xl border ${isHealthy ? 'bg-emerald-50/50 border-emerald-100' : 'bg-red-50/50 border-red-100'} p-8 flex items-center gap-6 mb-8`}>
-        <div className="relative">
-          {isHealthy ? <CheckCircle2 size={48} className="text-emerald-500 relative z-10" /> : <AlertCircle size={48} className="text-red-500 relative z-10" />}
-          {isHealthy && <div className="absolute inset-0 bg-emerald-400 rounded-full animate-ping opacity-20"></div>}
-        </div>
-        <div>
-          <h2 className={`text-2xl font-black mb-1 ${isHealthy ? 'text-emerald-900' : 'text-red-900'}`}>{overallStatus}</h2>
-          <div className={`flex items-center gap-2 text-[12px] font-bold ${isHealthy ? 'text-emerald-700' : 'text-red-700'}`}>
-            <Clock size={14} /> Last updated: {lastUpdated.toLocaleTimeString()}
-          </div>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {services.map((svc, idx) => {
-          const Icon = svc.icon;
-          const isOk = svc.status === 'ok';
-          const isDown = svc.status === 'down';
-          return (
-            <div key={idx} className="bg-white rounded-2xl border border-slate-200 p-6 flex flex-col hover:shadow-lg transition-shadow">
-              <div className="flex justify-between items-start mb-6">
-                <div className="flex items-center gap-4">
-                  <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${isOk ? 'bg-emerald-50 text-emerald-600' : isDown ? 'bg-red-50 text-red-600' : 'bg-slate-50 text-slate-500'}`}>
-                    <Icon size={24} />
-                  </div>
-                  <div>
-                    <h3 className="text-[14px] font-bold text-slate-900 mb-1">{svc.name}</h3>
-                    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${isOk ? 'bg-emerald-100 text-emerald-700' : isDown ? 'bg-red-100 text-red-700' : 'bg-slate-100 text-slate-500'}`}>
-                      {svc.status}
-                    </span>
-                  </div>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-4 border-t border-slate-100 pt-4 mt-auto">
-                <div>
-                  <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Latency</div>
-                  <div className="text-[15px] font-black text-slate-900 font-mono">{svc.latency ? `${svc.latency}ms` : '--'}</div>
-                </div>
-                <div>
-                  <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Uptime</div>
-                  <div className="text-[15px] font-black text-slate-900 font-mono">{isOk ? '99.99%' : '--'}</div>
-                </div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Interactive Infrastructure Management */}
-      <div className="mt-12">
-        <h2 className="text-xl font-bold tracking-tight mb-6 text-slate-900 flex items-center gap-2">
-          <Server className="text-indigo-500" /> Infrastructure Management
-        </h2>
-        
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          {/* Redis */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-6 flex flex-col hover:border-red-400 transition-colors">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 rounded-lg bg-red-50 text-red-600 flex items-center justify-center">
-                <Database size={20} />
-              </div>
-              <div>
-                <h3 className="font-bold text-slate-900 text-sm">Redis Cache</h3>
-                <p className="text-xs text-slate-500">Idempotency & Configs</p>
-              </div>
-            </div>
-            <div className="mt-auto pt-4 border-t border-slate-100 flex gap-2">
-              <button 
-                className="flex-1 py-2 text-xs font-bold rounded-lg bg-red-50 text-red-700 hover:bg-red-100"
-                onClick={() => {
-                  toast.success(
-                    'Active Cached Keys (Mocked):\n\n' +
-                    '1. idem:payment:01a11277... (TTL: 23h)\n' +
-                    '2. config:merchant:f17e21f0... (TTL: 55m)\n' +
-                    '3. rate_limit:ca0724b3... (TTL: 1m)\n\n' +
-                    'Total Keys: 5\nMemory Usage: 1.2MB',
-                    { duration: 5000 }
-                  );
-                }}
-              >
-                View Keys
-              </button>
-              <button 
-                className="flex-1 py-2 text-xs font-bold rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200"
-                onClick={() => toast.success('Redis cache flushed successfully (Mocked)')}
-              >
-                Flush
-              </button>
-            </div>
-          </div>
-
-          {/* Terraform */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-6 flex flex-col hover:border-purple-400 transition-colors">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center">
-                <Server size={20} />
-              </div>
-              <div>
-                <h3 className="font-bold text-slate-900 text-sm">Terraform (AWS)</h3>
-                <p className="text-xs text-slate-500">Production IaC</p>
-              </div>
-            </div>
-            <div className="mt-auto pt-4 border-t border-slate-100 flex gap-2">
-              <button 
-                className="flex-1 py-2 text-xs font-bold rounded-lg bg-purple-600 text-white hover:bg-purple-700"
-                onClick={() => toast('Triggering Terraform Apply via CI/CD pipeline... (Mocked)')}
-              >
-                Trigger Deploy
-              </button>
-            </div>
-          </div>
-
-          {/* Kafka */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-6 flex flex-col hover:border-orange-400 transition-colors">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 rounded-lg bg-orange-50 text-orange-600 flex items-center justify-center">
-                <Activity size={20} />
-              </div>
-              <div>
-                <h3 className="font-bold text-slate-900 text-sm">Apache Kafka</h3>
-                <p className="text-xs text-slate-500">Event Bus</p>
-              </div>
-            </div>
-            <div className="mt-auto pt-4 border-t border-slate-100 flex gap-2">
-              <button 
-                className="flex-1 py-2 text-xs font-bold rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200"
-                onClick={() => toast('Kafka Topic: payment.events\nPartitions: 3\nReplicas: 1\nStatus: Healthy')}
-              >
-                View Topics
-              </button>
-            </div>
-          </div>
-
-          {/* Dozzle / Logs */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-6 flex flex-col hover:border-blue-400 transition-colors">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
-                <Activity size={20} />
-              </div>
-              <div>
-                <h3 className="font-bold text-slate-900 text-sm">Log Streamer</h3>
-                <p className="text-xs text-slate-500">Dozzle UI</p>
-              </div>
-            </div>
-            <div className="mt-auto pt-4 border-t border-slate-100 flex gap-2">
-              <a 
-                href="http://192.168.122.127:8765" 
-                target="_blank" 
-                rel="noopener noreferrer"
-                className="flex-1 py-2 text-xs font-bold rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 text-center"
-              >
-                Open Dozzle
-              </a>
-            </div>
-          </div>
-        </div>
+    <div
+      role="status"
+      className={cn(
+        'flex items-start gap-3 rounded-xl border p-4',
+        state.tone === 'danger' && 'border-destructive/30 bg-destructive/5',
+        state.tone === 'warning' && 'border-warning/40 bg-warning/10',
+        state.tone === 'success' && 'border-success/30 bg-success/5',
+      )}
+    >
+      <state.Icon
+        className={cn('mt-0.5 size-5 shrink-0', state.tone === 'danger' ? 'text-destructive' : state.tone === 'warning' ? 'text-warning' : 'text-success')}
+        aria-hidden
+      />
+      <div className="grid gap-0.5">
+        <p className="font-medium">{state.title}</p>
+        <p className="text-sm text-muted-foreground">
+          {state.text}
+          {unchecked.length > 0 && ` ${names(unchecked)} cannot be checked from here.`}
+        </p>
       </div>
     </div>
   );
-};
-export default SystemHealth;
+}
+
+export default function SystemHealth() {
+  const health = useGetSystemHealthQuery(undefined, { pollingInterval: REFRESH_MS, refetchOnFocus: true });
+
+  const columns = useMemo<ColumnDef<ComponentHealth>[]>(
+    () => [
+      {
+        accessorKey: 'name',
+        header: 'Component',
+        meta: { primary: true },
+        cell: ({ row }) => (
+          <span className="grid">
+            <span className="font-medium">{row.original.name}</span>
+            {row.original.critical && <span className="text-xs text-muted-foreground">Payments depend on it</span>}
+          </span>
+        ),
+      },
+      {
+        accessorKey: 'status',
+        header: 'Status',
+        cell: ({ row }) => {
+          const c = row.original;
+          return (
+            <span className="grid justify-items-start gap-1">
+              <StatusBadge status={STATUS[c.status].label} tone={STATUS[c.status].tone} />
+              {c.detail && c.status === 'down' && <span className="font-mono text-xs text-muted-foreground">{c.detail}</span>}
+            </span>
+          );
+        },
+      },
+      {
+        accessorKey: 'latencyMs',
+        header: 'Answered in',
+        cell: ({ row }) =>
+          row.original.latencyMs === null ? <span className="text-muted-foreground">—</span> : <span className="tabular-nums">{row.original.latencyMs} ms</span>,
+      },
+      {
+        accessorKey: 'check',
+        header: 'Check',
+        meta: { hideOnMobile: true },
+        cell: ({ row }) => <span className="text-sm text-muted-foreground">{row.original.check === 'none' ? row.original.detail : CHECK[row.original.check]}</span>,
+      },
+    ],
+    [],
+  );
+
+  if (health.isLoading) return <PageLoader />;
+  if (health.error || !health.data) return <ErrorState error={health.error} onRetry={health.refetch} />;
+  const { components, checkedAt, slowMs } = health.data;
+  const sorted = [...components].sort((a, b) => STATUS[a.status].rank - STATUS[b.status].rank);
+
+  return (
+    <>
+      <PageHeader
+        title="System health"
+        description={
+          <>
+            Checked <DateTime value={checkedAt} />. Refreshes every {REFRESH_MS / 1000} s.
+          </>
+        }
+        actions={
+          <Button variant="outline" onClick={health.refetch} disabled={health.isFetching}>
+            <RefreshCcw className={cn('size-4', health.isFetching && 'animate-spin')} aria-hidden /> {health.isFetching ? 'Checking…' : 'Check now'}
+          </Button>
+        }
+      />
+      <Summary components={components} slowMs={slowMs} />
+      {GROUPS.map(({ group, title, description }) => {
+        const rows = sorted.filter((c) => c.group === group);
+        if (!rows.length) return null;
+        return (
+          <Panel key={group} title={title} description={description} className="mt-6" flush>
+            <DataTable columns={columns} data={rows} getRowId={(c) => c.id} className="rounded-none border-0" />
+          </Panel>
+        );
+      })}
+    </>
+  );
+}

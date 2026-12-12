@@ -2,11 +2,17 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log"
+	"net/http"
 	"os"
 	"os/signal"
 	"payment-gateway/go-observability"
+	"strings"
 	"syscall"
+	"time"
+
+	grpcauth "payment-gateway/go-grpc-auth"
 
 	settlementhandler "payment-gateway/settlement-service/internal/controller"
 	"payment-gateway/settlement-service/internal/domain"
@@ -51,7 +57,7 @@ func main() {
 		log.Fatalf("failed to connect to settlement database: %v", err)
 	}
 
-	if err := db.AutoMigrate(&domain.Payout{}); err != nil {
+	if err := db.AutoMigrate(&domain.Payout{}, &domain.TaxRate{}); err != nil {
 		log.Fatalf("failed to run migrations: %v", err)
 	}
 
@@ -71,13 +77,47 @@ func main() {
 		log.Fatalf("failed to connect to merchant service: %v", err)
 	}
 
-	// 4. Payout Provider (bank transfer stub — UNKNOWN until real integration is wired)
-	payoutProvider := provider.NewBankTransferProvider()
+	// 4. Payout Provider: mobile money through provider-service, to the
+	// merchant's payout destination. PAYOUT_ENVIRONMENT (LIVE or TEST) decides
+	// whether real provider adapters or the mock/sandboxes pay out.
+	payoutEnv := strings.ToUpper(strings.TrimSpace(os.Getenv("PAYOUT_ENVIRONMENT")))
+	if payoutEnv != "LIVE" && payoutEnv != "TEST" {
+		log.Fatal("PAYOUT_ENVIRONMENT must be LIVE or TEST")
+	}
+	providerAddr := os.Getenv("PROVIDER_SERVICE_ADDR")
+	if providerAddr == "" {
+		log.Fatal("PROVIDER_SERVICE_ADDR is required but not set")
+	}
+	payoutProvider, err := provider.NewMobileMoneyPayoutProvider(providerAddr)
+	if err != nil {
+		log.Fatalf("failed to connect to provider service: %v", err)
+	}
 
 	// 5. Service
-	settlementSvc := service.NewSettlementService(payoutRepo, ledgerClient, merchantClient, payoutProvider)
+	var opts []service.Option
+	if addr := os.Getenv("ROUTING_SERVICE_ADDR"); addr != "" {
+		routingClient, err := grpcclient.NewRoutingClient(addr)
+		if err != nil {
+			log.Fatalf("failed to connect to routing service: %v", err)
+		}
+		opts = append(opts, service.WithRails(routingClient))
+	} else {
+		log.Println("ROUTING_SERVICE_ADDR not set: payouts go to the provider their destination names, without failover")
+	}
+	paymentAddr := os.Getenv("PAYMENT_SERVICE_ADDR")
+	if paymentAddr == "" {
+		log.Fatal("PAYMENT_SERVICE_ADDR is required but not set")
+	}
+	paymentClient, err := grpcclient.NewPaymentClient(paymentAddr)
+	if err != nil {
+		log.Fatalf("failed to connect to payment service: %v", err)
+	}
+	opts = append(opts, service.WithPayments(paymentClient))
+	settlementSvc := service.NewSettlementService(payoutRepo, ledgerClient, merchantClient, payoutProvider, payoutEnv, opts...)
+	go service.NewPayoutStatusWorker(payoutRepo, settlementSvc).Start(context.Background())
+	go service.NewPaymentPayoutWorker(payoutRepo, paymentClient, settlementSvc, payoutEnv).Start(context.Background())
 
-	// 6. HTTP server (internal trigger only — not exposed via nginx)
+	// 6. HTTP server: health, metrics and the merchant payout list (API key).
 	r := gin.New()
 	r.Use(observability.MetricsMiddleware())
 	r.GET("/metrics", observability.MetricsHandler())
@@ -87,8 +127,8 @@ func main() {
 		c.JSON(200, gin.H{"status": "ok", "service": "settlement-service"})
 	})
 
-	settlementHandler := settlementhandler.NewSettlementHandler(settlementSvc)
-	settlementHandler.RegisterRoutes(r)
+	// Merchant-facing, authenticated by API key (routed by the gateway).
+	settlementhandler.NewPublicPayoutsHandler(payoutRepo, merchantClient).RegisterRoutes(r)
 
 	port := getEnv("PORT", "3010")
 	go func() {
@@ -97,6 +137,34 @@ func main() {
 			log.Fatalf("Settlement Service HTTP server failed: %v", err)
 		}
 	}()
+
+	// 7. Internal settlement API: HTTPS with required client certificates, so
+	// every caller has a verified service identity. Without certificates it is
+	// not served at all (development only; staging/production refuse to start).
+	internalTLS, err := grpcauth.LoadHTTPServerMTLSConfig(
+		os.Getenv("MTLS_CA_CERT"), os.Getenv("MTLS_SERVER_CERT"), os.Getenv("MTLS_SERVER_KEY"))
+	switch {
+	case err == nil:
+		ir := gin.New()
+		ir.Use(gin.Logger(), gin.Recovery())
+		settlementhandler.NewSettlementHandler(settlementSvc).RegisterInternalRoutes(ir)
+		internalSrv := &http.Server{
+			Addr:              ":" + getEnv("INTERNAL_HTTPS_PORT", "3443"),
+			Handler:           ir,
+			TLSConfig:         internalTLS,
+			ReadHeaderTimeout: 10 * time.Second,
+		}
+		go func() {
+			log.Printf("Settlement internal API listening on %s (mTLS)", internalSrv.Addr)
+			if err := internalSrv.ListenAndServeTLS("", ""); err != nil {
+				log.Fatalf("Settlement internal API failed: %v", err)
+			}
+		}()
+	case errors.Is(err, grpcauth.ErrTLSRequired) && grpcauth.InsecureAllowed():
+		log.Println("Settlement internal API disabled: no mTLS certificates (development)")
+	default:
+		log.Fatalf("Settlement internal API: %v", err)
+	}
 
 	go grpcserver.StartGrpcServer(payoutRepo, ":50057")
 

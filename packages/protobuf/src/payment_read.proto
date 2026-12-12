@@ -11,6 +11,85 @@ service PaymentReadService {
   rpc GetPayment (GetPaymentRequest) returns (GetPaymentResponse);
   rpc GetPaymentStatusHistory (GetPaymentStatusHistoryRequest) returns (GetPaymentStatusHistoryResponse);
   rpc GetRefunds (GetRefundsRequest) returns (GetRefundsResponse);
+  rpc GetPaymentStats (GetPaymentStatsRequest) returns (GetPaymentStatsResponse);
+  // Cross-border payments collected in a range, measured for the corridor KPIs.
+  // Platform-wide: super admins only.
+  rpc GetCorridorPayments (GetCorridorPaymentsRequest) returns (GetCorridorPaymentsResponse);
+}
+
+message GetCorridorPaymentsRequest {
+  string from_created_at = 1; // RFC 3339, required
+  string to_created_at = 2;   // RFC 3339, required; at most 366 days after from
+}
+
+// One collected cross-border payment.
+message CorridorPayment {
+  string payment_id = 1;
+  string corridor_id = 2;
+  int64 amount = 3;               // minor units of currency, what the payer paid
+  string currency = 4;
+  bool cost_known = 5;            // false when a leg's cost cannot be converted exactly
+  int64 cost_ppm = 6;             // all-in leg costs in parts per million of amount, half up
+  bool paid_out = 7;              // the PAYOUT leg completed
+  int64 settlement_seconds = 8;   // collection start to payout completion, when paid_out
+  string created_at = 9;          // RFC 3339
+}
+
+message GetCorridorPaymentsResponse {
+  repeated CorridorPayment payments = 1;
+  bool truncated = 2;             // more payments than one answer holds: narrow the range
+}
+
+// Totals for the dashboard home over [from, to), in the caller's environment.
+message GetPaymentStatsRequest {
+  string merchant_id = 1;     // empty = all merchants; super admins only
+  string from_created_at = 2; // RFC 3339, required
+  string to_created_at = 3;   // RFC 3339, required; at most 366 days after from
+}
+
+message CurrencyStats {
+  string currency = 1;
+  int64 succeeded_amount = 2;  // minor units
+  int64 succeeded_count = 3;
+  int64 refunded_amount = 4;   // minor units, on payments created in the range
+  int64 fee_amount = 5;        // minor units
+}
+
+message StatusCount {
+  string status = 1;
+  int64 count = 2;
+}
+
+message DailyVolume {
+  string date = 1;             // YYYY-MM-DD, UTC
+  string currency = 2;
+  int64 succeeded_amount = 3;  // minor units
+  int64 succeeded_count = 4;
+  int64 total_count = 5;
+}
+
+message GetPaymentStatsResponse {
+  repeated CurrencyStats currencies = 1;
+  repeated StatusCount statuses = 2;
+  repeated DailyVolume daily = 3;
+  repeated MethodStats methods = 4;
+  repeated ProviderStats providers = 5;
+}
+
+// Outcomes per provider (provider-service id). Payments not yet routed are left out.
+message ProviderStats {
+  string provider_id = 1;
+  int64 total_count = 2;
+  int64 succeeded_count = 3;
+  int64 failed_count = 4;
+}
+
+// Outcomes per payment method (letters and digits, upper case, e.g. CBEBIRR).
+message MethodStats {
+  string method = 1;
+  int64 total_count = 2;
+  int64 succeeded_count = 3;
+  int64 failed_count = 4;     // FAILED only: cancelled and expired are the payer's choice
 }
 
 message PaymentFilter {
@@ -18,6 +97,8 @@ message PaymentFilter {
   string currency = 2;        // Optional: filter by currency
   string from_created_at = 3; // ISO8601 lower bound
   string to_created_at = 4;   // ISO8601 upper bound
+  string payment_method = 5;  // Optional: e.g. TELEBIRR, CARD
+  string reference = 6;       // Optional: exact payment id or merchant reference
 }
 
 message GetPaymentsRequest {
@@ -38,6 +119,27 @@ message PaymentSummary {
   string customer_id = 8;
   string merchant_reference = 9;
   int64 refunded_amount = 10;
+  // Cross-border (empty for domestic payments).
+  bool is_cross_border = 11;
+  string settlement_currency = 12;
+  int64 settlement_amount = 13;   // minor units of settlement_currency
+  string fx_rate = 14;            // locked rate, decimal string
+  int64 fee_amount = 15;          // minor units of currency
+  string settlement_status = 16;
+  string payer_country = 17;
+}
+
+// One step of a payment's journey: COLLECTION, FX, PAYOUT.
+message PaymentLegSummary {
+  string leg = 1;
+  string status = 2;
+  string provider_code = 3;
+  int64 amount = 4;
+  string currency = 5;
+  int64 cost_amount = 6;
+  string cost_currency = 7;
+  string started_at = 8;
+  string completed_at = 9;  // empty until completed
 }
 
 message GetPaymentsResponse {
@@ -53,6 +155,7 @@ message GetPaymentRequest {
 
 message GetPaymentResponse {
   PaymentSummary payment = 1;
+  repeated PaymentLegSummary legs = 2;
 }
 
 message StatusHistoryEntry {
@@ -87,6 +190,8 @@ message RefundSummary {
   string reason = 7;
   string created_at = 8;
   string updated_at = 9;
+  int64 merchant_amount = 10;    // cross-border: what it took from the merchant's balance
+  string merchant_currency = 11;
 }
 
 message GetRefundsResponse {

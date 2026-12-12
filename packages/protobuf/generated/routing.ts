@@ -21,6 +21,366 @@ import {
 
 export const protobufPackage = "routing";
 
+/**
+ * One scheme in one currency; code and currency identify it. A scheme used in
+ * two currencies has two rows, because limits and rails differ.
+ */
+export interface Scheme {
+  /** ends with the country, e.g. mtn_momo_gh */
+  code: string;
+  /** ISO 4217 */
+  currency: string;
+  /** ISO 3166-1 alpha-2 */
+  country: string;
+  /** MOBILE_MONEY | BANK | CARD */
+  type: string;
+  name: string;
+  /** COLLECT | PAYOUT | REFUND | QUERY | NAME_CHECK */
+  capabilities: string[];
+  /** per payment, minor units; 0 = none */
+  minAmount: number;
+  maxAmount: number;
+  /** HH:MM in the country's time zone; "" = none */
+  cutOff: string;
+  enabled: boolean;
+  /** best first */
+  rails: SchemeRail[];
+  /** send back unchanged; 0 creates */
+  version: number;
+  /** output only; empty for seeded rows */
+  updatedBy: string;
+  /** output only, RFC 3339 */
+  updatedAt: string;
+  /** how long a merchant has to answer a dispute; 0 = leave as it is */
+  disputeResponseDays: number;
+}
+
+export interface SchemeRail {
+  /** provider code */
+  rail: string;
+  /** what this rail can do; part of the scheme's */
+  capabilities: string[];
+  enabled: boolean;
+  /** output only: passed the conformance kit; "" = not certified */
+  certifiedAt: string;
+}
+
+export interface GetDisputeRulesRequest {
+  /** as in ResolveRailsRequest */
+  method: string;
+  providerId: string;
+  /** of the payer */
+  country: string;
+  currency: string;
+}
+
+/** NOT_FOUND: no single scheme of the catalog collected the payment. */
+export interface GetDisputeRulesResponse {
+  scheme: string;
+  responseDays: number;
+}
+
+export interface ListSchemesRequest {
+  /** "" = all */
+  country: string;
+}
+
+export interface ListSchemesResponse {
+  schemes: Scheme[];
+}
+
+export interface SaveSchemeRequest {
+  scheme: Scheme | undefined;
+  actorId: string;
+  reason: string;
+}
+
+export interface RecordConformanceRequest {
+  code: string;
+  currency: string;
+  rail: string;
+  /** proven by the run */
+  capabilities: string[];
+  actorId: string;
+  reason: string;
+}
+
+export interface ListSchemeChangesRequest {
+  /** "" = all */
+  code: string;
+  /** newest first; default 50, at most 200 */
+  limit: number;
+}
+
+export interface SchemeChange {
+  id: string;
+  /** absent when the scheme was created */
+  before: Scheme | undefined;
+  after: Scheme | undefined;
+  actorId: string;
+  reason: string;
+  /** RFC 3339 */
+  changedAt: string;
+}
+
+export interface ListSchemeChangesResponse {
+  changes: SchemeChange[];
+}
+
+/**
+ * iso2, iso3, name, phone_code and timezone are fixed facts; the rest can be
+ * changed by an admin. "UNKNOWN" means nobody has reviewed it yet.
+ */
+export interface Country {
+  /** ISO 3166-1 */
+  iso2: string;
+  iso3: string;
+  name: string;
+  /** calling code without "+" */
+  phoneCode: string;
+  /** IANA name */
+  timezone: string;
+  /** DISABLED | TEST_ONLY | LIVE */
+  status: string;
+  /** ISO 4217, primary first */
+  currencies: string[];
+  /** ISO 639, main first */
+  languages: string[];
+  regulator: string;
+  /** UNKNOWN | NONE | ONBOARDING | LIVE */
+  papssStatus: string;
+  /** UNKNOWN | FREE | MANAGED | CONTROLLED */
+  fxRegime: string;
+  fxNotes: string;
+  repatriationRules: string;
+  /** UNKNOWN | PARTNER | OWN | SPONSOR_BANK */
+  licenceRoute: string;
+  /** who holds the licence */
+  licensee: string;
+  /** UNKNOWN | NONE | IN_COUNTRY | REGION */
+  dataResidency: string;
+  /** send back unchanged on update */
+  version: number;
+  /** output only; empty for seeded rows */
+  updatedBy: string;
+  /** output only, RFC 3339 */
+  updatedAt: string;
+  /**
+   * Where the law wants the official rate on a quote: the name of the fx-service
+   * source that publishes it, e.g. nbe. Empty = not required.
+   */
+  officialRateSource: string;
+}
+
+export interface ListCountriesRequest {
+}
+
+export interface ListCountriesResponse {
+  countries: Country[];
+}
+
+/** Replaces every changeable field of country.iso2. */
+export interface UpdateCountryRequest {
+  country: Country | undefined;
+  actorId: string;
+  reason: string;
+}
+
+export interface ListCountryChangesRequest {
+  /** "" = all */
+  iso2: string;
+  /** newest first; default 50, at most 200 */
+  limit: number;
+}
+
+export interface CountryChange {
+  id: string;
+  iso2: string;
+  before: Country | undefined;
+  after: Country | undefined;
+  actorId: string;
+  reason: string;
+  /** RFC 3339 */
+  changedAt: string;
+}
+
+export interface ListCountryChangesResponse {
+  changes: CountryChange[];
+}
+
+export interface KpiBaseline {
+  /** empty on create */
+  id: string;
+  corridorId: string;
+  /** band, minor units of the corridor's src_currency, inclusive */
+  minAmount: number;
+  /** exclusive; 0 = no upper bound */
+  maxAmount: number;
+  /** the current route measured, e.g. "Bank wire via correspondent" */
+  routeName: string;
+  /** payer pays → merchant has the money */
+  settlementTimeMinutes: number;
+  /** all-in cost as basis points of the amount sent */
+  totalCostBps: number;
+  /** where the measurement comes from */
+  source: string;
+  /** YYYY-MM-DD */
+  measuredOn: string;
+  /** admin user id; required on upsert */
+  updatedBy: string;
+  /** output only, RFC 3339 */
+  updatedAt: string;
+}
+
+export interface ListKpiBaselinesRequest {
+}
+
+export interface ListKpiBaselinesResponse {
+  baselines: KpiBaseline[];
+}
+
+export interface DeleteKpiBaselineRequest {
+  id: string;
+}
+
+export interface DeleteKpiBaselineResponse {
+}
+
+export interface Corridor {
+  /** derived from the four keys below; ignored on upsert */
+  id: string;
+  /** payer's country, ISO 3166-1 alpha-2 */
+  srcCountry: string;
+  /** merchant's country */
+  dstCountry: string;
+  /** what the payer pays */
+  srcCurrency: string;
+  /** what the merchant is settled in */
+  dstCurrency: string;
+  /** provider code collecting in src_country */
+  collectProvider: string;
+  /** provider code paying out in dst_country */
+  payoutProvider: string;
+  enabled: boolean;
+  /** minor units of src_currency; 0 = no minimum */
+  minAmount: number;
+  /** minor units of src_currency; 0 = no maximum */
+  maxAmount: number;
+  /** total per UTC day, minor units of src_currency; 0 = no limit */
+  dailyLimit: number;
+  /** settle by netting first (3.7) */
+  nettingEnabled: boolean;
+  /** output only: reserved against daily_limit this UTC day */
+  usedToday: number;
+  /** merchant's KYC tier needed for LIVE payments, 1 to 3; 0 = 1 */
+  minKycTier: number;
+  /** minutes the collecting provider is asked for an outcome; 0 = the default */
+  collectTimeoutMin: number;
+  /** the same for the paying-out provider; 0 = the default */
+  payoutTimeoutMin: number;
+  /** automatic retries of a failed payout, spread evenly over return_after_min */
+  payoutRetries: number;
+  /**
+   * A corridor with a CONTROLLED country needs the regulator's or licensed
+   * bank's approval of this currency route before it can be enabled.
+   */
+  fxApprovalRef: string;
+  /** YYYY-MM-DD, the last day; empty = no end. LIVE payments stop after it */
+  fxApprovedUntil: string;
+  /** minutes after the first failed payout until the payer gets the money back; 0 = the default */
+  returnAfterMin: number;
+}
+
+export interface ResolveCorridorRequest {
+  merchantId: string;
+  payerCountry: string;
+  sourceCurrency: string;
+  settlementCurrency: string;
+  amount: number;
+  /** the reservation is idempotent per payment */
+  paymentId: string;
+  /** TEST or LIVE; anything else is treated as LIVE */
+  environment: string;
+  /** the merchant's KYC tier; not needed for TEST */
+  kycTier: number;
+  /** for a quote: every check, but nothing is reserved */
+  checkOnly: boolean;
+}
+
+/** The law of a country on the corridor wants the official rate of its currency shown. */
+export interface OfficialRateSource {
+  currency: string;
+  /** fx-service source name */
+  source: string;
+}
+
+export interface ResolveCorridorResponse {
+  corridor:
+    | Corridor
+    | undefined;
+  /** rates the quote must carry */
+  officialRates: OfficialRateSource[];
+}
+
+export interface ListCorridorsRequest {
+  /** optional: only corridors enabled for this merchant */
+  merchantId: string;
+}
+
+export interface ListCorridorsResponse {
+  corridors: Corridor[];
+}
+
+export interface SetMerchantCorridorRequest {
+  merchantId: string;
+  corridorId: string;
+  enabled: boolean;
+}
+
+export interface SetMerchantCorridorResponse {
+}
+
+export interface ResolveRailsRequest {
+  /** scheme code (mtn_momo_gh), or provider code when it serves one scheme */
+  method: string;
+  /** optional provider UUID, used when method is not a scheme code */
+  providerId: string;
+  /** optional: of the payer or payee */
+  country: string;
+  currency: string;
+  /** COLLECT or PAYOUT */
+  direction: string;
+  /** minor units */
+  amount: number;
+  /** TEST or LIVE; anything else is treated as LIVE */
+  environment: string;
+}
+
+export interface RailChoice {
+  /** provider code */
+  rail: string;
+  healthy: boolean;
+}
+
+export interface ResolveRailsResponse {
+  /** the scheme's code, to send to the rail */
+  scheme: string;
+  /** best first, never empty */
+  rails: RailChoice[];
+}
+
+export interface RecordRailResultRequest {
+  rail: string;
+  direction: string;
+  environment: string;
+  /** false: no answer, or refused for a reason of the rail's own */
+  ok: boolean;
+  latencyMs: number;
+}
+
+export interface RecordRailResultResponse {
+}
+
 export interface DetermineRouteRequest {
   /** The first 6-8 digits of the card (Bank Identification Number) */
   bin: string;
@@ -40,6 +400,4621 @@ export interface DetermineRouteResponse {
   /** Estimated interchange/processing fee in minor units */
   estimatedFee: number;
 }
+
+function createBaseScheme(): Scheme {
+  return {
+    code: "",
+    currency: "",
+    country: "",
+    type: "",
+    name: "",
+    capabilities: [],
+    minAmount: 0,
+    maxAmount: 0,
+    cutOff: "",
+    enabled: false,
+    rails: [],
+    version: 0,
+    updatedBy: "",
+    updatedAt: "",
+    disputeResponseDays: 0,
+  };
+}
+
+export const Scheme: MessageFns<Scheme> = {
+  encode(message: Scheme, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.code !== "") {
+      writer.uint32(10).string(message.code);
+    }
+    if (message.currency !== "") {
+      writer.uint32(18).string(message.currency);
+    }
+    if (message.country !== "") {
+      writer.uint32(26).string(message.country);
+    }
+    if (message.type !== "") {
+      writer.uint32(34).string(message.type);
+    }
+    if (message.name !== "") {
+      writer.uint32(42).string(message.name);
+    }
+    for (const v of message.capabilities) {
+      writer.uint32(50).string(v!);
+    }
+    if (message.minAmount !== 0) {
+      writer.uint32(56).int64(message.minAmount);
+    }
+    if (message.maxAmount !== 0) {
+      writer.uint32(64).int64(message.maxAmount);
+    }
+    if (message.cutOff !== "") {
+      writer.uint32(74).string(message.cutOff);
+    }
+    if (message.enabled !== false) {
+      writer.uint32(80).bool(message.enabled);
+    }
+    for (const v of message.rails) {
+      SchemeRail.encode(v!, writer.uint32(90).fork()).join();
+    }
+    if (message.version !== 0) {
+      writer.uint32(96).int64(message.version);
+    }
+    if (message.updatedBy !== "") {
+      writer.uint32(106).string(message.updatedBy);
+    }
+    if (message.updatedAt !== "") {
+      writer.uint32(114).string(message.updatedAt);
+    }
+    if (message.disputeResponseDays !== 0) {
+      writer.uint32(120).int32(message.disputeResponseDays);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): Scheme {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseScheme();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.code = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.currency = reader.string();
+            continue;
+          }
+          case 3: {
+            if (tag !== 26) {
+              break;
+            }
+
+            message.country = reader.string();
+            continue;
+          }
+          case 4: {
+            if (tag !== 34) {
+              break;
+            }
+
+            message.type = reader.string();
+            continue;
+          }
+          case 5: {
+            if (tag !== 42) {
+              break;
+            }
+
+            message.name = reader.string();
+            continue;
+          }
+          case 6: {
+            if (tag !== 50) {
+              break;
+            }
+
+            message.capabilities.push(reader.string());
+            continue;
+          }
+          case 7: {
+            if (tag !== 56) {
+              break;
+            }
+
+            message.minAmount = longToNumber(reader.int64());
+            continue;
+          }
+          case 8: {
+            if (tag !== 64) {
+              break;
+            }
+
+            message.maxAmount = longToNumber(reader.int64());
+            continue;
+          }
+          case 9: {
+            if (tag !== 74) {
+              break;
+            }
+
+            message.cutOff = reader.string();
+            continue;
+          }
+          case 10: {
+            if (tag !== 80) {
+              break;
+            }
+
+            message.enabled = reader.bool();
+            continue;
+          }
+          case 11: {
+            if (tag !== 90) {
+              break;
+            }
+
+            message.rails.push(SchemeRail.decode(reader, reader.uint32()));
+            continue;
+          }
+          case 12: {
+            if (tag !== 96) {
+              break;
+            }
+
+            message.version = longToNumber(reader.int64());
+            continue;
+          }
+          case 13: {
+            if (tag !== 106) {
+              break;
+            }
+
+            message.updatedBy = reader.string();
+            continue;
+          }
+          case 14: {
+            if (tag !== 114) {
+              break;
+            }
+
+            message.updatedAt = reader.string();
+            continue;
+          }
+          case 15: {
+            if (tag !== 120) {
+              break;
+            }
+
+            message.disputeResponseDays = reader.int32();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): Scheme {
+    return {
+      code: isSet(object.code) ? globalThis.String(object.code) : "",
+      currency: isSet(object.currency) ? globalThis.String(object.currency) : "",
+      country: isSet(object.country) ? globalThis.String(object.country) : "",
+      type: isSet(object.type) ? globalThis.String(object.type) : "",
+      name: isSet(object.name) ? globalThis.String(object.name) : "",
+      capabilities: globalThis.Array.isArray(object?.capabilities)
+        ? object.capabilities.map((e: any) => globalThis.String(e))
+        : [],
+      minAmount: isSet(object.minAmount)
+        ? globalThis.Number(object.minAmount)
+        : isSet(object.min_amount)
+        ? globalThis.Number(object.min_amount)
+        : 0,
+      maxAmount: isSet(object.maxAmount)
+        ? globalThis.Number(object.maxAmount)
+        : isSet(object.max_amount)
+        ? globalThis.Number(object.max_amount)
+        : 0,
+      cutOff: isSet(object.cutOff)
+        ? globalThis.String(object.cutOff)
+        : isSet(object.cut_off)
+        ? globalThis.String(object.cut_off)
+        : "",
+      enabled: isSet(object.enabled) ? globalThis.Boolean(object.enabled) : false,
+      rails: globalThis.Array.isArray(object?.rails)
+        ? object.rails.map((e: any) => SchemeRail.fromJSON(e))
+        : [],
+      version: isSet(object.version) ? globalThis.Number(object.version) : 0,
+      updatedBy: isSet(object.updatedBy)
+        ? globalThis.String(object.updatedBy)
+        : isSet(object.updated_by)
+        ? globalThis.String(object.updated_by)
+        : "",
+      updatedAt: isSet(object.updatedAt)
+        ? globalThis.String(object.updatedAt)
+        : isSet(object.updated_at)
+        ? globalThis.String(object.updated_at)
+        : "",
+      disputeResponseDays: isSet(object.disputeResponseDays)
+        ? globalThis.Number(object.disputeResponseDays)
+        : isSet(object.dispute_response_days)
+        ? globalThis.Number(object.dispute_response_days)
+        : 0,
+    };
+  },
+
+  toJSON(message: Scheme): unknown {
+    const obj: any = {};
+    if (message.code !== "") {
+      obj.code = message.code;
+    }
+    if (message.currency !== "") {
+      obj.currency = message.currency;
+    }
+    if (message.country !== "") {
+      obj.country = message.country;
+    }
+    if (message.type !== "") {
+      obj.type = message.type;
+    }
+    if (message.name !== "") {
+      obj.name = message.name;
+    }
+    if (message.capabilities?.length) {
+      obj.capabilities = message.capabilities;
+    }
+    if (message.minAmount !== 0) {
+      obj.minAmount = Math.round(message.minAmount);
+    }
+    if (message.maxAmount !== 0) {
+      obj.maxAmount = Math.round(message.maxAmount);
+    }
+    if (message.cutOff !== "") {
+      obj.cutOff = message.cutOff;
+    }
+    if (message.enabled !== false) {
+      obj.enabled = message.enabled;
+    }
+    if (message.rails?.length) {
+      obj.rails = message.rails.map((e) => SchemeRail.toJSON(e));
+    }
+    if (message.version !== 0) {
+      obj.version = Math.round(message.version);
+    }
+    if (message.updatedBy !== "") {
+      obj.updatedBy = message.updatedBy;
+    }
+    if (message.updatedAt !== "") {
+      obj.updatedAt = message.updatedAt;
+    }
+    if (message.disputeResponseDays !== 0) {
+      obj.disputeResponseDays = Math.round(message.disputeResponseDays);
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<Scheme>, I>>(base?: I): Scheme {
+    return Scheme.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<Scheme>, I>>(object: I): Scheme {
+    const message = createBaseScheme();
+    message.code = object.code ?? "";
+    message.currency = object.currency ?? "";
+    message.country = object.country ?? "";
+    message.type = object.type ?? "";
+    message.name = object.name ?? "";
+    message.capabilities = object.capabilities?.map((e) => e) || [];
+    message.minAmount = object.minAmount ?? 0;
+    message.maxAmount = object.maxAmount ?? 0;
+    message.cutOff = object.cutOff ?? "";
+    message.enabled = object.enabled ?? false;
+    message.rails = object.rails?.map((e) => SchemeRail.fromPartial(e)) || [];
+    message.version = object.version ?? 0;
+    message.updatedBy = object.updatedBy ?? "";
+    message.updatedAt = object.updatedAt ?? "";
+    message.disputeResponseDays = object.disputeResponseDays ?? 0;
+    return message;
+  },
+};
+
+function createBaseSchemeRail(): SchemeRail {
+  return { rail: "", capabilities: [], enabled: false, certifiedAt: "" };
+}
+
+export const SchemeRail: MessageFns<SchemeRail> = {
+  encode(message: SchemeRail, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.rail !== "") {
+      writer.uint32(10).string(message.rail);
+    }
+    for (const v of message.capabilities) {
+      writer.uint32(18).string(v!);
+    }
+    if (message.enabled !== false) {
+      writer.uint32(24).bool(message.enabled);
+    }
+    if (message.certifiedAt !== "") {
+      writer.uint32(34).string(message.certifiedAt);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): SchemeRail {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseSchemeRail();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.rail = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.capabilities.push(reader.string());
+            continue;
+          }
+          case 3: {
+            if (tag !== 24) {
+              break;
+            }
+
+            message.enabled = reader.bool();
+            continue;
+          }
+          case 4: {
+            if (tag !== 34) {
+              break;
+            }
+
+            message.certifiedAt = reader.string();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): SchemeRail {
+    return {
+      rail: isSet(object.rail) ? globalThis.String(object.rail) : "",
+      capabilities: globalThis.Array.isArray(object?.capabilities)
+        ? object.capabilities.map((e: any) => globalThis.String(e))
+        : [],
+      enabled: isSet(object.enabled) ? globalThis.Boolean(object.enabled) : false,
+      certifiedAt: isSet(object.certifiedAt)
+        ? globalThis.String(object.certifiedAt)
+        : isSet(object.certified_at)
+        ? globalThis.String(object.certified_at)
+        : "",
+    };
+  },
+
+  toJSON(message: SchemeRail): unknown {
+    const obj: any = {};
+    if (message.rail !== "") {
+      obj.rail = message.rail;
+    }
+    if (message.capabilities?.length) {
+      obj.capabilities = message.capabilities;
+    }
+    if (message.enabled !== false) {
+      obj.enabled = message.enabled;
+    }
+    if (message.certifiedAt !== "") {
+      obj.certifiedAt = message.certifiedAt;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<SchemeRail>, I>>(base?: I): SchemeRail {
+    return SchemeRail.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<SchemeRail>, I>>(object: I): SchemeRail {
+    const message = createBaseSchemeRail();
+    message.rail = object.rail ?? "";
+    message.capabilities = object.capabilities?.map((e) => e) || [];
+    message.enabled = object.enabled ?? false;
+    message.certifiedAt = object.certifiedAt ?? "";
+    return message;
+  },
+};
+
+function createBaseGetDisputeRulesRequest(): GetDisputeRulesRequest {
+  return { method: "", providerId: "", country: "", currency: "" };
+}
+
+export const GetDisputeRulesRequest: MessageFns<GetDisputeRulesRequest> = {
+  encode(message: GetDisputeRulesRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.method !== "") {
+      writer.uint32(10).string(message.method);
+    }
+    if (message.providerId !== "") {
+      writer.uint32(18).string(message.providerId);
+    }
+    if (message.country !== "") {
+      writer.uint32(26).string(message.country);
+    }
+    if (message.currency !== "") {
+      writer.uint32(34).string(message.currency);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): GetDisputeRulesRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseGetDisputeRulesRequest();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.method = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.providerId = reader.string();
+            continue;
+          }
+          case 3: {
+            if (tag !== 26) {
+              break;
+            }
+
+            message.country = reader.string();
+            continue;
+          }
+          case 4: {
+            if (tag !== 34) {
+              break;
+            }
+
+            message.currency = reader.string();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): GetDisputeRulesRequest {
+    return {
+      method: isSet(object.method) ? globalThis.String(object.method) : "",
+      providerId: isSet(object.providerId)
+        ? globalThis.String(object.providerId)
+        : isSet(object.provider_id)
+        ? globalThis.String(object.provider_id)
+        : "",
+      country: isSet(object.country) ? globalThis.String(object.country) : "",
+      currency: isSet(object.currency) ? globalThis.String(object.currency) : "",
+    };
+  },
+
+  toJSON(message: GetDisputeRulesRequest): unknown {
+    const obj: any = {};
+    if (message.method !== "") {
+      obj.method = message.method;
+    }
+    if (message.providerId !== "") {
+      obj.providerId = message.providerId;
+    }
+    if (message.country !== "") {
+      obj.country = message.country;
+    }
+    if (message.currency !== "") {
+      obj.currency = message.currency;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<GetDisputeRulesRequest>, I>>(base?: I): GetDisputeRulesRequest {
+    return GetDisputeRulesRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<GetDisputeRulesRequest>, I>>(object: I): GetDisputeRulesRequest {
+    const message = createBaseGetDisputeRulesRequest();
+    message.method = object.method ?? "";
+    message.providerId = object.providerId ?? "";
+    message.country = object.country ?? "";
+    message.currency = object.currency ?? "";
+    return message;
+  },
+};
+
+function createBaseGetDisputeRulesResponse(): GetDisputeRulesResponse {
+  return { scheme: "", responseDays: 0 };
+}
+
+export const GetDisputeRulesResponse: MessageFns<GetDisputeRulesResponse> = {
+  encode(message: GetDisputeRulesResponse, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.scheme !== "") {
+      writer.uint32(10).string(message.scheme);
+    }
+    if (message.responseDays !== 0) {
+      writer.uint32(16).int32(message.responseDays);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): GetDisputeRulesResponse {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseGetDisputeRulesResponse();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.scheme = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 16) {
+              break;
+            }
+
+            message.responseDays = reader.int32();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): GetDisputeRulesResponse {
+    return {
+      scheme: isSet(object.scheme) ? globalThis.String(object.scheme) : "",
+      responseDays: isSet(object.responseDays)
+        ? globalThis.Number(object.responseDays)
+        : isSet(object.response_days)
+        ? globalThis.Number(object.response_days)
+        : 0,
+    };
+  },
+
+  toJSON(message: GetDisputeRulesResponse): unknown {
+    const obj: any = {};
+    if (message.scheme !== "") {
+      obj.scheme = message.scheme;
+    }
+    if (message.responseDays !== 0) {
+      obj.responseDays = Math.round(message.responseDays);
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<GetDisputeRulesResponse>, I>>(base?: I): GetDisputeRulesResponse {
+    return GetDisputeRulesResponse.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<GetDisputeRulesResponse>, I>>(object: I): GetDisputeRulesResponse {
+    const message = createBaseGetDisputeRulesResponse();
+    message.scheme = object.scheme ?? "";
+    message.responseDays = object.responseDays ?? 0;
+    return message;
+  },
+};
+
+function createBaseListSchemesRequest(): ListSchemesRequest {
+  return { country: "" };
+}
+
+export const ListSchemesRequest: MessageFns<ListSchemesRequest> = {
+  encode(message: ListSchemesRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.country !== "") {
+      writer.uint32(10).string(message.country);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): ListSchemesRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseListSchemesRequest();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.country = reader.string();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): ListSchemesRequest {
+    return { country: isSet(object.country) ? globalThis.String(object.country) : "" };
+  },
+
+  toJSON(message: ListSchemesRequest): unknown {
+    const obj: any = {};
+    if (message.country !== "") {
+      obj.country = message.country;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<ListSchemesRequest>, I>>(base?: I): ListSchemesRequest {
+    return ListSchemesRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<ListSchemesRequest>, I>>(object: I): ListSchemesRequest {
+    const message = createBaseListSchemesRequest();
+    message.country = object.country ?? "";
+    return message;
+  },
+};
+
+function createBaseListSchemesResponse(): ListSchemesResponse {
+  return { schemes: [] };
+}
+
+export const ListSchemesResponse: MessageFns<ListSchemesResponse> = {
+  encode(message: ListSchemesResponse, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    for (const v of message.schemes) {
+      Scheme.encode(v!, writer.uint32(10).fork()).join();
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): ListSchemesResponse {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseListSchemesResponse();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.schemes.push(Scheme.decode(reader, reader.uint32()));
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): ListSchemesResponse {
+    return {
+      schemes: globalThis.Array.isArray(object?.schemes) ? object.schemes.map((e: any) => Scheme.fromJSON(e)) : [],
+    };
+  },
+
+  toJSON(message: ListSchemesResponse): unknown {
+    const obj: any = {};
+    if (message.schemes?.length) {
+      obj.schemes = message.schemes.map((e) => Scheme.toJSON(e));
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<ListSchemesResponse>, I>>(base?: I): ListSchemesResponse {
+    return ListSchemesResponse.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<ListSchemesResponse>, I>>(object: I): ListSchemesResponse {
+    const message = createBaseListSchemesResponse();
+    message.schemes = object.schemes?.map((e) => Scheme.fromPartial(e)) || [];
+    return message;
+  },
+};
+
+function createBaseSaveSchemeRequest(): SaveSchemeRequest {
+  return { scheme: undefined, actorId: "", reason: "" };
+}
+
+export const SaveSchemeRequest: MessageFns<SaveSchemeRequest> = {
+  encode(message: SaveSchemeRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.scheme !== undefined) {
+      Scheme.encode(message.scheme, writer.uint32(10).fork()).join();
+    }
+    if (message.actorId !== "") {
+      writer.uint32(18).string(message.actorId);
+    }
+    if (message.reason !== "") {
+      writer.uint32(26).string(message.reason);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): SaveSchemeRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseSaveSchemeRequest();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.scheme = Scheme.decode(reader, reader.uint32());
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.actorId = reader.string();
+            continue;
+          }
+          case 3: {
+            if (tag !== 26) {
+              break;
+            }
+
+            message.reason = reader.string();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): SaveSchemeRequest {
+    return {
+      scheme: isSet(object.scheme) ? Scheme.fromJSON(object.scheme) : undefined,
+      actorId: isSet(object.actorId)
+        ? globalThis.String(object.actorId)
+        : isSet(object.actor_id)
+        ? globalThis.String(object.actor_id)
+        : "",
+      reason: isSet(object.reason) ? globalThis.String(object.reason) : "",
+    };
+  },
+
+  toJSON(message: SaveSchemeRequest): unknown {
+    const obj: any = {};
+    if (message.scheme !== undefined) {
+      obj.scheme = Scheme.toJSON(message.scheme);
+    }
+    if (message.actorId !== "") {
+      obj.actorId = message.actorId;
+    }
+    if (message.reason !== "") {
+      obj.reason = message.reason;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<SaveSchemeRequest>, I>>(base?: I): SaveSchemeRequest {
+    return SaveSchemeRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<SaveSchemeRequest>, I>>(object: I): SaveSchemeRequest {
+    const message = createBaseSaveSchemeRequest();
+    message.scheme = (object.scheme !== undefined && object.scheme !== null)
+      ? Scheme.fromPartial(object.scheme)
+      : undefined;
+    message.actorId = object.actorId ?? "";
+    message.reason = object.reason ?? "";
+    return message;
+  },
+};
+
+function createBaseRecordConformanceRequest(): RecordConformanceRequest {
+  return { code: "", currency: "", rail: "", capabilities: [], actorId: "", reason: "" };
+}
+
+export const RecordConformanceRequest: MessageFns<RecordConformanceRequest> = {
+  encode(message: RecordConformanceRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.code !== "") {
+      writer.uint32(10).string(message.code);
+    }
+    if (message.currency !== "") {
+      writer.uint32(18).string(message.currency);
+    }
+    if (message.rail !== "") {
+      writer.uint32(26).string(message.rail);
+    }
+    for (const v of message.capabilities) {
+      writer.uint32(34).string(v!);
+    }
+    if (message.actorId !== "") {
+      writer.uint32(42).string(message.actorId);
+    }
+    if (message.reason !== "") {
+      writer.uint32(50).string(message.reason);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): RecordConformanceRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseRecordConformanceRequest();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.code = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.currency = reader.string();
+            continue;
+          }
+          case 3: {
+            if (tag !== 26) {
+              break;
+            }
+
+            message.rail = reader.string();
+            continue;
+          }
+          case 4: {
+            if (tag !== 34) {
+              break;
+            }
+
+            message.capabilities.push(reader.string());
+            continue;
+          }
+          case 5: {
+            if (tag !== 42) {
+              break;
+            }
+
+            message.actorId = reader.string();
+            continue;
+          }
+          case 6: {
+            if (tag !== 50) {
+              break;
+            }
+
+            message.reason = reader.string();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): RecordConformanceRequest {
+    return {
+      code: isSet(object.code) ? globalThis.String(object.code) : "",
+      currency: isSet(object.currency) ? globalThis.String(object.currency) : "",
+      rail: isSet(object.rail) ? globalThis.String(object.rail) : "",
+      capabilities: globalThis.Array.isArray(object?.capabilities)
+        ? object.capabilities.map((e: any) => globalThis.String(e))
+        : [],
+      actorId: isSet(object.actorId)
+        ? globalThis.String(object.actorId)
+        : isSet(object.actor_id)
+        ? globalThis.String(object.actor_id)
+        : "",
+      reason: isSet(object.reason) ? globalThis.String(object.reason) : "",
+    };
+  },
+
+  toJSON(message: RecordConformanceRequest): unknown {
+    const obj: any = {};
+    if (message.code !== "") {
+      obj.code = message.code;
+    }
+    if (message.currency !== "") {
+      obj.currency = message.currency;
+    }
+    if (message.rail !== "") {
+      obj.rail = message.rail;
+    }
+    if (message.capabilities?.length) {
+      obj.capabilities = message.capabilities;
+    }
+    if (message.actorId !== "") {
+      obj.actorId = message.actorId;
+    }
+    if (message.reason !== "") {
+      obj.reason = message.reason;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<RecordConformanceRequest>, I>>(base?: I): RecordConformanceRequest {
+    return RecordConformanceRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<RecordConformanceRequest>, I>>(object: I): RecordConformanceRequest {
+    const message = createBaseRecordConformanceRequest();
+    message.code = object.code ?? "";
+    message.currency = object.currency ?? "";
+    message.rail = object.rail ?? "";
+    message.capabilities = object.capabilities?.map((e) => e) || [];
+    message.actorId = object.actorId ?? "";
+    message.reason = object.reason ?? "";
+    return message;
+  },
+};
+
+function createBaseListSchemeChangesRequest(): ListSchemeChangesRequest {
+  return { code: "", limit: 0 };
+}
+
+export const ListSchemeChangesRequest: MessageFns<ListSchemeChangesRequest> = {
+  encode(message: ListSchemeChangesRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.code !== "") {
+      writer.uint32(10).string(message.code);
+    }
+    if (message.limit !== 0) {
+      writer.uint32(16).int32(message.limit);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): ListSchemeChangesRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseListSchemeChangesRequest();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.code = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 16) {
+              break;
+            }
+
+            message.limit = reader.int32();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): ListSchemeChangesRequest {
+    return {
+      code: isSet(object.code) ? globalThis.String(object.code) : "",
+      limit: isSet(object.limit) ? globalThis.Number(object.limit) : 0,
+    };
+  },
+
+  toJSON(message: ListSchemeChangesRequest): unknown {
+    const obj: any = {};
+    if (message.code !== "") {
+      obj.code = message.code;
+    }
+    if (message.limit !== 0) {
+      obj.limit = Math.round(message.limit);
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<ListSchemeChangesRequest>, I>>(base?: I): ListSchemeChangesRequest {
+    return ListSchemeChangesRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<ListSchemeChangesRequest>, I>>(object: I): ListSchemeChangesRequest {
+    const message = createBaseListSchemeChangesRequest();
+    message.code = object.code ?? "";
+    message.limit = object.limit ?? 0;
+    return message;
+  },
+};
+
+function createBaseSchemeChange(): SchemeChange {
+  return { id: "", before: undefined, after: undefined, actorId: "", reason: "", changedAt: "" };
+}
+
+export const SchemeChange: MessageFns<SchemeChange> = {
+  encode(message: SchemeChange, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.id !== "") {
+      writer.uint32(10).string(message.id);
+    }
+    if (message.before !== undefined) {
+      Scheme.encode(message.before, writer.uint32(18).fork()).join();
+    }
+    if (message.after !== undefined) {
+      Scheme.encode(message.after, writer.uint32(26).fork()).join();
+    }
+    if (message.actorId !== "") {
+      writer.uint32(34).string(message.actorId);
+    }
+    if (message.reason !== "") {
+      writer.uint32(42).string(message.reason);
+    }
+    if (message.changedAt !== "") {
+      writer.uint32(50).string(message.changedAt);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): SchemeChange {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseSchemeChange();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.id = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.before = Scheme.decode(reader, reader.uint32());
+            continue;
+          }
+          case 3: {
+            if (tag !== 26) {
+              break;
+            }
+
+            message.after = Scheme.decode(reader, reader.uint32());
+            continue;
+          }
+          case 4: {
+            if (tag !== 34) {
+              break;
+            }
+
+            message.actorId = reader.string();
+            continue;
+          }
+          case 5: {
+            if (tag !== 42) {
+              break;
+            }
+
+            message.reason = reader.string();
+            continue;
+          }
+          case 6: {
+            if (tag !== 50) {
+              break;
+            }
+
+            message.changedAt = reader.string();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): SchemeChange {
+    return {
+      id: isSet(object.id) ? globalThis.String(object.id) : "",
+      before: isSet(object.before) ? Scheme.fromJSON(object.before) : undefined,
+      after: isSet(object.after) ? Scheme.fromJSON(object.after) : undefined,
+      actorId: isSet(object.actorId)
+        ? globalThis.String(object.actorId)
+        : isSet(object.actor_id)
+        ? globalThis.String(object.actor_id)
+        : "",
+      reason: isSet(object.reason) ? globalThis.String(object.reason) : "",
+      changedAt: isSet(object.changedAt)
+        ? globalThis.String(object.changedAt)
+        : isSet(object.changed_at)
+        ? globalThis.String(object.changed_at)
+        : "",
+    };
+  },
+
+  toJSON(message: SchemeChange): unknown {
+    const obj: any = {};
+    if (message.id !== "") {
+      obj.id = message.id;
+    }
+    if (message.before !== undefined) {
+      obj.before = Scheme.toJSON(message.before);
+    }
+    if (message.after !== undefined) {
+      obj.after = Scheme.toJSON(message.after);
+    }
+    if (message.actorId !== "") {
+      obj.actorId = message.actorId;
+    }
+    if (message.reason !== "") {
+      obj.reason = message.reason;
+    }
+    if (message.changedAt !== "") {
+      obj.changedAt = message.changedAt;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<SchemeChange>, I>>(base?: I): SchemeChange {
+    return SchemeChange.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<SchemeChange>, I>>(object: I): SchemeChange {
+    const message = createBaseSchemeChange();
+    message.id = object.id ?? "";
+    message.before = (object.before !== undefined && object.before !== null)
+      ? Scheme.fromPartial(object.before)
+      : undefined;
+    message.after = (object.after !== undefined && object.after !== null)
+      ? Scheme.fromPartial(object.after)
+      : undefined;
+    message.actorId = object.actorId ?? "";
+    message.reason = object.reason ?? "";
+    message.changedAt = object.changedAt ?? "";
+    return message;
+  },
+};
+
+function createBaseListSchemeChangesResponse(): ListSchemeChangesResponse {
+  return { changes: [] };
+}
+
+export const ListSchemeChangesResponse: MessageFns<ListSchemeChangesResponse> = {
+  encode(message: ListSchemeChangesResponse, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    for (const v of message.changes) {
+      SchemeChange.encode(v!, writer.uint32(10).fork()).join();
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): ListSchemeChangesResponse {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseListSchemeChangesResponse();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.changes.push(SchemeChange.decode(reader, reader.uint32()));
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): ListSchemeChangesResponse {
+    return {
+      changes: globalThis.Array.isArray(object?.changes)
+        ? object.changes.map((e: any) => SchemeChange.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: ListSchemeChangesResponse): unknown {
+    const obj: any = {};
+    if (message.changes?.length) {
+      obj.changes = message.changes.map((e) => SchemeChange.toJSON(e));
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<ListSchemeChangesResponse>, I>>(base?: I): ListSchemeChangesResponse {
+    return ListSchemeChangesResponse.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<ListSchemeChangesResponse>, I>>(object: I): ListSchemeChangesResponse {
+    const message = createBaseListSchemeChangesResponse();
+    message.changes = object.changes?.map((e) => SchemeChange.fromPartial(e)) || [];
+    return message;
+  },
+};
+
+function createBaseCountry(): Country {
+  return {
+    iso2: "",
+    iso3: "",
+    name: "",
+    phoneCode: "",
+    timezone: "",
+    status: "",
+    currencies: [],
+    languages: [],
+    regulator: "",
+    papssStatus: "",
+    fxRegime: "",
+    fxNotes: "",
+    repatriationRules: "",
+    licenceRoute: "",
+    licensee: "",
+    dataResidency: "",
+    version: 0,
+    updatedBy: "",
+    updatedAt: "",
+    officialRateSource: "",
+  };
+}
+
+export const Country: MessageFns<Country> = {
+  encode(message: Country, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.iso2 !== "") {
+      writer.uint32(10).string(message.iso2);
+    }
+    if (message.iso3 !== "") {
+      writer.uint32(18).string(message.iso3);
+    }
+    if (message.name !== "") {
+      writer.uint32(26).string(message.name);
+    }
+    if (message.phoneCode !== "") {
+      writer.uint32(34).string(message.phoneCode);
+    }
+    if (message.timezone !== "") {
+      writer.uint32(42).string(message.timezone);
+    }
+    if (message.status !== "") {
+      writer.uint32(50).string(message.status);
+    }
+    for (const v of message.currencies) {
+      writer.uint32(58).string(v!);
+    }
+    for (const v of message.languages) {
+      writer.uint32(66).string(v!);
+    }
+    if (message.regulator !== "") {
+      writer.uint32(74).string(message.regulator);
+    }
+    if (message.papssStatus !== "") {
+      writer.uint32(82).string(message.papssStatus);
+    }
+    if (message.fxRegime !== "") {
+      writer.uint32(90).string(message.fxRegime);
+    }
+    if (message.fxNotes !== "") {
+      writer.uint32(98).string(message.fxNotes);
+    }
+    if (message.repatriationRules !== "") {
+      writer.uint32(106).string(message.repatriationRules);
+    }
+    if (message.licenceRoute !== "") {
+      writer.uint32(114).string(message.licenceRoute);
+    }
+    if (message.licensee !== "") {
+      writer.uint32(122).string(message.licensee);
+    }
+    if (message.dataResidency !== "") {
+      writer.uint32(130).string(message.dataResidency);
+    }
+    if (message.version !== 0) {
+      writer.uint32(136).int64(message.version);
+    }
+    if (message.updatedBy !== "") {
+      writer.uint32(146).string(message.updatedBy);
+    }
+    if (message.updatedAt !== "") {
+      writer.uint32(154).string(message.updatedAt);
+    }
+    if (message.officialRateSource !== "") {
+      writer.uint32(162).string(message.officialRateSource);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): Country {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseCountry();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.iso2 = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.iso3 = reader.string();
+            continue;
+          }
+          case 3: {
+            if (tag !== 26) {
+              break;
+            }
+
+            message.name = reader.string();
+            continue;
+          }
+          case 4: {
+            if (tag !== 34) {
+              break;
+            }
+
+            message.phoneCode = reader.string();
+            continue;
+          }
+          case 5: {
+            if (tag !== 42) {
+              break;
+            }
+
+            message.timezone = reader.string();
+            continue;
+          }
+          case 6: {
+            if (tag !== 50) {
+              break;
+            }
+
+            message.status = reader.string();
+            continue;
+          }
+          case 7: {
+            if (tag !== 58) {
+              break;
+            }
+
+            message.currencies.push(reader.string());
+            continue;
+          }
+          case 8: {
+            if (tag !== 66) {
+              break;
+            }
+
+            message.languages.push(reader.string());
+            continue;
+          }
+          case 9: {
+            if (tag !== 74) {
+              break;
+            }
+
+            message.regulator = reader.string();
+            continue;
+          }
+          case 10: {
+            if (tag !== 82) {
+              break;
+            }
+
+            message.papssStatus = reader.string();
+            continue;
+          }
+          case 11: {
+            if (tag !== 90) {
+              break;
+            }
+
+            message.fxRegime = reader.string();
+            continue;
+          }
+          case 12: {
+            if (tag !== 98) {
+              break;
+            }
+
+            message.fxNotes = reader.string();
+            continue;
+          }
+          case 13: {
+            if (tag !== 106) {
+              break;
+            }
+
+            message.repatriationRules = reader.string();
+            continue;
+          }
+          case 14: {
+            if (tag !== 114) {
+              break;
+            }
+
+            message.licenceRoute = reader.string();
+            continue;
+          }
+          case 15: {
+            if (tag !== 122) {
+              break;
+            }
+
+            message.licensee = reader.string();
+            continue;
+          }
+          case 16: {
+            if (tag !== 130) {
+              break;
+            }
+
+            message.dataResidency = reader.string();
+            continue;
+          }
+          case 17: {
+            if (tag !== 136) {
+              break;
+            }
+
+            message.version = longToNumber(reader.int64());
+            continue;
+          }
+          case 18: {
+            if (tag !== 146) {
+              break;
+            }
+
+            message.updatedBy = reader.string();
+            continue;
+          }
+          case 19: {
+            if (tag !== 154) {
+              break;
+            }
+
+            message.updatedAt = reader.string();
+            continue;
+          }
+          case 20: {
+            if (tag !== 162) {
+              break;
+            }
+
+            message.officialRateSource = reader.string();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): Country {
+    return {
+      iso2: isSet(object.iso2) ? globalThis.String(object.iso2) : "",
+      iso3: isSet(object.iso3) ? globalThis.String(object.iso3) : "",
+      name: isSet(object.name) ? globalThis.String(object.name) : "",
+      phoneCode: isSet(object.phoneCode)
+        ? globalThis.String(object.phoneCode)
+        : isSet(object.phone_code)
+        ? globalThis.String(object.phone_code)
+        : "",
+      timezone: isSet(object.timezone) ? globalThis.String(object.timezone) : "",
+      status: isSet(object.status) ? globalThis.String(object.status) : "",
+      currencies: globalThis.Array.isArray(object?.currencies)
+        ? object.currencies.map((e: any) => globalThis.String(e))
+        : [],
+      languages: globalThis.Array.isArray(object?.languages)
+        ? object.languages.map((e: any) => globalThis.String(e))
+        : [],
+      regulator: isSet(object.regulator) ? globalThis.String(object.regulator) : "",
+      papssStatus: isSet(object.papssStatus)
+        ? globalThis.String(object.papssStatus)
+        : isSet(object.papss_status)
+        ? globalThis.String(object.papss_status)
+        : "",
+      fxRegime: isSet(object.fxRegime)
+        ? globalThis.String(object.fxRegime)
+        : isSet(object.fx_regime)
+        ? globalThis.String(object.fx_regime)
+        : "",
+      fxNotes: isSet(object.fxNotes)
+        ? globalThis.String(object.fxNotes)
+        : isSet(object.fx_notes)
+        ? globalThis.String(object.fx_notes)
+        : "",
+      repatriationRules: isSet(object.repatriationRules)
+        ? globalThis.String(object.repatriationRules)
+        : isSet(object.repatriation_rules)
+        ? globalThis.String(object.repatriation_rules)
+        : "",
+      licenceRoute: isSet(object.licenceRoute)
+        ? globalThis.String(object.licenceRoute)
+        : isSet(object.licence_route)
+        ? globalThis.String(object.licence_route)
+        : "",
+      licensee: isSet(object.licensee) ? globalThis.String(object.licensee) : "",
+      dataResidency: isSet(object.dataResidency)
+        ? globalThis.String(object.dataResidency)
+        : isSet(object.data_residency)
+        ? globalThis.String(object.data_residency)
+        : "",
+      version: isSet(object.version) ? globalThis.Number(object.version) : 0,
+      updatedBy: isSet(object.updatedBy)
+        ? globalThis.String(object.updatedBy)
+        : isSet(object.updated_by)
+        ? globalThis.String(object.updated_by)
+        : "",
+      updatedAt: isSet(object.updatedAt)
+        ? globalThis.String(object.updatedAt)
+        : isSet(object.updated_at)
+        ? globalThis.String(object.updated_at)
+        : "",
+      officialRateSource: isSet(object.officialRateSource)
+        ? globalThis.String(object.officialRateSource)
+        : isSet(object.official_rate_source)
+        ? globalThis.String(object.official_rate_source)
+        : "",
+    };
+  },
+
+  toJSON(message: Country): unknown {
+    const obj: any = {};
+    if (message.iso2 !== "") {
+      obj.iso2 = message.iso2;
+    }
+    if (message.iso3 !== "") {
+      obj.iso3 = message.iso3;
+    }
+    if (message.name !== "") {
+      obj.name = message.name;
+    }
+    if (message.phoneCode !== "") {
+      obj.phoneCode = message.phoneCode;
+    }
+    if (message.timezone !== "") {
+      obj.timezone = message.timezone;
+    }
+    if (message.status !== "") {
+      obj.status = message.status;
+    }
+    if (message.currencies?.length) {
+      obj.currencies = message.currencies;
+    }
+    if (message.languages?.length) {
+      obj.languages = message.languages;
+    }
+    if (message.regulator !== "") {
+      obj.regulator = message.regulator;
+    }
+    if (message.papssStatus !== "") {
+      obj.papssStatus = message.papssStatus;
+    }
+    if (message.fxRegime !== "") {
+      obj.fxRegime = message.fxRegime;
+    }
+    if (message.fxNotes !== "") {
+      obj.fxNotes = message.fxNotes;
+    }
+    if (message.repatriationRules !== "") {
+      obj.repatriationRules = message.repatriationRules;
+    }
+    if (message.licenceRoute !== "") {
+      obj.licenceRoute = message.licenceRoute;
+    }
+    if (message.licensee !== "") {
+      obj.licensee = message.licensee;
+    }
+    if (message.dataResidency !== "") {
+      obj.dataResidency = message.dataResidency;
+    }
+    if (message.version !== 0) {
+      obj.version = Math.round(message.version);
+    }
+    if (message.updatedBy !== "") {
+      obj.updatedBy = message.updatedBy;
+    }
+    if (message.updatedAt !== "") {
+      obj.updatedAt = message.updatedAt;
+    }
+    if (message.officialRateSource !== "") {
+      obj.officialRateSource = message.officialRateSource;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<Country>, I>>(base?: I): Country {
+    return Country.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<Country>, I>>(object: I): Country {
+    const message = createBaseCountry();
+    message.iso2 = object.iso2 ?? "";
+    message.iso3 = object.iso3 ?? "";
+    message.name = object.name ?? "";
+    message.phoneCode = object.phoneCode ?? "";
+    message.timezone = object.timezone ?? "";
+    message.status = object.status ?? "";
+    message.currencies = object.currencies?.map((e) => e) || [];
+    message.languages = object.languages?.map((e) => e) || [];
+    message.regulator = object.regulator ?? "";
+    message.papssStatus = object.papssStatus ?? "";
+    message.fxRegime = object.fxRegime ?? "";
+    message.fxNotes = object.fxNotes ?? "";
+    message.repatriationRules = object.repatriationRules ?? "";
+    message.licenceRoute = object.licenceRoute ?? "";
+    message.licensee = object.licensee ?? "";
+    message.dataResidency = object.dataResidency ?? "";
+    message.version = object.version ?? 0;
+    message.updatedBy = object.updatedBy ?? "";
+    message.updatedAt = object.updatedAt ?? "";
+    message.officialRateSource = object.officialRateSource ?? "";
+    return message;
+  },
+};
+
+function createBaseListCountriesRequest(): ListCountriesRequest {
+  return {};
+}
+
+export const ListCountriesRequest: MessageFns<ListCountriesRequest> = {
+  encode(_: ListCountriesRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): ListCountriesRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseListCountriesRequest();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(_: any): ListCountriesRequest {
+    return {};
+  },
+
+  toJSON(_: ListCountriesRequest): unknown {
+    const obj: any = {};
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<ListCountriesRequest>, I>>(base?: I): ListCountriesRequest {
+    return ListCountriesRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<ListCountriesRequest>, I>>(_: I): ListCountriesRequest {
+    const message = createBaseListCountriesRequest();
+    return message;
+  },
+};
+
+function createBaseListCountriesResponse(): ListCountriesResponse {
+  return { countries: [] };
+}
+
+export const ListCountriesResponse: MessageFns<ListCountriesResponse> = {
+  encode(message: ListCountriesResponse, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    for (const v of message.countries) {
+      Country.encode(v!, writer.uint32(10).fork()).join();
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): ListCountriesResponse {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseListCountriesResponse();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.countries.push(Country.decode(reader, reader.uint32()));
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): ListCountriesResponse {
+    return {
+      countries: globalThis.Array.isArray(object?.countries)
+        ? object.countries.map((e: any) => Country.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: ListCountriesResponse): unknown {
+    const obj: any = {};
+    if (message.countries?.length) {
+      obj.countries = message.countries.map((e) => Country.toJSON(e));
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<ListCountriesResponse>, I>>(base?: I): ListCountriesResponse {
+    return ListCountriesResponse.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<ListCountriesResponse>, I>>(object: I): ListCountriesResponse {
+    const message = createBaseListCountriesResponse();
+    message.countries = object.countries?.map((e) => Country.fromPartial(e)) || [];
+    return message;
+  },
+};
+
+function createBaseUpdateCountryRequest(): UpdateCountryRequest {
+  return { country: undefined, actorId: "", reason: "" };
+}
+
+export const UpdateCountryRequest: MessageFns<UpdateCountryRequest> = {
+  encode(message: UpdateCountryRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.country !== undefined) {
+      Country.encode(message.country, writer.uint32(10).fork()).join();
+    }
+    if (message.actorId !== "") {
+      writer.uint32(18).string(message.actorId);
+    }
+    if (message.reason !== "") {
+      writer.uint32(26).string(message.reason);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): UpdateCountryRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseUpdateCountryRequest();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.country = Country.decode(reader, reader.uint32());
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.actorId = reader.string();
+            continue;
+          }
+          case 3: {
+            if (tag !== 26) {
+              break;
+            }
+
+            message.reason = reader.string();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): UpdateCountryRequest {
+    return {
+      country: isSet(object.country) ? Country.fromJSON(object.country) : undefined,
+      actorId: isSet(object.actorId)
+        ? globalThis.String(object.actorId)
+        : isSet(object.actor_id)
+        ? globalThis.String(object.actor_id)
+        : "",
+      reason: isSet(object.reason) ? globalThis.String(object.reason) : "",
+    };
+  },
+
+  toJSON(message: UpdateCountryRequest): unknown {
+    const obj: any = {};
+    if (message.country !== undefined) {
+      obj.country = Country.toJSON(message.country);
+    }
+    if (message.actorId !== "") {
+      obj.actorId = message.actorId;
+    }
+    if (message.reason !== "") {
+      obj.reason = message.reason;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<UpdateCountryRequest>, I>>(base?: I): UpdateCountryRequest {
+    return UpdateCountryRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<UpdateCountryRequest>, I>>(object: I): UpdateCountryRequest {
+    const message = createBaseUpdateCountryRequest();
+    message.country = (object.country !== undefined && object.country !== null)
+      ? Country.fromPartial(object.country)
+      : undefined;
+    message.actorId = object.actorId ?? "";
+    message.reason = object.reason ?? "";
+    return message;
+  },
+};
+
+function createBaseListCountryChangesRequest(): ListCountryChangesRequest {
+  return { iso2: "", limit: 0 };
+}
+
+export const ListCountryChangesRequest: MessageFns<ListCountryChangesRequest> = {
+  encode(message: ListCountryChangesRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.iso2 !== "") {
+      writer.uint32(10).string(message.iso2);
+    }
+    if (message.limit !== 0) {
+      writer.uint32(16).int32(message.limit);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): ListCountryChangesRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseListCountryChangesRequest();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.iso2 = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 16) {
+              break;
+            }
+
+            message.limit = reader.int32();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): ListCountryChangesRequest {
+    return {
+      iso2: isSet(object.iso2) ? globalThis.String(object.iso2) : "",
+      limit: isSet(object.limit) ? globalThis.Number(object.limit) : 0,
+    };
+  },
+
+  toJSON(message: ListCountryChangesRequest): unknown {
+    const obj: any = {};
+    if (message.iso2 !== "") {
+      obj.iso2 = message.iso2;
+    }
+    if (message.limit !== 0) {
+      obj.limit = Math.round(message.limit);
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<ListCountryChangesRequest>, I>>(base?: I): ListCountryChangesRequest {
+    return ListCountryChangesRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<ListCountryChangesRequest>, I>>(object: I): ListCountryChangesRequest {
+    const message = createBaseListCountryChangesRequest();
+    message.iso2 = object.iso2 ?? "";
+    message.limit = object.limit ?? 0;
+    return message;
+  },
+};
+
+function createBaseCountryChange(): CountryChange {
+  return { id: "", iso2: "", before: undefined, after: undefined, actorId: "", reason: "", changedAt: "" };
+}
+
+export const CountryChange: MessageFns<CountryChange> = {
+  encode(message: CountryChange, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.id !== "") {
+      writer.uint32(10).string(message.id);
+    }
+    if (message.iso2 !== "") {
+      writer.uint32(18).string(message.iso2);
+    }
+    if (message.before !== undefined) {
+      Country.encode(message.before, writer.uint32(26).fork()).join();
+    }
+    if (message.after !== undefined) {
+      Country.encode(message.after, writer.uint32(34).fork()).join();
+    }
+    if (message.actorId !== "") {
+      writer.uint32(42).string(message.actorId);
+    }
+    if (message.reason !== "") {
+      writer.uint32(50).string(message.reason);
+    }
+    if (message.changedAt !== "") {
+      writer.uint32(58).string(message.changedAt);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): CountryChange {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseCountryChange();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.id = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.iso2 = reader.string();
+            continue;
+          }
+          case 3: {
+            if (tag !== 26) {
+              break;
+            }
+
+            message.before = Country.decode(reader, reader.uint32());
+            continue;
+          }
+          case 4: {
+            if (tag !== 34) {
+              break;
+            }
+
+            message.after = Country.decode(reader, reader.uint32());
+            continue;
+          }
+          case 5: {
+            if (tag !== 42) {
+              break;
+            }
+
+            message.actorId = reader.string();
+            continue;
+          }
+          case 6: {
+            if (tag !== 50) {
+              break;
+            }
+
+            message.reason = reader.string();
+            continue;
+          }
+          case 7: {
+            if (tag !== 58) {
+              break;
+            }
+
+            message.changedAt = reader.string();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): CountryChange {
+    return {
+      id: isSet(object.id) ? globalThis.String(object.id) : "",
+      iso2: isSet(object.iso2) ? globalThis.String(object.iso2) : "",
+      before: isSet(object.before) ? Country.fromJSON(object.before) : undefined,
+      after: isSet(object.after) ? Country.fromJSON(object.after) : undefined,
+      actorId: isSet(object.actorId)
+        ? globalThis.String(object.actorId)
+        : isSet(object.actor_id)
+        ? globalThis.String(object.actor_id)
+        : "",
+      reason: isSet(object.reason) ? globalThis.String(object.reason) : "",
+      changedAt: isSet(object.changedAt)
+        ? globalThis.String(object.changedAt)
+        : isSet(object.changed_at)
+        ? globalThis.String(object.changed_at)
+        : "",
+    };
+  },
+
+  toJSON(message: CountryChange): unknown {
+    const obj: any = {};
+    if (message.id !== "") {
+      obj.id = message.id;
+    }
+    if (message.iso2 !== "") {
+      obj.iso2 = message.iso2;
+    }
+    if (message.before !== undefined) {
+      obj.before = Country.toJSON(message.before);
+    }
+    if (message.after !== undefined) {
+      obj.after = Country.toJSON(message.after);
+    }
+    if (message.actorId !== "") {
+      obj.actorId = message.actorId;
+    }
+    if (message.reason !== "") {
+      obj.reason = message.reason;
+    }
+    if (message.changedAt !== "") {
+      obj.changedAt = message.changedAt;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<CountryChange>, I>>(base?: I): CountryChange {
+    return CountryChange.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<CountryChange>, I>>(object: I): CountryChange {
+    const message = createBaseCountryChange();
+    message.id = object.id ?? "";
+    message.iso2 = object.iso2 ?? "";
+    message.before = (object.before !== undefined && object.before !== null)
+      ? Country.fromPartial(object.before)
+      : undefined;
+    message.after = (object.after !== undefined && object.after !== null)
+      ? Country.fromPartial(object.after)
+      : undefined;
+    message.actorId = object.actorId ?? "";
+    message.reason = object.reason ?? "";
+    message.changedAt = object.changedAt ?? "";
+    return message;
+  },
+};
+
+function createBaseListCountryChangesResponse(): ListCountryChangesResponse {
+  return { changes: [] };
+}
+
+export const ListCountryChangesResponse: MessageFns<ListCountryChangesResponse> = {
+  encode(message: ListCountryChangesResponse, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    for (const v of message.changes) {
+      CountryChange.encode(v!, writer.uint32(10).fork()).join();
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): ListCountryChangesResponse {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseListCountryChangesResponse();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.changes.push(CountryChange.decode(reader, reader.uint32()));
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): ListCountryChangesResponse {
+    return {
+      changes: globalThis.Array.isArray(object?.changes)
+        ? object.changes.map((e: any) => CountryChange.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: ListCountryChangesResponse): unknown {
+    const obj: any = {};
+    if (message.changes?.length) {
+      obj.changes = message.changes.map((e) => CountryChange.toJSON(e));
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<ListCountryChangesResponse>, I>>(base?: I): ListCountryChangesResponse {
+    return ListCountryChangesResponse.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<ListCountryChangesResponse>, I>>(object: I): ListCountryChangesResponse {
+    const message = createBaseListCountryChangesResponse();
+    message.changes = object.changes?.map((e) => CountryChange.fromPartial(e)) || [];
+    return message;
+  },
+};
+
+function createBaseKpiBaseline(): KpiBaseline {
+  return {
+    id: "",
+    corridorId: "",
+    minAmount: 0,
+    maxAmount: 0,
+    routeName: "",
+    settlementTimeMinutes: 0,
+    totalCostBps: 0,
+    source: "",
+    measuredOn: "",
+    updatedBy: "",
+    updatedAt: "",
+  };
+}
+
+export const KpiBaseline: MessageFns<KpiBaseline> = {
+  encode(message: KpiBaseline, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.id !== "") {
+      writer.uint32(10).string(message.id);
+    }
+    if (message.corridorId !== "") {
+      writer.uint32(18).string(message.corridorId);
+    }
+    if (message.minAmount !== 0) {
+      writer.uint32(24).int64(message.minAmount);
+    }
+    if (message.maxAmount !== 0) {
+      writer.uint32(32).int64(message.maxAmount);
+    }
+    if (message.routeName !== "") {
+      writer.uint32(42).string(message.routeName);
+    }
+    if (message.settlementTimeMinutes !== 0) {
+      writer.uint32(48).int64(message.settlementTimeMinutes);
+    }
+    if (message.totalCostBps !== 0) {
+      writer.uint32(56).int64(message.totalCostBps);
+    }
+    if (message.source !== "") {
+      writer.uint32(66).string(message.source);
+    }
+    if (message.measuredOn !== "") {
+      writer.uint32(74).string(message.measuredOn);
+    }
+    if (message.updatedBy !== "") {
+      writer.uint32(82).string(message.updatedBy);
+    }
+    if (message.updatedAt !== "") {
+      writer.uint32(90).string(message.updatedAt);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): KpiBaseline {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseKpiBaseline();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.id = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.corridorId = reader.string();
+            continue;
+          }
+          case 3: {
+            if (tag !== 24) {
+              break;
+            }
+
+            message.minAmount = longToNumber(reader.int64());
+            continue;
+          }
+          case 4: {
+            if (tag !== 32) {
+              break;
+            }
+
+            message.maxAmount = longToNumber(reader.int64());
+            continue;
+          }
+          case 5: {
+            if (tag !== 42) {
+              break;
+            }
+
+            message.routeName = reader.string();
+            continue;
+          }
+          case 6: {
+            if (tag !== 48) {
+              break;
+            }
+
+            message.settlementTimeMinutes = longToNumber(reader.int64());
+            continue;
+          }
+          case 7: {
+            if (tag !== 56) {
+              break;
+            }
+
+            message.totalCostBps = longToNumber(reader.int64());
+            continue;
+          }
+          case 8: {
+            if (tag !== 66) {
+              break;
+            }
+
+            message.source = reader.string();
+            continue;
+          }
+          case 9: {
+            if (tag !== 74) {
+              break;
+            }
+
+            message.measuredOn = reader.string();
+            continue;
+          }
+          case 10: {
+            if (tag !== 82) {
+              break;
+            }
+
+            message.updatedBy = reader.string();
+            continue;
+          }
+          case 11: {
+            if (tag !== 90) {
+              break;
+            }
+
+            message.updatedAt = reader.string();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): KpiBaseline {
+    return {
+      id: isSet(object.id) ? globalThis.String(object.id) : "",
+      corridorId: isSet(object.corridorId)
+        ? globalThis.String(object.corridorId)
+        : isSet(object.corridor_id)
+        ? globalThis.String(object.corridor_id)
+        : "",
+      minAmount: isSet(object.minAmount)
+        ? globalThis.Number(object.minAmount)
+        : isSet(object.min_amount)
+        ? globalThis.Number(object.min_amount)
+        : 0,
+      maxAmount: isSet(object.maxAmount)
+        ? globalThis.Number(object.maxAmount)
+        : isSet(object.max_amount)
+        ? globalThis.Number(object.max_amount)
+        : 0,
+      routeName: isSet(object.routeName)
+        ? globalThis.String(object.routeName)
+        : isSet(object.route_name)
+        ? globalThis.String(object.route_name)
+        : "",
+      settlementTimeMinutes: isSet(object.settlementTimeMinutes)
+        ? globalThis.Number(object.settlementTimeMinutes)
+        : isSet(object.settlement_time_minutes)
+        ? globalThis.Number(object.settlement_time_minutes)
+        : 0,
+      totalCostBps: isSet(object.totalCostBps)
+        ? globalThis.Number(object.totalCostBps)
+        : isSet(object.total_cost_bps)
+        ? globalThis.Number(object.total_cost_bps)
+        : 0,
+      source: isSet(object.source) ? globalThis.String(object.source) : "",
+      measuredOn: isSet(object.measuredOn)
+        ? globalThis.String(object.measuredOn)
+        : isSet(object.measured_on)
+        ? globalThis.String(object.measured_on)
+        : "",
+      updatedBy: isSet(object.updatedBy)
+        ? globalThis.String(object.updatedBy)
+        : isSet(object.updated_by)
+        ? globalThis.String(object.updated_by)
+        : "",
+      updatedAt: isSet(object.updatedAt)
+        ? globalThis.String(object.updatedAt)
+        : isSet(object.updated_at)
+        ? globalThis.String(object.updated_at)
+        : "",
+    };
+  },
+
+  toJSON(message: KpiBaseline): unknown {
+    const obj: any = {};
+    if (message.id !== "") {
+      obj.id = message.id;
+    }
+    if (message.corridorId !== "") {
+      obj.corridorId = message.corridorId;
+    }
+    if (message.minAmount !== 0) {
+      obj.minAmount = Math.round(message.minAmount);
+    }
+    if (message.maxAmount !== 0) {
+      obj.maxAmount = Math.round(message.maxAmount);
+    }
+    if (message.routeName !== "") {
+      obj.routeName = message.routeName;
+    }
+    if (message.settlementTimeMinutes !== 0) {
+      obj.settlementTimeMinutes = Math.round(message.settlementTimeMinutes);
+    }
+    if (message.totalCostBps !== 0) {
+      obj.totalCostBps = Math.round(message.totalCostBps);
+    }
+    if (message.source !== "") {
+      obj.source = message.source;
+    }
+    if (message.measuredOn !== "") {
+      obj.measuredOn = message.measuredOn;
+    }
+    if (message.updatedBy !== "") {
+      obj.updatedBy = message.updatedBy;
+    }
+    if (message.updatedAt !== "") {
+      obj.updatedAt = message.updatedAt;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<KpiBaseline>, I>>(base?: I): KpiBaseline {
+    return KpiBaseline.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<KpiBaseline>, I>>(object: I): KpiBaseline {
+    const message = createBaseKpiBaseline();
+    message.id = object.id ?? "";
+    message.corridorId = object.corridorId ?? "";
+    message.minAmount = object.minAmount ?? 0;
+    message.maxAmount = object.maxAmount ?? 0;
+    message.routeName = object.routeName ?? "";
+    message.settlementTimeMinutes = object.settlementTimeMinutes ?? 0;
+    message.totalCostBps = object.totalCostBps ?? 0;
+    message.source = object.source ?? "";
+    message.measuredOn = object.measuredOn ?? "";
+    message.updatedBy = object.updatedBy ?? "";
+    message.updatedAt = object.updatedAt ?? "";
+    return message;
+  },
+};
+
+function createBaseListKpiBaselinesRequest(): ListKpiBaselinesRequest {
+  return {};
+}
+
+export const ListKpiBaselinesRequest: MessageFns<ListKpiBaselinesRequest> = {
+  encode(_: ListKpiBaselinesRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): ListKpiBaselinesRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseListKpiBaselinesRequest();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(_: any): ListKpiBaselinesRequest {
+    return {};
+  },
+
+  toJSON(_: ListKpiBaselinesRequest): unknown {
+    const obj: any = {};
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<ListKpiBaselinesRequest>, I>>(base?: I): ListKpiBaselinesRequest {
+    return ListKpiBaselinesRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<ListKpiBaselinesRequest>, I>>(_: I): ListKpiBaselinesRequest {
+    const message = createBaseListKpiBaselinesRequest();
+    return message;
+  },
+};
+
+function createBaseListKpiBaselinesResponse(): ListKpiBaselinesResponse {
+  return { baselines: [] };
+}
+
+export const ListKpiBaselinesResponse: MessageFns<ListKpiBaselinesResponse> = {
+  encode(message: ListKpiBaselinesResponse, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    for (const v of message.baselines) {
+      KpiBaseline.encode(v!, writer.uint32(10).fork()).join();
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): ListKpiBaselinesResponse {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseListKpiBaselinesResponse();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.baselines.push(KpiBaseline.decode(reader, reader.uint32()));
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): ListKpiBaselinesResponse {
+    return {
+      baselines: globalThis.Array.isArray(object?.baselines)
+        ? object.baselines.map((e: any) => KpiBaseline.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: ListKpiBaselinesResponse): unknown {
+    const obj: any = {};
+    if (message.baselines?.length) {
+      obj.baselines = message.baselines.map((e) => KpiBaseline.toJSON(e));
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<ListKpiBaselinesResponse>, I>>(base?: I): ListKpiBaselinesResponse {
+    return ListKpiBaselinesResponse.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<ListKpiBaselinesResponse>, I>>(object: I): ListKpiBaselinesResponse {
+    const message = createBaseListKpiBaselinesResponse();
+    message.baselines = object.baselines?.map((e) => KpiBaseline.fromPartial(e)) || [];
+    return message;
+  },
+};
+
+function createBaseDeleteKpiBaselineRequest(): DeleteKpiBaselineRequest {
+  return { id: "" };
+}
+
+export const DeleteKpiBaselineRequest: MessageFns<DeleteKpiBaselineRequest> = {
+  encode(message: DeleteKpiBaselineRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.id !== "") {
+      writer.uint32(10).string(message.id);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): DeleteKpiBaselineRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseDeleteKpiBaselineRequest();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.id = reader.string();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): DeleteKpiBaselineRequest {
+    return { id: isSet(object.id) ? globalThis.String(object.id) : "" };
+  },
+
+  toJSON(message: DeleteKpiBaselineRequest): unknown {
+    const obj: any = {};
+    if (message.id !== "") {
+      obj.id = message.id;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<DeleteKpiBaselineRequest>, I>>(base?: I): DeleteKpiBaselineRequest {
+    return DeleteKpiBaselineRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<DeleteKpiBaselineRequest>, I>>(object: I): DeleteKpiBaselineRequest {
+    const message = createBaseDeleteKpiBaselineRequest();
+    message.id = object.id ?? "";
+    return message;
+  },
+};
+
+function createBaseDeleteKpiBaselineResponse(): DeleteKpiBaselineResponse {
+  return {};
+}
+
+export const DeleteKpiBaselineResponse: MessageFns<DeleteKpiBaselineResponse> = {
+  encode(_: DeleteKpiBaselineResponse, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): DeleteKpiBaselineResponse {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseDeleteKpiBaselineResponse();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(_: any): DeleteKpiBaselineResponse {
+    return {};
+  },
+
+  toJSON(_: DeleteKpiBaselineResponse): unknown {
+    const obj: any = {};
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<DeleteKpiBaselineResponse>, I>>(base?: I): DeleteKpiBaselineResponse {
+    return DeleteKpiBaselineResponse.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<DeleteKpiBaselineResponse>, I>>(_: I): DeleteKpiBaselineResponse {
+    const message = createBaseDeleteKpiBaselineResponse();
+    return message;
+  },
+};
+
+function createBaseCorridor(): Corridor {
+  return {
+    id: "",
+    srcCountry: "",
+    dstCountry: "",
+    srcCurrency: "",
+    dstCurrency: "",
+    collectProvider: "",
+    payoutProvider: "",
+    enabled: false,
+    minAmount: 0,
+    maxAmount: 0,
+    dailyLimit: 0,
+    nettingEnabled: false,
+    usedToday: 0,
+    minKycTier: 0,
+    collectTimeoutMin: 0,
+    payoutTimeoutMin: 0,
+    payoutRetries: 0,
+    fxApprovalRef: "",
+    fxApprovedUntil: "",
+    returnAfterMin: 0,
+  };
+}
+
+export const Corridor: MessageFns<Corridor> = {
+  encode(message: Corridor, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.id !== "") {
+      writer.uint32(10).string(message.id);
+    }
+    if (message.srcCountry !== "") {
+      writer.uint32(18).string(message.srcCountry);
+    }
+    if (message.dstCountry !== "") {
+      writer.uint32(26).string(message.dstCountry);
+    }
+    if (message.srcCurrency !== "") {
+      writer.uint32(34).string(message.srcCurrency);
+    }
+    if (message.dstCurrency !== "") {
+      writer.uint32(42).string(message.dstCurrency);
+    }
+    if (message.collectProvider !== "") {
+      writer.uint32(50).string(message.collectProvider);
+    }
+    if (message.payoutProvider !== "") {
+      writer.uint32(58).string(message.payoutProvider);
+    }
+    if (message.enabled !== false) {
+      writer.uint32(64).bool(message.enabled);
+    }
+    if (message.minAmount !== 0) {
+      writer.uint32(72).int64(message.minAmount);
+    }
+    if (message.maxAmount !== 0) {
+      writer.uint32(80).int64(message.maxAmount);
+    }
+    if (message.dailyLimit !== 0) {
+      writer.uint32(88).int64(message.dailyLimit);
+    }
+    if (message.nettingEnabled !== false) {
+      writer.uint32(96).bool(message.nettingEnabled);
+    }
+    if (message.usedToday !== 0) {
+      writer.uint32(104).int64(message.usedToday);
+    }
+    if (message.minKycTier !== 0) {
+      writer.uint32(112).int32(message.minKycTier);
+    }
+    if (message.collectTimeoutMin !== 0) {
+      writer.uint32(120).int32(message.collectTimeoutMin);
+    }
+    if (message.payoutTimeoutMin !== 0) {
+      writer.uint32(128).int32(message.payoutTimeoutMin);
+    }
+    if (message.payoutRetries !== 0) {
+      writer.uint32(136).int32(message.payoutRetries);
+    }
+    if (message.fxApprovalRef !== "") {
+      writer.uint32(154).string(message.fxApprovalRef);
+    }
+    if (message.fxApprovedUntil !== "") {
+      writer.uint32(162).string(message.fxApprovedUntil);
+    }
+    if (message.returnAfterMin !== 0) {
+      writer.uint32(144).int32(message.returnAfterMin);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): Corridor {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseCorridor();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.id = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.srcCountry = reader.string();
+            continue;
+          }
+          case 3: {
+            if (tag !== 26) {
+              break;
+            }
+
+            message.dstCountry = reader.string();
+            continue;
+          }
+          case 4: {
+            if (tag !== 34) {
+              break;
+            }
+
+            message.srcCurrency = reader.string();
+            continue;
+          }
+          case 5: {
+            if (tag !== 42) {
+              break;
+            }
+
+            message.dstCurrency = reader.string();
+            continue;
+          }
+          case 6: {
+            if (tag !== 50) {
+              break;
+            }
+
+            message.collectProvider = reader.string();
+            continue;
+          }
+          case 7: {
+            if (tag !== 58) {
+              break;
+            }
+
+            message.payoutProvider = reader.string();
+            continue;
+          }
+          case 8: {
+            if (tag !== 64) {
+              break;
+            }
+
+            message.enabled = reader.bool();
+            continue;
+          }
+          case 9: {
+            if (tag !== 72) {
+              break;
+            }
+
+            message.minAmount = longToNumber(reader.int64());
+            continue;
+          }
+          case 10: {
+            if (tag !== 80) {
+              break;
+            }
+
+            message.maxAmount = longToNumber(reader.int64());
+            continue;
+          }
+          case 11: {
+            if (tag !== 88) {
+              break;
+            }
+
+            message.dailyLimit = longToNumber(reader.int64());
+            continue;
+          }
+          case 12: {
+            if (tag !== 96) {
+              break;
+            }
+
+            message.nettingEnabled = reader.bool();
+            continue;
+          }
+          case 13: {
+            if (tag !== 104) {
+              break;
+            }
+
+            message.usedToday = longToNumber(reader.int64());
+            continue;
+          }
+          case 14: {
+            if (tag !== 112) {
+              break;
+            }
+
+            message.minKycTier = reader.int32();
+            continue;
+          }
+          case 15: {
+            if (tag !== 120) {
+              break;
+            }
+
+            message.collectTimeoutMin = reader.int32();
+            continue;
+          }
+          case 16: {
+            if (tag !== 128) {
+              break;
+            }
+
+            message.payoutTimeoutMin = reader.int32();
+            continue;
+          }
+          case 17: {
+            if (tag !== 136) {
+              break;
+            }
+
+            message.payoutRetries = reader.int32();
+            continue;
+          }
+          case 19: {
+            if (tag !== 154) {
+              break;
+            }
+
+            message.fxApprovalRef = reader.string();
+            continue;
+          }
+          case 20: {
+            if (tag !== 162) {
+              break;
+            }
+
+            message.fxApprovedUntil = reader.string();
+            continue;
+          }
+          case 18: {
+            if (tag !== 144) {
+              break;
+            }
+
+            message.returnAfterMin = reader.int32();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): Corridor {
+    return {
+      id: isSet(object.id) ? globalThis.String(object.id) : "",
+      srcCountry: isSet(object.srcCountry)
+        ? globalThis.String(object.srcCountry)
+        : isSet(object.src_country)
+        ? globalThis.String(object.src_country)
+        : "",
+      dstCountry: isSet(object.dstCountry)
+        ? globalThis.String(object.dstCountry)
+        : isSet(object.dst_country)
+        ? globalThis.String(object.dst_country)
+        : "",
+      srcCurrency: isSet(object.srcCurrency)
+        ? globalThis.String(object.srcCurrency)
+        : isSet(object.src_currency)
+        ? globalThis.String(object.src_currency)
+        : "",
+      dstCurrency: isSet(object.dstCurrency)
+        ? globalThis.String(object.dstCurrency)
+        : isSet(object.dst_currency)
+        ? globalThis.String(object.dst_currency)
+        : "",
+      collectProvider: isSet(object.collectProvider)
+        ? globalThis.String(object.collectProvider)
+        : isSet(object.collect_provider)
+        ? globalThis.String(object.collect_provider)
+        : "",
+      payoutProvider: isSet(object.payoutProvider)
+        ? globalThis.String(object.payoutProvider)
+        : isSet(object.payout_provider)
+        ? globalThis.String(object.payout_provider)
+        : "",
+      enabled: isSet(object.enabled) ? globalThis.Boolean(object.enabled) : false,
+      minAmount: isSet(object.minAmount)
+        ? globalThis.Number(object.minAmount)
+        : isSet(object.min_amount)
+        ? globalThis.Number(object.min_amount)
+        : 0,
+      maxAmount: isSet(object.maxAmount)
+        ? globalThis.Number(object.maxAmount)
+        : isSet(object.max_amount)
+        ? globalThis.Number(object.max_amount)
+        : 0,
+      dailyLimit: isSet(object.dailyLimit)
+        ? globalThis.Number(object.dailyLimit)
+        : isSet(object.daily_limit)
+        ? globalThis.Number(object.daily_limit)
+        : 0,
+      nettingEnabled: isSet(object.nettingEnabled)
+        ? globalThis.Boolean(object.nettingEnabled)
+        : isSet(object.netting_enabled)
+        ? globalThis.Boolean(object.netting_enabled)
+        : false,
+      usedToday: isSet(object.usedToday)
+        ? globalThis.Number(object.usedToday)
+        : isSet(object.used_today)
+        ? globalThis.Number(object.used_today)
+        : 0,
+      minKycTier: isSet(object.minKycTier)
+        ? globalThis.Number(object.minKycTier)
+        : isSet(object.min_kyc_tier)
+        ? globalThis.Number(object.min_kyc_tier)
+        : 0,
+      collectTimeoutMin: isSet(object.collectTimeoutMin)
+        ? globalThis.Number(object.collectTimeoutMin)
+        : isSet(object.collect_timeout_min)
+        ? globalThis.Number(object.collect_timeout_min)
+        : 0,
+      payoutTimeoutMin: isSet(object.payoutTimeoutMin)
+        ? globalThis.Number(object.payoutTimeoutMin)
+        : isSet(object.payout_timeout_min)
+        ? globalThis.Number(object.payout_timeout_min)
+        : 0,
+      payoutRetries: isSet(object.payoutRetries)
+        ? globalThis.Number(object.payoutRetries)
+        : isSet(object.payout_retries)
+        ? globalThis.Number(object.payout_retries)
+        : 0,
+      fxApprovalRef: isSet(object.fxApprovalRef)
+        ? globalThis.String(object.fxApprovalRef)
+        : isSet(object.fx_approval_ref)
+        ? globalThis.String(object.fx_approval_ref)
+        : "",
+      fxApprovedUntil: isSet(object.fxApprovedUntil)
+        ? globalThis.String(object.fxApprovedUntil)
+        : isSet(object.fx_approved_until)
+        ? globalThis.String(object.fx_approved_until)
+        : "",
+      returnAfterMin: isSet(object.returnAfterMin)
+        ? globalThis.Number(object.returnAfterMin)
+        : isSet(object.return_after_min)
+        ? globalThis.Number(object.return_after_min)
+        : 0,
+    };
+  },
+
+  toJSON(message: Corridor): unknown {
+    const obj: any = {};
+    if (message.id !== "") {
+      obj.id = message.id;
+    }
+    if (message.srcCountry !== "") {
+      obj.srcCountry = message.srcCountry;
+    }
+    if (message.dstCountry !== "") {
+      obj.dstCountry = message.dstCountry;
+    }
+    if (message.srcCurrency !== "") {
+      obj.srcCurrency = message.srcCurrency;
+    }
+    if (message.dstCurrency !== "") {
+      obj.dstCurrency = message.dstCurrency;
+    }
+    if (message.collectProvider !== "") {
+      obj.collectProvider = message.collectProvider;
+    }
+    if (message.payoutProvider !== "") {
+      obj.payoutProvider = message.payoutProvider;
+    }
+    if (message.enabled !== false) {
+      obj.enabled = message.enabled;
+    }
+    if (message.minAmount !== 0) {
+      obj.minAmount = Math.round(message.minAmount);
+    }
+    if (message.maxAmount !== 0) {
+      obj.maxAmount = Math.round(message.maxAmount);
+    }
+    if (message.dailyLimit !== 0) {
+      obj.dailyLimit = Math.round(message.dailyLimit);
+    }
+    if (message.nettingEnabled !== false) {
+      obj.nettingEnabled = message.nettingEnabled;
+    }
+    if (message.usedToday !== 0) {
+      obj.usedToday = Math.round(message.usedToday);
+    }
+    if (message.minKycTier !== 0) {
+      obj.minKycTier = Math.round(message.minKycTier);
+    }
+    if (message.collectTimeoutMin !== 0) {
+      obj.collectTimeoutMin = Math.round(message.collectTimeoutMin);
+    }
+    if (message.payoutTimeoutMin !== 0) {
+      obj.payoutTimeoutMin = Math.round(message.payoutTimeoutMin);
+    }
+    if (message.payoutRetries !== 0) {
+      obj.payoutRetries = Math.round(message.payoutRetries);
+    }
+    if (message.fxApprovalRef !== "") {
+      obj.fxApprovalRef = message.fxApprovalRef;
+    }
+    if (message.fxApprovedUntil !== "") {
+      obj.fxApprovedUntil = message.fxApprovedUntil;
+    }
+    if (message.returnAfterMin !== 0) {
+      obj.returnAfterMin = Math.round(message.returnAfterMin);
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<Corridor>, I>>(base?: I): Corridor {
+    return Corridor.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<Corridor>, I>>(object: I): Corridor {
+    const message = createBaseCorridor();
+    message.id = object.id ?? "";
+    message.srcCountry = object.srcCountry ?? "";
+    message.dstCountry = object.dstCountry ?? "";
+    message.srcCurrency = object.srcCurrency ?? "";
+    message.dstCurrency = object.dstCurrency ?? "";
+    message.collectProvider = object.collectProvider ?? "";
+    message.payoutProvider = object.payoutProvider ?? "";
+    message.enabled = object.enabled ?? false;
+    message.minAmount = object.minAmount ?? 0;
+    message.maxAmount = object.maxAmount ?? 0;
+    message.dailyLimit = object.dailyLimit ?? 0;
+    message.nettingEnabled = object.nettingEnabled ?? false;
+    message.usedToday = object.usedToday ?? 0;
+    message.minKycTier = object.minKycTier ?? 0;
+    message.collectTimeoutMin = object.collectTimeoutMin ?? 0;
+    message.payoutTimeoutMin = object.payoutTimeoutMin ?? 0;
+    message.payoutRetries = object.payoutRetries ?? 0;
+    message.fxApprovalRef = object.fxApprovalRef ?? "";
+    message.fxApprovedUntil = object.fxApprovedUntil ?? "";
+    message.returnAfterMin = object.returnAfterMin ?? 0;
+    return message;
+  },
+};
+
+function createBaseResolveCorridorRequest(): ResolveCorridorRequest {
+  return {
+    merchantId: "",
+    payerCountry: "",
+    sourceCurrency: "",
+    settlementCurrency: "",
+    amount: 0,
+    paymentId: "",
+    environment: "",
+    kycTier: 0,
+    checkOnly: false,
+  };
+}
+
+export const ResolveCorridorRequest: MessageFns<ResolveCorridorRequest> = {
+  encode(message: ResolveCorridorRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.merchantId !== "") {
+      writer.uint32(10).string(message.merchantId);
+    }
+    if (message.payerCountry !== "") {
+      writer.uint32(18).string(message.payerCountry);
+    }
+    if (message.sourceCurrency !== "") {
+      writer.uint32(26).string(message.sourceCurrency);
+    }
+    if (message.settlementCurrency !== "") {
+      writer.uint32(34).string(message.settlementCurrency);
+    }
+    if (message.amount !== 0) {
+      writer.uint32(40).int64(message.amount);
+    }
+    if (message.paymentId !== "") {
+      writer.uint32(50).string(message.paymentId);
+    }
+    if (message.environment !== "") {
+      writer.uint32(58).string(message.environment);
+    }
+    if (message.kycTier !== 0) {
+      writer.uint32(64).int32(message.kycTier);
+    }
+    if (message.checkOnly !== false) {
+      writer.uint32(72).bool(message.checkOnly);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): ResolveCorridorRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseResolveCorridorRequest();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.merchantId = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.payerCountry = reader.string();
+            continue;
+          }
+          case 3: {
+            if (tag !== 26) {
+              break;
+            }
+
+            message.sourceCurrency = reader.string();
+            continue;
+          }
+          case 4: {
+            if (tag !== 34) {
+              break;
+            }
+
+            message.settlementCurrency = reader.string();
+            continue;
+          }
+          case 5: {
+            if (tag !== 40) {
+              break;
+            }
+
+            message.amount = longToNumber(reader.int64());
+            continue;
+          }
+          case 6: {
+            if (tag !== 50) {
+              break;
+            }
+
+            message.paymentId = reader.string();
+            continue;
+          }
+          case 7: {
+            if (tag !== 58) {
+              break;
+            }
+
+            message.environment = reader.string();
+            continue;
+          }
+          case 8: {
+            if (tag !== 64) {
+              break;
+            }
+
+            message.kycTier = reader.int32();
+            continue;
+          }
+          case 9: {
+            if (tag !== 72) {
+              break;
+            }
+
+            message.checkOnly = reader.bool();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): ResolveCorridorRequest {
+    return {
+      merchantId: isSet(object.merchantId)
+        ? globalThis.String(object.merchantId)
+        : isSet(object.merchant_id)
+        ? globalThis.String(object.merchant_id)
+        : "",
+      payerCountry: isSet(object.payerCountry)
+        ? globalThis.String(object.payerCountry)
+        : isSet(object.payer_country)
+        ? globalThis.String(object.payer_country)
+        : "",
+      sourceCurrency: isSet(object.sourceCurrency)
+        ? globalThis.String(object.sourceCurrency)
+        : isSet(object.source_currency)
+        ? globalThis.String(object.source_currency)
+        : "",
+      settlementCurrency: isSet(object.settlementCurrency)
+        ? globalThis.String(object.settlementCurrency)
+        : isSet(object.settlement_currency)
+        ? globalThis.String(object.settlement_currency)
+        : "",
+      amount: isSet(object.amount) ? globalThis.Number(object.amount) : 0,
+      paymentId: isSet(object.paymentId)
+        ? globalThis.String(object.paymentId)
+        : isSet(object.payment_id)
+        ? globalThis.String(object.payment_id)
+        : "",
+      environment: isSet(object.environment) ? globalThis.String(object.environment) : "",
+      kycTier: isSet(object.kycTier)
+        ? globalThis.Number(object.kycTier)
+        : isSet(object.kyc_tier)
+        ? globalThis.Number(object.kyc_tier)
+        : 0,
+      checkOnly: isSet(object.checkOnly)
+        ? globalThis.Boolean(object.checkOnly)
+        : isSet(object.check_only)
+        ? globalThis.Boolean(object.check_only)
+        : false,
+    };
+  },
+
+  toJSON(message: ResolveCorridorRequest): unknown {
+    const obj: any = {};
+    if (message.merchantId !== "") {
+      obj.merchantId = message.merchantId;
+    }
+    if (message.payerCountry !== "") {
+      obj.payerCountry = message.payerCountry;
+    }
+    if (message.sourceCurrency !== "") {
+      obj.sourceCurrency = message.sourceCurrency;
+    }
+    if (message.settlementCurrency !== "") {
+      obj.settlementCurrency = message.settlementCurrency;
+    }
+    if (message.amount !== 0) {
+      obj.amount = Math.round(message.amount);
+    }
+    if (message.paymentId !== "") {
+      obj.paymentId = message.paymentId;
+    }
+    if (message.environment !== "") {
+      obj.environment = message.environment;
+    }
+    if (message.kycTier !== 0) {
+      obj.kycTier = Math.round(message.kycTier);
+    }
+    if (message.checkOnly !== false) {
+      obj.checkOnly = message.checkOnly;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<ResolveCorridorRequest>, I>>(base?: I): ResolveCorridorRequest {
+    return ResolveCorridorRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<ResolveCorridorRequest>, I>>(object: I): ResolveCorridorRequest {
+    const message = createBaseResolveCorridorRequest();
+    message.merchantId = object.merchantId ?? "";
+    message.payerCountry = object.payerCountry ?? "";
+    message.sourceCurrency = object.sourceCurrency ?? "";
+    message.settlementCurrency = object.settlementCurrency ?? "";
+    message.amount = object.amount ?? 0;
+    message.paymentId = object.paymentId ?? "";
+    message.environment = object.environment ?? "";
+    message.kycTier = object.kycTier ?? 0;
+    message.checkOnly = object.checkOnly ?? false;
+    return message;
+  },
+};
+
+function createBaseOfficialRateSource(): OfficialRateSource {
+  return { currency: "", source: "" };
+}
+
+export const OfficialRateSource: MessageFns<OfficialRateSource> = {
+  encode(message: OfficialRateSource, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.currency !== "") {
+      writer.uint32(10).string(message.currency);
+    }
+    if (message.source !== "") {
+      writer.uint32(18).string(message.source);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): OfficialRateSource {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseOfficialRateSource();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.currency = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.source = reader.string();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): OfficialRateSource {
+    return {
+      currency: isSet(object.currency) ? globalThis.String(object.currency) : "",
+      source: isSet(object.source) ? globalThis.String(object.source) : "",
+    };
+  },
+
+  toJSON(message: OfficialRateSource): unknown {
+    const obj: any = {};
+    if (message.currency !== "") {
+      obj.currency = message.currency;
+    }
+    if (message.source !== "") {
+      obj.source = message.source;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<OfficialRateSource>, I>>(base?: I): OfficialRateSource {
+    return OfficialRateSource.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<OfficialRateSource>, I>>(object: I): OfficialRateSource {
+    const message = createBaseOfficialRateSource();
+    message.currency = object.currency ?? "";
+    message.source = object.source ?? "";
+    return message;
+  },
+};
+
+function createBaseResolveCorridorResponse(): ResolveCorridorResponse {
+  return { corridor: undefined, officialRates: [] };
+}
+
+export const ResolveCorridorResponse: MessageFns<ResolveCorridorResponse> = {
+  encode(message: ResolveCorridorResponse, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.corridor !== undefined) {
+      Corridor.encode(message.corridor, writer.uint32(10).fork()).join();
+    }
+    for (const v of message.officialRates) {
+      OfficialRateSource.encode(v!, writer.uint32(18).fork()).join();
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): ResolveCorridorResponse {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseResolveCorridorResponse();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.corridor = Corridor.decode(reader, reader.uint32());
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.officialRates.push(OfficialRateSource.decode(reader, reader.uint32()));
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): ResolveCorridorResponse {
+    return {
+      corridor: isSet(object.corridor) ? Corridor.fromJSON(object.corridor) : undefined,
+      officialRates: globalThis.Array.isArray(object?.officialRates)
+        ? object.officialRates.map((e: any) => OfficialRateSource.fromJSON(e))
+        : globalThis.Array.isArray(object?.official_rates)
+        ? object.official_rates.map((e: any) => OfficialRateSource.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: ResolveCorridorResponse): unknown {
+    const obj: any = {};
+    if (message.corridor !== undefined) {
+      obj.corridor = Corridor.toJSON(message.corridor);
+    }
+    if (message.officialRates?.length) {
+      obj.officialRates = message.officialRates.map((e) => OfficialRateSource.toJSON(e));
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<ResolveCorridorResponse>, I>>(base?: I): ResolveCorridorResponse {
+    return ResolveCorridorResponse.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<ResolveCorridorResponse>, I>>(object: I): ResolveCorridorResponse {
+    const message = createBaseResolveCorridorResponse();
+    message.corridor = (object.corridor !== undefined && object.corridor !== null)
+      ? Corridor.fromPartial(object.corridor)
+      : undefined;
+    message.officialRates = object.officialRates?.map((e) => OfficialRateSource.fromPartial(e)) || [];
+    return message;
+  },
+};
+
+function createBaseListCorridorsRequest(): ListCorridorsRequest {
+  return { merchantId: "" };
+}
+
+export const ListCorridorsRequest: MessageFns<ListCorridorsRequest> = {
+  encode(message: ListCorridorsRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.merchantId !== "") {
+      writer.uint32(10).string(message.merchantId);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): ListCorridorsRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseListCorridorsRequest();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.merchantId = reader.string();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): ListCorridorsRequest {
+    return {
+      merchantId: isSet(object.merchantId)
+        ? globalThis.String(object.merchantId)
+        : isSet(object.merchant_id)
+        ? globalThis.String(object.merchant_id)
+        : "",
+    };
+  },
+
+  toJSON(message: ListCorridorsRequest): unknown {
+    const obj: any = {};
+    if (message.merchantId !== "") {
+      obj.merchantId = message.merchantId;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<ListCorridorsRequest>, I>>(base?: I): ListCorridorsRequest {
+    return ListCorridorsRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<ListCorridorsRequest>, I>>(object: I): ListCorridorsRequest {
+    const message = createBaseListCorridorsRequest();
+    message.merchantId = object.merchantId ?? "";
+    return message;
+  },
+};
+
+function createBaseListCorridorsResponse(): ListCorridorsResponse {
+  return { corridors: [] };
+}
+
+export const ListCorridorsResponse: MessageFns<ListCorridorsResponse> = {
+  encode(message: ListCorridorsResponse, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    for (const v of message.corridors) {
+      Corridor.encode(v!, writer.uint32(10).fork()).join();
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): ListCorridorsResponse {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseListCorridorsResponse();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.corridors.push(Corridor.decode(reader, reader.uint32()));
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): ListCorridorsResponse {
+    return {
+      corridors: globalThis.Array.isArray(object?.corridors)
+        ? object.corridors.map((e: any) => Corridor.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: ListCorridorsResponse): unknown {
+    const obj: any = {};
+    if (message.corridors?.length) {
+      obj.corridors = message.corridors.map((e) => Corridor.toJSON(e));
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<ListCorridorsResponse>, I>>(base?: I): ListCorridorsResponse {
+    return ListCorridorsResponse.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<ListCorridorsResponse>, I>>(object: I): ListCorridorsResponse {
+    const message = createBaseListCorridorsResponse();
+    message.corridors = object.corridors?.map((e) => Corridor.fromPartial(e)) || [];
+    return message;
+  },
+};
+
+function createBaseSetMerchantCorridorRequest(): SetMerchantCorridorRequest {
+  return { merchantId: "", corridorId: "", enabled: false };
+}
+
+export const SetMerchantCorridorRequest: MessageFns<SetMerchantCorridorRequest> = {
+  encode(message: SetMerchantCorridorRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.merchantId !== "") {
+      writer.uint32(10).string(message.merchantId);
+    }
+    if (message.corridorId !== "") {
+      writer.uint32(18).string(message.corridorId);
+    }
+    if (message.enabled !== false) {
+      writer.uint32(24).bool(message.enabled);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): SetMerchantCorridorRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseSetMerchantCorridorRequest();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.merchantId = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.corridorId = reader.string();
+            continue;
+          }
+          case 3: {
+            if (tag !== 24) {
+              break;
+            }
+
+            message.enabled = reader.bool();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): SetMerchantCorridorRequest {
+    return {
+      merchantId: isSet(object.merchantId)
+        ? globalThis.String(object.merchantId)
+        : isSet(object.merchant_id)
+        ? globalThis.String(object.merchant_id)
+        : "",
+      corridorId: isSet(object.corridorId)
+        ? globalThis.String(object.corridorId)
+        : isSet(object.corridor_id)
+        ? globalThis.String(object.corridor_id)
+        : "",
+      enabled: isSet(object.enabled) ? globalThis.Boolean(object.enabled) : false,
+    };
+  },
+
+  toJSON(message: SetMerchantCorridorRequest): unknown {
+    const obj: any = {};
+    if (message.merchantId !== "") {
+      obj.merchantId = message.merchantId;
+    }
+    if (message.corridorId !== "") {
+      obj.corridorId = message.corridorId;
+    }
+    if (message.enabled !== false) {
+      obj.enabled = message.enabled;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<SetMerchantCorridorRequest>, I>>(base?: I): SetMerchantCorridorRequest {
+    return SetMerchantCorridorRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<SetMerchantCorridorRequest>, I>>(object: I): SetMerchantCorridorRequest {
+    const message = createBaseSetMerchantCorridorRequest();
+    message.merchantId = object.merchantId ?? "";
+    message.corridorId = object.corridorId ?? "";
+    message.enabled = object.enabled ?? false;
+    return message;
+  },
+};
+
+function createBaseSetMerchantCorridorResponse(): SetMerchantCorridorResponse {
+  return {};
+}
+
+export const SetMerchantCorridorResponse: MessageFns<SetMerchantCorridorResponse> = {
+  encode(_: SetMerchantCorridorResponse, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): SetMerchantCorridorResponse {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseSetMerchantCorridorResponse();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(_: any): SetMerchantCorridorResponse {
+    return {};
+  },
+
+  toJSON(_: SetMerchantCorridorResponse): unknown {
+    const obj: any = {};
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<SetMerchantCorridorResponse>, I>>(base?: I): SetMerchantCorridorResponse {
+    return SetMerchantCorridorResponse.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<SetMerchantCorridorResponse>, I>>(_: I): SetMerchantCorridorResponse {
+    const message = createBaseSetMerchantCorridorResponse();
+    return message;
+  },
+};
+
+function createBaseResolveRailsRequest(): ResolveRailsRequest {
+  return { method: "", providerId: "", country: "", currency: "", direction: "", amount: 0, environment: "" };
+}
+
+export const ResolveRailsRequest: MessageFns<ResolveRailsRequest> = {
+  encode(message: ResolveRailsRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.method !== "") {
+      writer.uint32(10).string(message.method);
+    }
+    if (message.providerId !== "") {
+      writer.uint32(18).string(message.providerId);
+    }
+    if (message.country !== "") {
+      writer.uint32(26).string(message.country);
+    }
+    if (message.currency !== "") {
+      writer.uint32(34).string(message.currency);
+    }
+    if (message.direction !== "") {
+      writer.uint32(42).string(message.direction);
+    }
+    if (message.amount !== 0) {
+      writer.uint32(48).int64(message.amount);
+    }
+    if (message.environment !== "") {
+      writer.uint32(58).string(message.environment);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): ResolveRailsRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseResolveRailsRequest();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.method = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.providerId = reader.string();
+            continue;
+          }
+          case 3: {
+            if (tag !== 26) {
+              break;
+            }
+
+            message.country = reader.string();
+            continue;
+          }
+          case 4: {
+            if (tag !== 34) {
+              break;
+            }
+
+            message.currency = reader.string();
+            continue;
+          }
+          case 5: {
+            if (tag !== 42) {
+              break;
+            }
+
+            message.direction = reader.string();
+            continue;
+          }
+          case 6: {
+            if (tag !== 48) {
+              break;
+            }
+
+            message.amount = longToNumber(reader.int64());
+            continue;
+          }
+          case 7: {
+            if (tag !== 58) {
+              break;
+            }
+
+            message.environment = reader.string();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): ResolveRailsRequest {
+    return {
+      method: isSet(object.method) ? globalThis.String(object.method) : "",
+      providerId: isSet(object.providerId)
+        ? globalThis.String(object.providerId)
+        : isSet(object.provider_id)
+        ? globalThis.String(object.provider_id)
+        : "",
+      country: isSet(object.country) ? globalThis.String(object.country) : "",
+      currency: isSet(object.currency) ? globalThis.String(object.currency) : "",
+      direction: isSet(object.direction) ? globalThis.String(object.direction) : "",
+      amount: isSet(object.amount) ? globalThis.Number(object.amount) : 0,
+      environment: isSet(object.environment) ? globalThis.String(object.environment) : "",
+    };
+  },
+
+  toJSON(message: ResolveRailsRequest): unknown {
+    const obj: any = {};
+    if (message.method !== "") {
+      obj.method = message.method;
+    }
+    if (message.providerId !== "") {
+      obj.providerId = message.providerId;
+    }
+    if (message.country !== "") {
+      obj.country = message.country;
+    }
+    if (message.currency !== "") {
+      obj.currency = message.currency;
+    }
+    if (message.direction !== "") {
+      obj.direction = message.direction;
+    }
+    if (message.amount !== 0) {
+      obj.amount = Math.round(message.amount);
+    }
+    if (message.environment !== "") {
+      obj.environment = message.environment;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<ResolveRailsRequest>, I>>(base?: I): ResolveRailsRequest {
+    return ResolveRailsRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<ResolveRailsRequest>, I>>(object: I): ResolveRailsRequest {
+    const message = createBaseResolveRailsRequest();
+    message.method = object.method ?? "";
+    message.providerId = object.providerId ?? "";
+    message.country = object.country ?? "";
+    message.currency = object.currency ?? "";
+    message.direction = object.direction ?? "";
+    message.amount = object.amount ?? 0;
+    message.environment = object.environment ?? "";
+    return message;
+  },
+};
+
+function createBaseRailChoice(): RailChoice {
+  return { rail: "", healthy: false };
+}
+
+export const RailChoice: MessageFns<RailChoice> = {
+  encode(message: RailChoice, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.rail !== "") {
+      writer.uint32(10).string(message.rail);
+    }
+    if (message.healthy !== false) {
+      writer.uint32(16).bool(message.healthy);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): RailChoice {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseRailChoice();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.rail = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 16) {
+              break;
+            }
+
+            message.healthy = reader.bool();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): RailChoice {
+    return {
+      rail: isSet(object.rail) ? globalThis.String(object.rail) : "",
+      healthy: isSet(object.healthy) ? globalThis.Boolean(object.healthy) : false,
+    };
+  },
+
+  toJSON(message: RailChoice): unknown {
+    const obj: any = {};
+    if (message.rail !== "") {
+      obj.rail = message.rail;
+    }
+    if (message.healthy !== false) {
+      obj.healthy = message.healthy;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<RailChoice>, I>>(base?: I): RailChoice {
+    return RailChoice.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<RailChoice>, I>>(object: I): RailChoice {
+    const message = createBaseRailChoice();
+    message.rail = object.rail ?? "";
+    message.healthy = object.healthy ?? false;
+    return message;
+  },
+};
+
+function createBaseResolveRailsResponse(): ResolveRailsResponse {
+  return { scheme: "", rails: [] };
+}
+
+export const ResolveRailsResponse: MessageFns<ResolveRailsResponse> = {
+  encode(message: ResolveRailsResponse, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.scheme !== "") {
+      writer.uint32(10).string(message.scheme);
+    }
+    for (const v of message.rails) {
+      RailChoice.encode(v!, writer.uint32(18).fork()).join();
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): ResolveRailsResponse {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseResolveRailsResponse();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.scheme = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.rails.push(RailChoice.decode(reader, reader.uint32()));
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): ResolveRailsResponse {
+    return {
+      scheme: isSet(object.scheme) ? globalThis.String(object.scheme) : "",
+      rails: globalThis.Array.isArray(object?.rails) ? object.rails.map((e: any) => RailChoice.fromJSON(e)) : [],
+    };
+  },
+
+  toJSON(message: ResolveRailsResponse): unknown {
+    const obj: any = {};
+    if (message.scheme !== "") {
+      obj.scheme = message.scheme;
+    }
+    if (message.rails?.length) {
+      obj.rails = message.rails.map((e) => RailChoice.toJSON(e));
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<ResolveRailsResponse>, I>>(base?: I): ResolveRailsResponse {
+    return ResolveRailsResponse.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<ResolveRailsResponse>, I>>(object: I): ResolveRailsResponse {
+    const message = createBaseResolveRailsResponse();
+    message.scheme = object.scheme ?? "";
+    message.rails = object.rails?.map((e) => RailChoice.fromPartial(e)) || [];
+    return message;
+  },
+};
+
+function createBaseRecordRailResultRequest(): RecordRailResultRequest {
+  return { rail: "", direction: "", environment: "", ok: false, latencyMs: 0 };
+}
+
+export const RecordRailResultRequest: MessageFns<RecordRailResultRequest> = {
+  encode(message: RecordRailResultRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.rail !== "") {
+      writer.uint32(10).string(message.rail);
+    }
+    if (message.direction !== "") {
+      writer.uint32(18).string(message.direction);
+    }
+    if (message.environment !== "") {
+      writer.uint32(26).string(message.environment);
+    }
+    if (message.ok !== false) {
+      writer.uint32(32).bool(message.ok);
+    }
+    if (message.latencyMs !== 0) {
+      writer.uint32(40).int64(message.latencyMs);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): RecordRailResultRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseRecordRailResultRequest();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.rail = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.direction = reader.string();
+            continue;
+          }
+          case 3: {
+            if (tag !== 26) {
+              break;
+            }
+
+            message.environment = reader.string();
+            continue;
+          }
+          case 4: {
+            if (tag !== 32) {
+              break;
+            }
+
+            message.ok = reader.bool();
+            continue;
+          }
+          case 5: {
+            if (tag !== 40) {
+              break;
+            }
+
+            message.latencyMs = longToNumber(reader.int64());
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): RecordRailResultRequest {
+    return {
+      rail: isSet(object.rail) ? globalThis.String(object.rail) : "",
+      direction: isSet(object.direction) ? globalThis.String(object.direction) : "",
+      environment: isSet(object.environment) ? globalThis.String(object.environment) : "",
+      ok: isSet(object.ok) ? globalThis.Boolean(object.ok) : false,
+      latencyMs: isSet(object.latencyMs)
+        ? globalThis.Number(object.latencyMs)
+        : isSet(object.latency_ms)
+        ? globalThis.Number(object.latency_ms)
+        : 0,
+    };
+  },
+
+  toJSON(message: RecordRailResultRequest): unknown {
+    const obj: any = {};
+    if (message.rail !== "") {
+      obj.rail = message.rail;
+    }
+    if (message.direction !== "") {
+      obj.direction = message.direction;
+    }
+    if (message.environment !== "") {
+      obj.environment = message.environment;
+    }
+    if (message.ok !== false) {
+      obj.ok = message.ok;
+    }
+    if (message.latencyMs !== 0) {
+      obj.latencyMs = Math.round(message.latencyMs);
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<RecordRailResultRequest>, I>>(base?: I): RecordRailResultRequest {
+    return RecordRailResultRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<RecordRailResultRequest>, I>>(object: I): RecordRailResultRequest {
+    const message = createBaseRecordRailResultRequest();
+    message.rail = object.rail ?? "";
+    message.direction = object.direction ?? "";
+    message.environment = object.environment ?? "";
+    message.ok = object.ok ?? false;
+    message.latencyMs = object.latencyMs ?? 0;
+    return message;
+  },
+};
+
+function createBaseRecordRailResultResponse(): RecordRailResultResponse {
+  return {};
+}
+
+export const RecordRailResultResponse: MessageFns<RecordRailResultResponse> = {
+  encode(_: RecordRailResultResponse, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): RecordRailResultResponse {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseRecordRailResultResponse();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(_: any): RecordRailResultResponse {
+    return {};
+  },
+
+  toJSON(_: RecordRailResultResponse): unknown {
+    const obj: any = {};
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<RecordRailResultResponse>, I>>(base?: I): RecordRailResultResponse {
+    return RecordRailResultResponse.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<RecordRailResultResponse>, I>>(_: I): RecordRailResultResponse {
+    const message = createBaseRecordRailResultResponse();
+    return message;
+  },
+};
 
 function createBaseDetermineRouteRequest(): DetermineRouteRequest {
   return { bin: "", currency: "", amount: 0, merchantId: "" };
@@ -293,11 +5268,277 @@ export const RoutingServiceService = {
       Buffer.from(DetermineRouteResponse.encode(value).finish()),
     responseDeserialize: (value: Buffer): DetermineRouteResponse => DetermineRouteResponse.decode(value),
   },
+  /**
+   * Cross-border corridors (config, not code).
+   * ResolveCorridor picks the corridor for a payment and reserves its amount
+   * against the corridor's daily limit. Errors: NOT_FOUND (no corridor),
+   * PERMISSION_DENIED (merchant not enabled), FAILED_PRECONDITION (corridor
+   * disabled, a country not open for the payment's environment, or a LIVE payment
+   * on a rail that is not certified or above the merchant's KYC tier),
+   * OUT_OF_RANGE (amount or daily limit).
+   */
+  resolveCorridor: {
+    path: "/routing.RoutingService/ResolveCorridor" as const,
+    requestStream: false as const,
+    responseStream: false as const,
+    requestSerialize: (value: ResolveCorridorRequest): Buffer =>
+      Buffer.from(ResolveCorridorRequest.encode(value).finish()),
+    requestDeserialize: (value: Buffer): ResolveCorridorRequest => ResolveCorridorRequest.decode(value),
+    responseSerialize: (value: ResolveCorridorResponse): Buffer =>
+      Buffer.from(ResolveCorridorResponse.encode(value).finish()),
+    responseDeserialize: (value: Buffer): ResolveCorridorResponse => ResolveCorridorResponse.decode(value),
+  },
+  upsertCorridor: {
+    path: "/routing.RoutingService/UpsertCorridor" as const,
+    requestStream: false as const,
+    responseStream: false as const,
+    requestSerialize: (value: Corridor): Buffer => Buffer.from(Corridor.encode(value).finish()),
+    requestDeserialize: (value: Buffer): Corridor => Corridor.decode(value),
+    responseSerialize: (value: Corridor): Buffer => Buffer.from(Corridor.encode(value).finish()),
+    responseDeserialize: (value: Buffer): Corridor => Corridor.decode(value),
+  },
+  listCorridors: {
+    path: "/routing.RoutingService/ListCorridors" as const,
+    requestStream: false as const,
+    responseStream: false as const,
+    requestSerialize: (value: ListCorridorsRequest): Buffer => Buffer.from(ListCorridorsRequest.encode(value).finish()),
+    requestDeserialize: (value: Buffer): ListCorridorsRequest => ListCorridorsRequest.decode(value),
+    responseSerialize: (value: ListCorridorsResponse): Buffer =>
+      Buffer.from(ListCorridorsResponse.encode(value).finish()),
+    responseDeserialize: (value: Buffer): ListCorridorsResponse => ListCorridorsResponse.decode(value),
+  },
+  setMerchantCorridor: {
+    path: "/routing.RoutingService/SetMerchantCorridor" as const,
+    requestStream: false as const,
+    responseStream: false as const,
+    requestSerialize: (value: SetMerchantCorridorRequest): Buffer =>
+      Buffer.from(SetMerchantCorridorRequest.encode(value).finish()),
+    requestDeserialize: (value: Buffer): SetMerchantCorridorRequest => SetMerchantCorridorRequest.decode(value),
+    responseSerialize: (value: SetMerchantCorridorResponse): Buffer =>
+      Buffer.from(SetMerchantCorridorResponse.encode(value).finish()),
+    responseDeserialize: (value: Buffer): SetMerchantCorridorResponse => SetMerchantCorridorResponse.decode(value),
+  },
+  /**
+   * KPI baselines: what the current route costs and takes, per corridor and
+   * amount band, to compare the gateway against. Errors: INVALID_ARGUMENT,
+   * NOT_FOUND (corridor or baseline), ALREADY_EXISTS (same band and route).
+   */
+  listKpiBaselines: {
+    path: "/routing.RoutingService/ListKpiBaselines" as const,
+    requestStream: false as const,
+    responseStream: false as const,
+    requestSerialize: (value: ListKpiBaselinesRequest): Buffer =>
+      Buffer.from(ListKpiBaselinesRequest.encode(value).finish()),
+    requestDeserialize: (value: Buffer): ListKpiBaselinesRequest => ListKpiBaselinesRequest.decode(value),
+    responseSerialize: (value: ListKpiBaselinesResponse): Buffer =>
+      Buffer.from(ListKpiBaselinesResponse.encode(value).finish()),
+    responseDeserialize: (value: Buffer): ListKpiBaselinesResponse => ListKpiBaselinesResponse.decode(value),
+  },
+  upsertKpiBaseline: {
+    path: "/routing.RoutingService/UpsertKpiBaseline" as const,
+    requestStream: false as const,
+    responseStream: false as const,
+    requestSerialize: (value: KpiBaseline): Buffer => Buffer.from(KpiBaseline.encode(value).finish()),
+    requestDeserialize: (value: Buffer): KpiBaseline => KpiBaseline.decode(value),
+    responseSerialize: (value: KpiBaseline): Buffer => Buffer.from(KpiBaseline.encode(value).finish()),
+    responseDeserialize: (value: Buffer): KpiBaseline => KpiBaseline.decode(value),
+  },
+  deleteKpiBaseline: {
+    path: "/routing.RoutingService/DeleteKpiBaseline" as const,
+    requestStream: false as const,
+    responseStream: false as const,
+    requestSerialize: (value: DeleteKpiBaselineRequest): Buffer =>
+      Buffer.from(DeleteKpiBaselineRequest.encode(value).finish()),
+    requestDeserialize: (value: Buffer): DeleteKpiBaselineRequest => DeleteKpiBaselineRequest.decode(value),
+    responseSerialize: (value: DeleteKpiBaselineResponse): Buffer =>
+      Buffer.from(DeleteKpiBaselineResponse.encode(value).finish()),
+    responseDeserialize: (value: Buffer): DeleteKpiBaselineResponse => DeleteKpiBaselineResponse.decode(value),
+  },
+  /**
+   * ResolveRails returns the rails that can move an amount, in the order to try
+   * them. LIVE needs a certified rail. Errors: NOT_FOUND (the method is not one
+   * scheme of the catalog, or has no certified rail), FAILED_PRECONDITION
+   * (scheme or all its rails switched off), OUT_OF_RANGE (the scheme's limits).
+   */
+  resolveRails: {
+    path: "/routing.RoutingService/ResolveRails" as const,
+    requestStream: false as const,
+    responseStream: false as const,
+    requestSerialize: (value: ResolveRailsRequest): Buffer => Buffer.from(ResolveRailsRequest.encode(value).finish()),
+    requestDeserialize: (value: Buffer): ResolveRailsRequest => ResolveRailsRequest.decode(value),
+    responseSerialize: (value: ResolveRailsResponse): Buffer =>
+      Buffer.from(ResolveRailsResponse.encode(value).finish()),
+    responseDeserialize: (value: Buffer): ResolveRailsResponse => ResolveRailsResponse.decode(value),
+  },
+  /** RecordRailResult reports how a rail answered; its health orders the rails. */
+  recordRailResult: {
+    path: "/routing.RoutingService/RecordRailResult" as const,
+    requestStream: false as const,
+    responseStream: false as const,
+    requestSerialize: (value: RecordRailResultRequest): Buffer =>
+      Buffer.from(RecordRailResultRequest.encode(value).finish()),
+    requestDeserialize: (value: Buffer): RecordRailResultRequest => RecordRailResultRequest.decode(value),
+    responseSerialize: (value: RecordRailResultResponse): Buffer =>
+      Buffer.from(RecordRailResultResponse.encode(value).finish()),
+    responseDeserialize: (value: Buffer): RecordRailResultResponse => RecordRailResultResponse.decode(value),
+  },
+  /**
+   * Country registry: what is known about each country and whether payments
+   * may touch it. Errors: INVALID_ARGUMENT, NOT_FOUND, FAILED_PRECONDITION
+   * (not ready for the status asked), ABORTED (changed since it was read).
+   */
+  listCountries: {
+    path: "/routing.RoutingService/ListCountries" as const,
+    requestStream: false as const,
+    responseStream: false as const,
+    requestSerialize: (value: ListCountriesRequest): Buffer => Buffer.from(ListCountriesRequest.encode(value).finish()),
+    requestDeserialize: (value: Buffer): ListCountriesRequest => ListCountriesRequest.decode(value),
+    responseSerialize: (value: ListCountriesResponse): Buffer =>
+      Buffer.from(ListCountriesResponse.encode(value).finish()),
+    responseDeserialize: (value: Buffer): ListCountriesResponse => ListCountriesResponse.decode(value),
+  },
+  updateCountry: {
+    path: "/routing.RoutingService/UpdateCountry" as const,
+    requestStream: false as const,
+    responseStream: false as const,
+    requestSerialize: (value: UpdateCountryRequest): Buffer => Buffer.from(UpdateCountryRequest.encode(value).finish()),
+    requestDeserialize: (value: Buffer): UpdateCountryRequest => UpdateCountryRequest.decode(value),
+    responseSerialize: (value: Country): Buffer => Buffer.from(Country.encode(value).finish()),
+    responseDeserialize: (value: Buffer): Country => Country.decode(value),
+  },
+  listCountryChanges: {
+    path: "/routing.RoutingService/ListCountryChanges" as const,
+    requestStream: false as const,
+    responseStream: false as const,
+    requestSerialize: (value: ListCountryChangesRequest): Buffer =>
+      Buffer.from(ListCountryChangesRequest.encode(value).finish()),
+    requestDeserialize: (value: Buffer): ListCountryChangesRequest => ListCountryChangesRequest.decode(value),
+    responseSerialize: (value: ListCountryChangesResponse): Buffer =>
+      Buffer.from(ListCountryChangesResponse.encode(value).finish()),
+    responseDeserialize: (value: Buffer): ListCountryChangesResponse => ListCountryChangesResponse.decode(value),
+  },
+  /**
+   * Scheme catalog: the wallets and bank transfers of each country and the
+   * rails (provider codes) that serve them. SaveScheme creates (version 0) or
+   * replaces. Errors: INVALID_ARGUMENT, NOT_FOUND, ABORTED (changed since it
+   * was read, or already exists).
+   * The dispute rules of the scheme a payment was collected through.
+   */
+  getDisputeRules: {
+    path: "/routing.RoutingService/GetDisputeRules" as const,
+    requestStream: false as const,
+    responseStream: false as const,
+    requestSerialize: (value: GetDisputeRulesRequest): Buffer =>
+      Buffer.from(GetDisputeRulesRequest.encode(value).finish()),
+    requestDeserialize: (value: Buffer): GetDisputeRulesRequest => GetDisputeRulesRequest.decode(value),
+    responseSerialize: (value: GetDisputeRulesResponse): Buffer =>
+      Buffer.from(GetDisputeRulesResponse.encode(value).finish()),
+    responseDeserialize: (value: Buffer): GetDisputeRulesResponse => GetDisputeRulesResponse.decode(value),
+  },
+  listSchemes: {
+    path: "/routing.RoutingService/ListSchemes" as const,
+    requestStream: false as const,
+    responseStream: false as const,
+    requestSerialize: (value: ListSchemesRequest): Buffer => Buffer.from(ListSchemesRequest.encode(value).finish()),
+    requestDeserialize: (value: Buffer): ListSchemesRequest => ListSchemesRequest.decode(value),
+    responseSerialize: (value: ListSchemesResponse): Buffer => Buffer.from(ListSchemesResponse.encode(value).finish()),
+    responseDeserialize: (value: Buffer): ListSchemesResponse => ListSchemesResponse.decode(value),
+  },
+  saveScheme: {
+    path: "/routing.RoutingService/SaveScheme" as const,
+    requestStream: false as const,
+    responseStream: false as const,
+    requestSerialize: (value: SaveSchemeRequest): Buffer => Buffer.from(SaveSchemeRequest.encode(value).finish()),
+    requestDeserialize: (value: Buffer): SaveSchemeRequest => SaveSchemeRequest.decode(value),
+    responseSerialize: (value: Scheme): Buffer => Buffer.from(Scheme.encode(value).finish()),
+    responseDeserialize: (value: Buffer): Scheme => Scheme.decode(value),
+  },
+  /**
+   * RecordConformance stores the result of a conformance run for one rail of a
+   * scheme: certified when capabilities cover everything the rail does there,
+   * otherwise its certificate is removed.
+   */
+  recordConformance: {
+    path: "/routing.RoutingService/RecordConformance" as const,
+    requestStream: false as const,
+    responseStream: false as const,
+    requestSerialize: (value: RecordConformanceRequest): Buffer =>
+      Buffer.from(RecordConformanceRequest.encode(value).finish()),
+    requestDeserialize: (value: Buffer): RecordConformanceRequest => RecordConformanceRequest.decode(value),
+    responseSerialize: (value: Scheme): Buffer => Buffer.from(Scheme.encode(value).finish()),
+    responseDeserialize: (value: Buffer): Scheme => Scheme.decode(value),
+  },
+  listSchemeChanges: {
+    path: "/routing.RoutingService/ListSchemeChanges" as const,
+    requestStream: false as const,
+    responseStream: false as const,
+    requestSerialize: (value: ListSchemeChangesRequest): Buffer =>
+      Buffer.from(ListSchemeChangesRequest.encode(value).finish()),
+    requestDeserialize: (value: Buffer): ListSchemeChangesRequest => ListSchemeChangesRequest.decode(value),
+    responseSerialize: (value: ListSchemeChangesResponse): Buffer =>
+      Buffer.from(ListSchemeChangesResponse.encode(value).finish()),
+    responseDeserialize: (value: Buffer): ListSchemeChangesResponse => ListSchemeChangesResponse.decode(value),
+  },
 } as const;
 
 export interface RoutingServiceServer extends UntypedServiceImplementation {
   /** DetermineRoute analyzes a card BIN and payment metadata to return the optimal provider route. */
   determineRoute: handleUnaryCall<DetermineRouteRequest, DetermineRouteResponse>;
+  /**
+   * Cross-border corridors (config, not code).
+   * ResolveCorridor picks the corridor for a payment and reserves its amount
+   * against the corridor's daily limit. Errors: NOT_FOUND (no corridor),
+   * PERMISSION_DENIED (merchant not enabled), FAILED_PRECONDITION (corridor
+   * disabled, a country not open for the payment's environment, or a LIVE payment
+   * on a rail that is not certified or above the merchant's KYC tier),
+   * OUT_OF_RANGE (amount or daily limit).
+   */
+  resolveCorridor: handleUnaryCall<ResolveCorridorRequest, ResolveCorridorResponse>;
+  upsertCorridor: handleUnaryCall<Corridor, Corridor>;
+  listCorridors: handleUnaryCall<ListCorridorsRequest, ListCorridorsResponse>;
+  setMerchantCorridor: handleUnaryCall<SetMerchantCorridorRequest, SetMerchantCorridorResponse>;
+  /**
+   * KPI baselines: what the current route costs and takes, per corridor and
+   * amount band, to compare the gateway against. Errors: INVALID_ARGUMENT,
+   * NOT_FOUND (corridor or baseline), ALREADY_EXISTS (same band and route).
+   */
+  listKpiBaselines: handleUnaryCall<ListKpiBaselinesRequest, ListKpiBaselinesResponse>;
+  upsertKpiBaseline: handleUnaryCall<KpiBaseline, KpiBaseline>;
+  deleteKpiBaseline: handleUnaryCall<DeleteKpiBaselineRequest, DeleteKpiBaselineResponse>;
+  /**
+   * ResolveRails returns the rails that can move an amount, in the order to try
+   * them. LIVE needs a certified rail. Errors: NOT_FOUND (the method is not one
+   * scheme of the catalog, or has no certified rail), FAILED_PRECONDITION
+   * (scheme or all its rails switched off), OUT_OF_RANGE (the scheme's limits).
+   */
+  resolveRails: handleUnaryCall<ResolveRailsRequest, ResolveRailsResponse>;
+  /** RecordRailResult reports how a rail answered; its health orders the rails. */
+  recordRailResult: handleUnaryCall<RecordRailResultRequest, RecordRailResultResponse>;
+  /**
+   * Country registry: what is known about each country and whether payments
+   * may touch it. Errors: INVALID_ARGUMENT, NOT_FOUND, FAILED_PRECONDITION
+   * (not ready for the status asked), ABORTED (changed since it was read).
+   */
+  listCountries: handleUnaryCall<ListCountriesRequest, ListCountriesResponse>;
+  updateCountry: handleUnaryCall<UpdateCountryRequest, Country>;
+  listCountryChanges: handleUnaryCall<ListCountryChangesRequest, ListCountryChangesResponse>;
+  /**
+   * Scheme catalog: the wallets and bank transfers of each country and the
+   * rails (provider codes) that serve them. SaveScheme creates (version 0) or
+   * replaces. Errors: INVALID_ARGUMENT, NOT_FOUND, ABORTED (changed since it
+   * was read, or already exists).
+   * The dispute rules of the scheme a payment was collected through.
+   */
+  getDisputeRules: handleUnaryCall<GetDisputeRulesRequest, GetDisputeRulesResponse>;
+  listSchemes: handleUnaryCall<ListSchemesRequest, ListSchemesResponse>;
+  saveScheme: handleUnaryCall<SaveSchemeRequest, Scheme>;
+  /**
+   * RecordConformance stores the result of a conformance run for one rail of a
+   * scheme: certified when capabilities cover everything the rail does there,
+   * otherwise its certificate is removed.
+   */
+  recordConformance: handleUnaryCall<RecordConformanceRequest, Scheme>;
+  listSchemeChanges: handleUnaryCall<ListSchemeChangesRequest, ListSchemeChangesResponse>;
 }
 
 export interface RoutingServiceClient extends Client {
@@ -316,6 +5557,299 @@ export interface RoutingServiceClient extends Client {
     metadata: Metadata,
     options: Partial<CallOptions>,
     callback: (error: ServiceError | null, response: DetermineRouteResponse) => void,
+  ): ClientUnaryCall;
+  /**
+   * Cross-border corridors (config, not code).
+   * ResolveCorridor picks the corridor for a payment and reserves its amount
+   * against the corridor's daily limit. Errors: NOT_FOUND (no corridor),
+   * PERMISSION_DENIED (merchant not enabled), FAILED_PRECONDITION (corridor
+   * disabled, a country not open for the payment's environment, or a LIVE payment
+   * on a rail that is not certified or above the merchant's KYC tier),
+   * OUT_OF_RANGE (amount or daily limit).
+   */
+  resolveCorridor(
+    request: ResolveCorridorRequest,
+    callback: (error: ServiceError | null, response: ResolveCorridorResponse) => void,
+  ): ClientUnaryCall;
+  resolveCorridor(
+    request: ResolveCorridorRequest,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: ResolveCorridorResponse) => void,
+  ): ClientUnaryCall;
+  resolveCorridor(
+    request: ResolveCorridorRequest,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: ResolveCorridorResponse) => void,
+  ): ClientUnaryCall;
+  upsertCorridor(
+    request: Corridor,
+    callback: (error: ServiceError | null, response: Corridor) => void,
+  ): ClientUnaryCall;
+  upsertCorridor(
+    request: Corridor,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: Corridor) => void,
+  ): ClientUnaryCall;
+  upsertCorridor(
+    request: Corridor,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: Corridor) => void,
+  ): ClientUnaryCall;
+  listCorridors(
+    request: ListCorridorsRequest,
+    callback: (error: ServiceError | null, response: ListCorridorsResponse) => void,
+  ): ClientUnaryCall;
+  listCorridors(
+    request: ListCorridorsRequest,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: ListCorridorsResponse) => void,
+  ): ClientUnaryCall;
+  listCorridors(
+    request: ListCorridorsRequest,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: ListCorridorsResponse) => void,
+  ): ClientUnaryCall;
+  setMerchantCorridor(
+    request: SetMerchantCorridorRequest,
+    callback: (error: ServiceError | null, response: SetMerchantCorridorResponse) => void,
+  ): ClientUnaryCall;
+  setMerchantCorridor(
+    request: SetMerchantCorridorRequest,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: SetMerchantCorridorResponse) => void,
+  ): ClientUnaryCall;
+  setMerchantCorridor(
+    request: SetMerchantCorridorRequest,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: SetMerchantCorridorResponse) => void,
+  ): ClientUnaryCall;
+  /**
+   * KPI baselines: what the current route costs and takes, per corridor and
+   * amount band, to compare the gateway against. Errors: INVALID_ARGUMENT,
+   * NOT_FOUND (corridor or baseline), ALREADY_EXISTS (same band and route).
+   */
+  listKpiBaselines(
+    request: ListKpiBaselinesRequest,
+    callback: (error: ServiceError | null, response: ListKpiBaselinesResponse) => void,
+  ): ClientUnaryCall;
+  listKpiBaselines(
+    request: ListKpiBaselinesRequest,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: ListKpiBaselinesResponse) => void,
+  ): ClientUnaryCall;
+  listKpiBaselines(
+    request: ListKpiBaselinesRequest,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: ListKpiBaselinesResponse) => void,
+  ): ClientUnaryCall;
+  upsertKpiBaseline(
+    request: KpiBaseline,
+    callback: (error: ServiceError | null, response: KpiBaseline) => void,
+  ): ClientUnaryCall;
+  upsertKpiBaseline(
+    request: KpiBaseline,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: KpiBaseline) => void,
+  ): ClientUnaryCall;
+  upsertKpiBaseline(
+    request: KpiBaseline,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: KpiBaseline) => void,
+  ): ClientUnaryCall;
+  deleteKpiBaseline(
+    request: DeleteKpiBaselineRequest,
+    callback: (error: ServiceError | null, response: DeleteKpiBaselineResponse) => void,
+  ): ClientUnaryCall;
+  deleteKpiBaseline(
+    request: DeleteKpiBaselineRequest,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: DeleteKpiBaselineResponse) => void,
+  ): ClientUnaryCall;
+  deleteKpiBaseline(
+    request: DeleteKpiBaselineRequest,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: DeleteKpiBaselineResponse) => void,
+  ): ClientUnaryCall;
+  /**
+   * ResolveRails returns the rails that can move an amount, in the order to try
+   * them. LIVE needs a certified rail. Errors: NOT_FOUND (the method is not one
+   * scheme of the catalog, or has no certified rail), FAILED_PRECONDITION
+   * (scheme or all its rails switched off), OUT_OF_RANGE (the scheme's limits).
+   */
+  resolveRails(
+    request: ResolveRailsRequest,
+    callback: (error: ServiceError | null, response: ResolveRailsResponse) => void,
+  ): ClientUnaryCall;
+  resolveRails(
+    request: ResolveRailsRequest,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: ResolveRailsResponse) => void,
+  ): ClientUnaryCall;
+  resolveRails(
+    request: ResolveRailsRequest,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: ResolveRailsResponse) => void,
+  ): ClientUnaryCall;
+  /** RecordRailResult reports how a rail answered; its health orders the rails. */
+  recordRailResult(
+    request: RecordRailResultRequest,
+    callback: (error: ServiceError | null, response: RecordRailResultResponse) => void,
+  ): ClientUnaryCall;
+  recordRailResult(
+    request: RecordRailResultRequest,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: RecordRailResultResponse) => void,
+  ): ClientUnaryCall;
+  recordRailResult(
+    request: RecordRailResultRequest,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: RecordRailResultResponse) => void,
+  ): ClientUnaryCall;
+  /**
+   * Country registry: what is known about each country and whether payments
+   * may touch it. Errors: INVALID_ARGUMENT, NOT_FOUND, FAILED_PRECONDITION
+   * (not ready for the status asked), ABORTED (changed since it was read).
+   */
+  listCountries(
+    request: ListCountriesRequest,
+    callback: (error: ServiceError | null, response: ListCountriesResponse) => void,
+  ): ClientUnaryCall;
+  listCountries(
+    request: ListCountriesRequest,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: ListCountriesResponse) => void,
+  ): ClientUnaryCall;
+  listCountries(
+    request: ListCountriesRequest,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: ListCountriesResponse) => void,
+  ): ClientUnaryCall;
+  updateCountry(
+    request: UpdateCountryRequest,
+    callback: (error: ServiceError | null, response: Country) => void,
+  ): ClientUnaryCall;
+  updateCountry(
+    request: UpdateCountryRequest,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: Country) => void,
+  ): ClientUnaryCall;
+  updateCountry(
+    request: UpdateCountryRequest,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: Country) => void,
+  ): ClientUnaryCall;
+  listCountryChanges(
+    request: ListCountryChangesRequest,
+    callback: (error: ServiceError | null, response: ListCountryChangesResponse) => void,
+  ): ClientUnaryCall;
+  listCountryChanges(
+    request: ListCountryChangesRequest,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: ListCountryChangesResponse) => void,
+  ): ClientUnaryCall;
+  listCountryChanges(
+    request: ListCountryChangesRequest,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: ListCountryChangesResponse) => void,
+  ): ClientUnaryCall;
+  /**
+   * Scheme catalog: the wallets and bank transfers of each country and the
+   * rails (provider codes) that serve them. SaveScheme creates (version 0) or
+   * replaces. Errors: INVALID_ARGUMENT, NOT_FOUND, ABORTED (changed since it
+   * was read, or already exists).
+   * The dispute rules of the scheme a payment was collected through.
+   */
+  getDisputeRules(
+    request: GetDisputeRulesRequest,
+    callback: (error: ServiceError | null, response: GetDisputeRulesResponse) => void,
+  ): ClientUnaryCall;
+  getDisputeRules(
+    request: GetDisputeRulesRequest,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: GetDisputeRulesResponse) => void,
+  ): ClientUnaryCall;
+  getDisputeRules(
+    request: GetDisputeRulesRequest,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: GetDisputeRulesResponse) => void,
+  ): ClientUnaryCall;
+  listSchemes(
+    request: ListSchemesRequest,
+    callback: (error: ServiceError | null, response: ListSchemesResponse) => void,
+  ): ClientUnaryCall;
+  listSchemes(
+    request: ListSchemesRequest,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: ListSchemesResponse) => void,
+  ): ClientUnaryCall;
+  listSchemes(
+    request: ListSchemesRequest,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: ListSchemesResponse) => void,
+  ): ClientUnaryCall;
+  saveScheme(
+    request: SaveSchemeRequest,
+    callback: (error: ServiceError | null, response: Scheme) => void,
+  ): ClientUnaryCall;
+  saveScheme(
+    request: SaveSchemeRequest,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: Scheme) => void,
+  ): ClientUnaryCall;
+  saveScheme(
+    request: SaveSchemeRequest,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: Scheme) => void,
+  ): ClientUnaryCall;
+  /**
+   * RecordConformance stores the result of a conformance run for one rail of a
+   * scheme: certified when capabilities cover everything the rail does there,
+   * otherwise its certificate is removed.
+   */
+  recordConformance(
+    request: RecordConformanceRequest,
+    callback: (error: ServiceError | null, response: Scheme) => void,
+  ): ClientUnaryCall;
+  recordConformance(
+    request: RecordConformanceRequest,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: Scheme) => void,
+  ): ClientUnaryCall;
+  recordConformance(
+    request: RecordConformanceRequest,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: Scheme) => void,
+  ): ClientUnaryCall;
+  listSchemeChanges(
+    request: ListSchemeChangesRequest,
+    callback: (error: ServiceError | null, response: ListSchemeChangesResponse) => void,
+  ): ClientUnaryCall;
+  listSchemeChanges(
+    request: ListSchemeChangesRequest,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: ListSchemeChangesResponse) => void,
+  ): ClientUnaryCall;
+  listSchemeChanges(
+    request: ListSchemeChangesRequest,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: ListSchemeChangesResponse) => void,
   ): ClientUnaryCall;
 }
 

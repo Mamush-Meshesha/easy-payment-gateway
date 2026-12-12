@@ -48,8 +48,8 @@ func (s *DispatcherService) ProcessDelivery(ctx context.Context, delivery *domai
 	// 2. Prepare Payload & Signature
 	timestamp := strconv.FormatInt(time.Now().Unix(), 10)
 
-	// Primary signature
-	signatureStr := "v1=" + GenerateHMACSignature(config.PrimarySecret, timestamp, delivery.Payload)
+	// Header: t=<unix seconds>,v1=<hex HMAC of "t.payload">[,v1=<secondary>]
+	signatureStr := "t=" + timestamp + ",v1=" + GenerateHMACSignature(config.PrimarySecret, timestamp, delivery.Payload)
 
 	// Secondary signature (if active and not expired)
 	if config.SecondarySecret != "" {

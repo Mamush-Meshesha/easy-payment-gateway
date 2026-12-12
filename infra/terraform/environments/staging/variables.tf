@@ -83,7 +83,10 @@ variable "service_names" {
     "settlement-service",
     "risk-service",
     "billing-service",
-    "dispute-service"
+    "dispute-service",
+    "pricing-service",
+    "fx-service",
+    "routing-service"
   ]
 }
 

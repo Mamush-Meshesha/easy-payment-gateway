@@ -84,3 +84,13 @@ func RequireMerchant(ctx context.Context, targetMerchantID string) error {
 	
 	return nil
 }
+
+// WithOutgoingRequestContext attaches a RequestContext to the calls made with
+// the returned context, in the form ExtractRequestContext reads.
+func WithOutgoingRequestContext(ctx context.Context, reqCtx *pb.RequestContext) (context.Context, error) {
+	raw, err := protojson.Marshal(reqCtx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to marshal request context: %w", err)
+	}
+	return metadata.AppendToOutgoingContext(ctx, RequestContextMetadataKey, base64.StdEncoding.EncodeToString(raw)), nil
+}

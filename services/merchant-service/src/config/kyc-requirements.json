@@ -1,0 +1,122 @@
+{
+  "documentTypes": {
+    "REPRESENTATIVE_ID": {
+      "label": "Representative's ID",
+      "description": "National ID card or passport of the person signing up for the business."
+    },
+    "BUSINESS_LICENSE": {
+      "label": "Business licence",
+      "description": "Your current trade or business licence."
+    },
+    "REGISTRATION_CERTIFICATE": {
+      "label": "Certificate of registration",
+      "description": "Certificate of incorporation or company registration."
+    },
+    "TAX_CERTIFICATE": {
+      "label": "Tax registration certificate",
+      "description": "The certificate that shows your tax identification number."
+    },
+    "ARTICLES_OF_ASSOCIATION": {
+      "label": "Memorandum and articles of association",
+      "description": "The company's founding documents, listing its owners."
+    },
+    "PROOF_OF_ADDRESS": {
+      "label": "Proof of business address",
+      "description": "A utility bill or lease from the last 3 months."
+    }
+  },
+  "businessTypes": {
+    "SOLE_PROPRIETOR": { "label": "Sole proprietor", "description": "One person trading under a licence." },
+    "COMPANY": { "label": "Company", "description": "A registered company (PLC, Ltd, share company)." }
+  },
+  "defaults": {
+    "taxId": { "label": "Tax ID", "pattern": "^[A-Za-z0-9][A-Za-z0-9 ./-]{3,29}$", "hint": "as printed on your tax certificate" },
+    "documents": {
+      "SOLE_PROPRIETOR": ["REPRESENTATIVE_ID", "BUSINESS_LICENSE", "TAX_CERTIFICATE", "PROOF_OF_ADDRESS"],
+      "COMPANY": ["REPRESENTATIVE_ID", "REGISTRATION_CERTIFICATE", "TAX_CERTIFICATE", "ARTICLES_OF_ASSOCIATION", "PROOF_OF_ADDRESS"]
+    }
+  },
+  "countries": {
+    "DZ": { "alpha3": "DZA", "name": "Algeria" },
+    "AO": { "alpha3": "AGO", "name": "Angola" },
+    "BJ": { "alpha3": "BEN", "name": "Benin" },
+    "BW": { "alpha3": "BWA", "name": "Botswana" },
+    "BF": { "alpha3": "BFA", "name": "Burkina Faso" },
+    "BI": { "alpha3": "BDI", "name": "Burundi" },
+    "CV": { "alpha3": "CPV", "name": "Cabo Verde" },
+    "CM": { "alpha3": "CMR", "name": "Cameroon" },
+    "CF": { "alpha3": "CAF", "name": "Central African Republic" },
+    "TD": { "alpha3": "TCD", "name": "Chad" },
+    "KM": { "alpha3": "COM", "name": "Comoros" },
+    "CI": { "alpha3": "CIV", "name": "Côte d'Ivoire" },
+    "CD": { "alpha3": "COD", "name": "Democratic Republic of the Congo" },
+    "DJ": { "alpha3": "DJI", "name": "Djibouti" },
+    "EG": { "alpha3": "EGY", "name": "Egypt" },
+    "GQ": { "alpha3": "GNQ", "name": "Equatorial Guinea" },
+    "ER": { "alpha3": "ERI", "name": "Eritrea" },
+    "SZ": { "alpha3": "SWZ", "name": "Eswatini" },
+    "ET": {
+      "alpha3": "ETH",
+      "name": "Ethiopia",
+      "taxId": { "label": "TIN", "pattern": "^[0-9]{10}$", "hint": "10 digits" },
+      "documents": {
+        "SOLE_PROPRIETOR": ["REPRESENTATIVE_ID", "BUSINESS_LICENSE", "TAX_CERTIFICATE"],
+        "COMPANY": ["REPRESENTATIVE_ID", "REGISTRATION_CERTIFICATE", "BUSINESS_LICENSE", "TAX_CERTIFICATE", "ARTICLES_OF_ASSOCIATION"]
+      },
+      "labels": { "TAX_CERTIFICATE": "TIN certificate" }
+    },
+    "GA": { "alpha3": "GAB", "name": "Gabon" },
+    "GM": { "alpha3": "GMB", "name": "Gambia" },
+    "GH": { "alpha3": "GHA", "name": "Ghana" },
+    "GN": { "alpha3": "GIN", "name": "Guinea" },
+    "GW": { "alpha3": "GNB", "name": "Guinea-Bissau" },
+    "KE": {
+      "alpha3": "KEN",
+      "name": "Kenya",
+      "taxId": { "label": "KRA PIN", "pattern": "^[AP][0-9]{9}[A-Z]$", "hint": "e.g. A123456789B" },
+      "documents": {
+        "SOLE_PROPRIETOR": ["REPRESENTATIVE_ID", "BUSINESS_LICENSE", "TAX_CERTIFICATE"],
+        "COMPANY": ["REPRESENTATIVE_ID", "REGISTRATION_CERTIFICATE", "TAX_CERTIFICATE", "ARTICLES_OF_ASSOCIATION"]
+      },
+      "labels": { "TAX_CERTIFICATE": "KRA PIN certificate", "BUSINESS_LICENSE": "Single business permit" }
+    },
+    "LS": { "alpha3": "LSO", "name": "Lesotho" },
+    "LR": { "alpha3": "LBR", "name": "Liberia" },
+    "LY": { "alpha3": "LBY", "name": "Libya" },
+    "MG": { "alpha3": "MDG", "name": "Madagascar" },
+    "MW": { "alpha3": "MWI", "name": "Malawi" },
+    "ML": { "alpha3": "MLI", "name": "Mali" },
+    "MR": { "alpha3": "MRT", "name": "Mauritania" },
+    "MU": { "alpha3": "MUS", "name": "Mauritius" },
+    "MA": { "alpha3": "MAR", "name": "Morocco" },
+    "MZ": { "alpha3": "MOZ", "name": "Mozambique" },
+    "NA": { "alpha3": "NAM", "name": "Namibia" },
+    "NE": { "alpha3": "NER", "name": "Niger" },
+    "NG": { "alpha3": "NGA", "name": "Nigeria" },
+    "CG": { "alpha3": "COG", "name": "Republic of the Congo" },
+    "RW": {
+      "alpha3": "RWA",
+      "name": "Rwanda",
+      "taxId": { "label": "TIN", "pattern": "^[0-9]{9}$", "hint": "9 digits" },
+      "documents": {
+        "SOLE_PROPRIETOR": ["REPRESENTATIVE_ID", "REGISTRATION_CERTIFICATE", "TAX_CERTIFICATE"],
+        "COMPANY": ["REPRESENTATIVE_ID", "REGISTRATION_CERTIFICATE", "TAX_CERTIFICATE", "ARTICLES_OF_ASSOCIATION"]
+      },
+      "labels": { "REGISTRATION_CERTIFICATE": "RDB registration certificate" }
+    },
+    "SN": { "alpha3": "SEN", "name": "Senegal" },
+    "SC": { "alpha3": "SYC", "name": "Seychelles" },
+    "SL": { "alpha3": "SLE", "name": "Sierra Leone" },
+    "SO": { "alpha3": "SOM", "name": "Somalia" },
+    "ZA": { "alpha3": "ZAF", "name": "South Africa" },
+    "SS": { "alpha3": "SSD", "name": "South Sudan" },
+    "SD": { "alpha3": "SDN", "name": "Sudan" },
+    "ST": { "alpha3": "STP", "name": "São Tomé and Príncipe" },
+    "TZ": { "alpha3": "TZA", "name": "Tanzania" },
+    "TG": { "alpha3": "TGO", "name": "Togo" },
+    "TN": { "alpha3": "TUN", "name": "Tunisia" },
+    "UG": { "alpha3": "UGA", "name": "Uganda" },
+    "ZM": { "alpha3": "ZMB", "name": "Zambia" },
+    "ZW": { "alpha3": "ZWE", "name": "Zimbabwe" }
+  }
+}

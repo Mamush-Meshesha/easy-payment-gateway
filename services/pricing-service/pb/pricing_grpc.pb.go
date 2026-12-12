@@ -19,7 +19,12 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	PricingService_CalculateFee_FullMethodName = "/pricing.v1.PricingService/CalculateFee"
+	PricingService_CalculateFee_FullMethodName     = "/pricing.v1.PricingService/CalculateFee"
+	PricingService_ListPrices_FullMethodName       = "/pricing.v1.PricingService/ListPrices"
+	PricingService_CreatePrice_FullMethodName      = "/pricing.v1.PricingService/CreatePrice"
+	PricingService_UpdatePrice_FullMethodName      = "/pricing.v1.PricingService/UpdatePrice"
+	PricingService_DeletePrice_FullMethodName      = "/pricing.v1.PricingService/DeletePrice"
+	PricingService_ListPriceChanges_FullMethodName = "/pricing.v1.PricingService/ListPriceChanges"
 )
 
 // PricingServiceClient is the client API for PricingService service.
@@ -27,6 +32,13 @@ const (
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type PricingServiceClient interface {
 	CalculateFee(ctx context.Context, in *CalculateFeeRequest, opts ...grpc.CallOption) (*CalculateFeeResponse, error)
+	// Price list administration (admin-service only). Every change is
+	// recorded in the price history with the admin who made it.
+	ListPrices(ctx context.Context, in *ListPricesRequest, opts ...grpc.CallOption) (*ListPricesResponse, error)
+	CreatePrice(ctx context.Context, in *CreatePriceRequest, opts ...grpc.CallOption) (*Price, error)
+	UpdatePrice(ctx context.Context, in *UpdatePriceRequest, opts ...grpc.CallOption) (*Price, error)
+	DeletePrice(ctx context.Context, in *DeletePriceRequest, opts ...grpc.CallOption) (*DeletePriceResponse, error)
+	ListPriceChanges(ctx context.Context, in *ListPriceChangesRequest, opts ...grpc.CallOption) (*ListPriceChangesResponse, error)
 }
 
 type pricingServiceClient struct {
@@ -47,11 +59,68 @@ func (c *pricingServiceClient) CalculateFee(ctx context.Context, in *CalculateFe
 	return out, nil
 }
 
+func (c *pricingServiceClient) ListPrices(ctx context.Context, in *ListPricesRequest, opts ...grpc.CallOption) (*ListPricesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListPricesResponse)
+	err := c.cc.Invoke(ctx, PricingService_ListPrices_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pricingServiceClient) CreatePrice(ctx context.Context, in *CreatePriceRequest, opts ...grpc.CallOption) (*Price, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Price)
+	err := c.cc.Invoke(ctx, PricingService_CreatePrice_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pricingServiceClient) UpdatePrice(ctx context.Context, in *UpdatePriceRequest, opts ...grpc.CallOption) (*Price, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Price)
+	err := c.cc.Invoke(ctx, PricingService_UpdatePrice_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pricingServiceClient) DeletePrice(ctx context.Context, in *DeletePriceRequest, opts ...grpc.CallOption) (*DeletePriceResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DeletePriceResponse)
+	err := c.cc.Invoke(ctx, PricingService_DeletePrice_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pricingServiceClient) ListPriceChanges(ctx context.Context, in *ListPriceChangesRequest, opts ...grpc.CallOption) (*ListPriceChangesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListPriceChangesResponse)
+	err := c.cc.Invoke(ctx, PricingService_ListPriceChanges_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // PricingServiceServer is the server API for PricingService service.
 // All implementations must embed UnimplementedPricingServiceServer
 // for forward compatibility.
 type PricingServiceServer interface {
 	CalculateFee(context.Context, *CalculateFeeRequest) (*CalculateFeeResponse, error)
+	// Price list administration (admin-service only). Every change is
+	// recorded in the price history with the admin who made it.
+	ListPrices(context.Context, *ListPricesRequest) (*ListPricesResponse, error)
+	CreatePrice(context.Context, *CreatePriceRequest) (*Price, error)
+	UpdatePrice(context.Context, *UpdatePriceRequest) (*Price, error)
+	DeletePrice(context.Context, *DeletePriceRequest) (*DeletePriceResponse, error)
+	ListPriceChanges(context.Context, *ListPriceChangesRequest) (*ListPriceChangesResponse, error)
 	mustEmbedUnimplementedPricingServiceServer()
 }
 
@@ -64,6 +133,21 @@ type UnimplementedPricingServiceServer struct{}
 
 func (UnimplementedPricingServiceServer) CalculateFee(context.Context, *CalculateFeeRequest) (*CalculateFeeResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CalculateFee not implemented")
+}
+func (UnimplementedPricingServiceServer) ListPrices(context.Context, *ListPricesRequest) (*ListPricesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListPrices not implemented")
+}
+func (UnimplementedPricingServiceServer) CreatePrice(context.Context, *CreatePriceRequest) (*Price, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreatePrice not implemented")
+}
+func (UnimplementedPricingServiceServer) UpdatePrice(context.Context, *UpdatePriceRequest) (*Price, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpdatePrice not implemented")
+}
+func (UnimplementedPricingServiceServer) DeletePrice(context.Context, *DeletePriceRequest) (*DeletePriceResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method DeletePrice not implemented")
+}
+func (UnimplementedPricingServiceServer) ListPriceChanges(context.Context, *ListPriceChangesRequest) (*ListPriceChangesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListPriceChanges not implemented")
 }
 func (UnimplementedPricingServiceServer) mustEmbedUnimplementedPricingServiceServer() {}
 func (UnimplementedPricingServiceServer) testEmbeddedByValue()                        {}
@@ -104,6 +188,96 @@ func _PricingService_CalculateFee_Handler(srv interface{}, ctx context.Context, 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _PricingService_ListPrices_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListPricesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PricingServiceServer).ListPrices(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PricingService_ListPrices_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PricingServiceServer).ListPrices(ctx, req.(*ListPricesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PricingService_CreatePrice_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreatePriceRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PricingServiceServer).CreatePrice(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PricingService_CreatePrice_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PricingServiceServer).CreatePrice(ctx, req.(*CreatePriceRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PricingService_UpdatePrice_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdatePriceRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PricingServiceServer).UpdatePrice(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PricingService_UpdatePrice_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PricingServiceServer).UpdatePrice(ctx, req.(*UpdatePriceRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PricingService_DeletePrice_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeletePriceRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PricingServiceServer).DeletePrice(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PricingService_DeletePrice_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PricingServiceServer).DeletePrice(ctx, req.(*DeletePriceRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PricingService_ListPriceChanges_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListPriceChangesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PricingServiceServer).ListPriceChanges(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PricingService_ListPriceChanges_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PricingServiceServer).ListPriceChanges(ctx, req.(*ListPriceChangesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // PricingService_ServiceDesc is the grpc.ServiceDesc for PricingService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -114,6 +288,26 @@ var PricingService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CalculateFee",
 			Handler:    _PricingService_CalculateFee_Handler,
+		},
+		{
+			MethodName: "ListPrices",
+			Handler:    _PricingService_ListPrices_Handler,
+		},
+		{
+			MethodName: "CreatePrice",
+			Handler:    _PricingService_CreatePrice_Handler,
+		},
+		{
+			MethodName: "UpdatePrice",
+			Handler:    _PricingService_UpdatePrice_Handler,
+		},
+		{
+			MethodName: "DeletePrice",
+			Handler:    _PricingService_DeletePrice_Handler,
+		},
+		{
+			MethodName: "ListPriceChanges",
+			Handler:    _PricingService_ListPriceChanges_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

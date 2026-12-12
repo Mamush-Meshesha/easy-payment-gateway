@@ -3,6 +3,25 @@ import { AuthProto } from '@payment-gateway/protobuf';
 import { prisma } from '../dal/prisma';
 import bcrypt from 'bcryptjs';
 import { randomBytes } from 'crypto';
+import { readPem } from '../utils/pem';
+
+// mTLS is mandatory (client certificates required); plaintext only with
+// ALLOW_INSECURE_GRPC=true outside staging/production. Same rule as ts-grpc-auth.
+function serverCredentials(): grpc.ServerCredentials {
+  const { MTLS_CA_CERT: ca, MTLS_SERVER_CERT: cert, MTLS_SERVER_KEY: key } = process.env;
+  if (ca && cert && key) {
+    return grpc.ServerCredentials.createSsl(
+      readPem(ca),
+      [{ cert_chain: readPem(cert), private_key: readPem(key) }],
+      true,
+    );
+  }
+  const env = (process.env.ENVIRONMENT || process.env.NODE_ENV || '').toLowerCase();
+  if (process.env.ALLOW_INSECURE_GRPC === 'true' && env !== 'production' && env !== 'staging') {
+    return grpc.ServerCredentials.createInsecure();
+  }
+  throw new Error('gRPC mTLS certificates are required (MTLS_CA_CERT, MTLS_SERVER_CERT, MTLS_SERVER_KEY)');
+}
 
 class AuthServiceImpl implements AuthProto.AuthServiceServer {
   [name: string]: grpc.UntypedHandleCall;
@@ -59,7 +78,7 @@ export const startGrpcServer = () => {
   const port = process.env.GRPC_PORT || 50051;
   server.bindAsync(
     `0.0.0.0:${port}`,
-    grpc.ServerCredentials.createInsecure(),
+    serverCredentials(),
     (error: Error | null, port: number) => {
       if (error) {
         console.error('Failed to bind gRPC server', error);

@@ -10,8 +10,11 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/health"
 	"google.golang.org/grpc/health/grpc_health_v1"
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
 
 	grpc_auth "payment-gateway/go-grpc-auth"
+	"payment-gateway/routing-service/internal/engine"
 	routing_grpc "payment-gateway/routing-service/internal/handler/grpc"
 	pb "payment-gateway/routing-service/proto"
 )
@@ -36,7 +39,25 @@ func main() {
 	healthCheck := health.NewServer()
 	grpc_health_v1.RegisterHealthServer(grpcServer, healthCheck)
 
-	routingServer := routing_grpc.NewRoutingGrpcServer()
+	dsn := os.Getenv("DATABASE_URL")
+	if dsn == "" {
+		log.Fatal("DATABASE_URL is required but not set")
+	}
+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
+	if err != nil {
+		log.Fatalf("failed to connect to database: %v", err)
+	}
+	if err := engine.MigrateCorridors(db); err != nil {
+		log.Fatalf("failed to migrate corridor tables: %v", err)
+	}
+	if err := engine.MigrateCountries(db); err != nil {
+		log.Fatalf("failed to migrate the country registry: %v", err)
+	}
+	if err := engine.MigrateSchemes(db); err != nil {
+		log.Fatalf("failed to migrate the scheme catalog: %v", err)
+	}
+
+	routingServer := routing_grpc.NewRoutingGrpcServer(engine.NewCorridorStore(db))
 	pb.RegisterRoutingServiceServer(grpcServer, routingServer)
 
 	port := os.Getenv("SERVICE_PORT")

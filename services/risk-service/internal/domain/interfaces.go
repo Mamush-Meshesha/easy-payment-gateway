@@ -14,6 +14,7 @@ type CheckRiskRequest struct {
 	CustomerID    string
 	IPAddress     string
 	PaymentMethod string
+	Environment   string
 }
 
 type CheckRiskResponse struct {
@@ -26,9 +27,25 @@ type CheckRiskResponse struct {
 // Repositories
 type RiskRuleRepository interface {
 	GetActiveRules(ctx context.Context) ([]RiskRule, error)
+	ListRules(ctx context.Context) ([]RiskRule, error)
 	CreateRule(ctx context.Context, rule *RiskRule) error
+	SetRuleActive(ctx context.Context, id uuid.UUID, active bool, actor string) (*RiskRule, error)
 	RecordDecision(ctx context.Context, decision *RiskDecision) error
-	GetAnalytics(ctx context.Context) (interface{}, error)
+	ListDecisions(ctx context.Context, q DecisionQuery) (*DecisionPage, error)
+}
+
+// DecisionQuery is one merchant's decisions in one environment (both required).
+type DecisionQuery struct {
+	MerchantID  uuid.UUID
+	Environment string
+	Limit       int
+	Offset      int
+}
+
+type DecisionPage struct {
+	Decisions []RiskDecision       `json:"decisions"`
+	Total     int64                `json:"total"`
+	ByAction  map[RiskAction]int64 `json:"byAction"`
 }
 
 type VelocityCache interface {
@@ -41,8 +58,10 @@ type VelocityCache interface {
 type RiskService interface {
 	CheckRisk(ctx context.Context, req *CheckRiskRequest) (*CheckRiskResponse, error)
 	GetActiveRules(ctx context.Context) ([]RiskRule, error)
+	ListRules(ctx context.Context) ([]RiskRule, error)
 	CreateRule(ctx context.Context, rule *RiskRule) error
-	GetAnalytics(ctx context.Context) (interface{}, error)
+	SetRuleActive(ctx context.Context, id uuid.UUID, active bool, actor string) (*RiskRule, error)
+	ListDecisions(ctx context.Context, q DecisionQuery) (*DecisionPage, error)
 	RecordDecision(ctx context.Context, decision *RiskDecision) error
 }
 

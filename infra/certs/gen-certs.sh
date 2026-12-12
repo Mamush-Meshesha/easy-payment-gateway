@@ -1,6 +1,6 @@
 #!/bin/bash
 cd infra/certs
-for svc in auth-service merchant-service admin-service dashboard-service notification-service reporting-service payment-service transaction-service provider-service webhook-service ledger-service reconciliation-service settlement-service risk-service billing-service dispute-service pricing-service; do
+for svc in auth-service merchant-service admin-service dashboard-service notification-service reporting-service payment-service transaction-service provider-service webhook-service ledger-service reconciliation-service settlement-service risk-service billing-service dispute-service pricing-service compliance-worker fx-service routing-service; do
   openssl genrsa -out $svc.key 2048
   openssl req -new -key $svc.key -out $svc.csr -subj "/CN=$svc"
   cat > $svc.ext <<EOM

@@ -44,7 +44,7 @@ func setupTestEnvironment(t *testing.T) (*gorm.DB, *miniredis.Miniredis, func() 
 		evaluator := service.NewRuleEvaluator()
 		svc := service.NewRiskService(repo, velocityCache, evaluator)
 
-		return grpchandler.NewRiskGrpcServer(svc)
+		return grpchandler.NewRiskGrpcServer(svc, nil)
 	}
 
 	return db, mr, startServer

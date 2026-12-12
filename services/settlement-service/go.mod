@@ -84,6 +84,16 @@ require (
 	payment-gateway/go-observability v0.0.0-00010101000000-000000000000
 	payment-gateway/ledger-service v0.0.0-00010101000000-000000000000
 	payment-gateway/payment-service v0.0.0-00010101000000-000000000000
+	payment-gateway/provider-service v0.0.0-00010101000000-000000000000
+	payment-gateway/routing-service v0.0.0-00010101000000-000000000000
 )
 
 replace payment-gateway/go-observability => ../../packages/go-observability
+
+replace payment-gateway/provider-service => ../provider-service
+
+replace payment-gateway/routing-service => ../routing-service
+
+replace payment-gateway/go-money => ../../packages/go-money
+
+replace payment-gateway/go-schemes => ../../packages/go-schemes

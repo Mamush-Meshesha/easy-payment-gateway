@@ -219,11 +219,13 @@ resource "aws_security_group_rule" "merchant_grpc_from_callers" {
 }
 
 # Internal gRPC for Auth & Payment Service (50051):
-# Called strictly by: Tier 2 Dashboard (payment/refund reads) and Tier 1 Merchant Service (auth token validation)
+# Called strictly by: Tier 2 Dashboard (payment/refund reads), Tier 1 Merchant Service (auth token validation)
+# and Tier 3 Settlement Service (payouts of cross-border payments)
 resource "aws_security_group_rule" "auth_payment_grpc_from_callers" {
   for_each = {
-    "tier2_admin"  = aws_security_group.tier2_admin.id
-    "tier1_public" = aws_security_group.tier1_public.id
+    "tier2_admin"   = aws_security_group.tier2_admin.id
+    "tier1_public"  = aws_security_group.tier1_public.id
+    "tier3_private" = aws_security_group.tier3_private.id
   }
 
   type                     = "ingress"
@@ -232,7 +234,7 @@ resource "aws_security_group_rule" "auth_payment_grpc_from_callers" {
   protocol                 = "tcp"
   security_group_id        = aws_security_group.tier1_public.id
   source_security_group_id = each.value
-  description              = "Allow Dashboard BFF and Merchant Service to query Auth/Payment gRPC"
+  description              = "Allow Dashboard BFF, Merchant Service and Settlement Service to call Auth/Payment gRPC"
 }
 
 # 5. Tier 3: Core Private Banking Services (ledger, risk, provider, settlement, reconcile, notification)
@@ -259,6 +261,44 @@ resource "aws_security_group" "tier3_private" {
     description     = "Ledger gRPC from Tier 2 Dispute/Dashboard/Admin"
     from_port       = 50053
     to_port         = 50053
+    protocol        = "tcp"
+    security_groups = [aws_security_group.tier2_admin.id]
+  }
+
+  # ----------------------------------------------------------------------------
+  # Pricing Service (gRPC 50064): fees from Tier 1 (payment-service); the price
+  # list from Tier 2 (admin-service; the gRPC policy admits no other caller).
+  # FX Service (gRPC 50067) and Routing Service (gRPC 50066): called by Tier 1
+  # (payment-service) and Tier 2 (admin, dashboard, reporting).
+  # ----------------------------------------------------------------------------
+  ingress {
+    description     = "Pricing gRPC from Tier 1 Payment Service"
+    from_port       = 50064
+    to_port         = 50064
+    protocol        = "tcp"
+    security_groups = [aws_security_group.tier1_public.id]
+  }
+
+  ingress {
+    description     = "Pricing gRPC from Tier 2 Admin Service (price list)"
+    from_port       = 50064
+    to_port         = 50064
+    protocol        = "tcp"
+    security_groups = [aws_security_group.tier2_admin.id]
+  }
+
+  ingress {
+    description     = "FX and Routing gRPC from Tier 1 Payment Service"
+    from_port       = 50066
+    to_port         = 50067
+    protocol        = "tcp"
+    security_groups = [aws_security_group.tier1_public.id]
+  }
+
+  ingress {
+    description     = "FX and Routing gRPC from Tier 2 Admin/Dashboard/Reporting"
+    from_port       = 50066
+    to_port         = 50067
     protocol        = "tcp"
     security_groups = [aws_security_group.tier2_admin.id]
   }

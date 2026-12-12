@@ -2,13 +2,28 @@ package grpcserver
 
 import (
 	"context"
+	"encoding/base64"
+	"errors"
 	grpcauth "payment-gateway/go-grpc-auth"
 	"payment-gateway/payment-service/internal/domain"
 	pb "payment-gateway/payment-service/proto"
+	"slices"
+	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+)
+
+// Page sizes for GetPayments; the server never returns more than maxPageSize.
+const (
+	defaultPageSize = 50
+	maxPageSize     = 100
+	// maxStatsRange bounds one stats query so the aggregate stays cheap.
+	maxStatsRange = 366 * 24 * time.Hour
+	// maxCorridorPayments bounds one KPI read; more means narrow the range.
+	maxCorridorPayments = 10_000
 )
 
 type PaymentReadGrpcServer struct {
@@ -57,20 +72,24 @@ func (s *PaymentReadGrpcServer) GetPayment(ctx context.Context, req *pb.GetPayme
 		return nil, status.Error(codes.PermissionDenied, "payment does not belong to merchant")
 	}
 
-	return &pb.GetPaymentResponse{
-		Payment: &pb.PaymentSummary{
-			PaymentId:         payment.ID.String(),
-			Status:            string(payment.Status),
-			Amount:            payment.Amount,
-			Currency:          payment.Currency,
-			PaymentMethod:     payment.PaymentMethod,
-			CreatedAt:         payment.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
-			UpdatedAt:         payment.UpdatedAt.Format("2006-01-02T15:04:05Z07:00"),
-			CustomerId:        payment.CustomerID,
-			MerchantReference: payment.MerchantReference,
-			RefundedAmount:    payment.RefundedAmount,
-		},
-	}, nil
+	legs, err := s.repo.GetPaymentLegs(ctx, payment.ID)
+	if err != nil {
+		return nil, status.Error(codes.Internal, "internal server error")
+	}
+	pbLegs := make([]*pb.PaymentLegSummary, 0, len(legs))
+	for _, l := range legs {
+		leg := &pb.PaymentLegSummary{
+			Leg: l.Leg, Status: l.Status, ProviderCode: l.ProviderCode,
+			Amount: l.Amount, Currency: l.Currency, CostAmount: l.CostAmount, CostCurrency: l.CostCurrency,
+			StartedAt: l.StartedAt.Format(time.RFC3339),
+		}
+		if l.CompletedAt != nil {
+			leg.CompletedAt = l.CompletedAt.Format(time.RFC3339)
+		}
+		pbLegs = append(pbLegs, leg)
+	}
+
+	return &pb.GetPaymentResponse{Payment: toSummary(payment), Legs: pbLegs}, nil
 }
 
 func (s *PaymentReadGrpcServer) GetPayments(ctx context.Context, req *pb.GetPaymentsRequest) (*pb.GetPaymentsResponse, error) {
@@ -88,13 +107,8 @@ func (s *PaymentReadGrpcServer) GetPayments(ctx context.Context, req *pb.GetPaym
 	}
 
 	limit := int(req.Limit)
-	if limit <= 0 || limit > 100 {
-		limit = 50
-	}
-
-	var afterCursor *string
-	if req.AfterCursor != "" {
-		afterCursor = &req.AfterCursor
+	if limit <= 0 || limit > maxPageSize {
+		limit = defaultPageSize
 	}
 
 	reqCtx, _ := grpcauth.GetRequestContext(ctx)
@@ -103,44 +117,69 @@ func (s *PaymentReadGrpcServer) GetPayments(ctx context.Context, req *pb.GetPaym
 		env = reqCtx.Environment
 	}
 
-	payments, err := s.repo.GetPaymentsPaginated(ctx, merchantID, env, limit, afterCursor)
+	var err error
+	q := domain.PaymentQuery{MerchantID: merchantID, Environment: env, Limit: limit + 1}
+	if f := req.Filter; f != nil {
+		q.Status = strings.ToUpper(strings.TrimSpace(f.Status))
+		q.Currency = strings.ToUpper(strings.TrimSpace(f.Currency))
+		q.PaymentMethod = strings.ToUpper(strings.TrimSpace(f.PaymentMethod))
+		q.Reference = strings.TrimSpace(f.Reference)
+		if q.CreatedFrom, err = parseTime(f.FromCreatedAt); err != nil {
+			return nil, status.Error(codes.InvalidArgument, "from_created_at must be RFC 3339")
+		}
+		if q.CreatedTo, err = parseTime(f.ToCreatedAt); err != nil {
+			return nil, status.Error(codes.InvalidArgument, "to_created_at must be RFC 3339")
+		}
+	}
+	if req.AfterCursor != "" {
+		if q.After, err = decodeCursor(req.AfterCursor); err != nil {
+			return nil, status.Error(codes.InvalidArgument, "invalid cursor")
+		}
+	}
+
+	// One extra row tells whether another page exists.
+	payments, err := s.repo.ListPayments(ctx, q)
 	if err != nil {
 		return nil, status.Error(codes.Internal, "failed to get payments")
 	}
+	hasMore := len(payments) > limit
+	if hasMore {
+		payments = payments[:limit]
+	}
 
-	var summaries []*pb.PaymentSummary
+	summaries := make([]*pb.PaymentSummary, 0, len(payments))
 	for _, p := range payments {
-		summaries = append(summaries, &pb.PaymentSummary{
-			PaymentId:         p.ID.String(),
-			Status:            string(p.Status),
-			Amount:            p.Amount,
-			Currency:          p.Currency,
-			PaymentMethod:     p.PaymentMethod,
-			CreatedAt:         p.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
-			UpdatedAt:         p.UpdatedAt.Format("2006-01-02T15:04:05Z07:00"),
-			CustomerId:        p.CustomerID,
-			MerchantReference: p.MerchantReference,
-			RefundedAmount:    p.RefundedAmount,
-		})
+		summaries = append(summaries, toSummary(p))
 	}
 
 	nextCursor := ""
-	hasMore := false
-	if len(payments) == limit {
-		nextCursor = payments[len(payments)-1].ID.String()
-		hasMore = true
+	if hasMore {
+		last := payments[len(payments)-1]
+		nextCursor = encodeCursor(domain.PaymentCursor{CreatedAt: last.CreatedAt, ID: last.ID})
 	}
 
-	return &pb.GetPaymentsResponse{
-		Payments:   summaries,
-		NextCursor: nextCursor,
-		HasMore:    hasMore,
-	}, nil
+	return &pb.GetPaymentsResponse{Payments: summaries, NextCursor: nextCursor, HasMore: hasMore}, nil
 }
 
 func (s *PaymentReadGrpcServer) GetPaymentStatusHistory(ctx context.Context, req *pb.GetPaymentStatusHistoryRequest) (*pb.GetPaymentStatusHistoryResponse, error) {
-	// Not implemented for this E2E test, just return empty
-	return &pb.GetPaymentStatusHistoryResponse{}, nil
+	// Same ownership checks as GetPayment: the payment must be this merchant's, in this environment.
+	got, err := s.GetPayment(ctx, &pb.GetPaymentRequest{PaymentId: req.PaymentId, MerchantId: req.MerchantId})
+	if err != nil {
+		return nil, err
+	}
+	paymentID, _ := uuid.Parse(got.Payment.PaymentId)
+
+	rows, err := s.repo.GetPaymentStateHistory(ctx, paymentID)
+	if err != nil {
+		return nil, status.Error(codes.Internal, "failed to get payment history")
+	}
+	entries := make([]*pb.StatusHistoryEntry, 0, len(rows))
+	for _, h := range rows {
+		entries = append(entries, &pb.StatusHistoryEntry{
+			Status: string(h.ToStatus), Reason: h.Reason, RecordedAt: h.CreatedAt.Format(time.RFC3339Nano),
+		})
+	}
+	return &pb.GetPaymentStatusHistoryResponse{Entries: entries}, nil
 }
 
 func (s *PaymentReadGrpcServer) GetRefunds(ctx context.Context, req *pb.GetRefundsRequest) (*pb.GetRefundsResponse, error) {
@@ -148,13 +187,11 @@ func (s *PaymentReadGrpcServer) GetRefunds(ctx context.Context, req *pb.GetRefun
 		return nil, status.Error(codes.PermissionDenied, "unauthorized access to merchant data")
 	}
 
-	var merchantID uuid.UUID
-	if req.MerchantId != "" {
-		parsed, err := uuid.Parse(req.MerchantId)
-		if err != nil {
-			return nil, status.Error(codes.InvalidArgument, "invalid merchant id")
-		}
-		merchantID = parsed
+	// Refunds are always listed for one merchant: an empty id would otherwise
+	// count every merchant's refunds.
+	merchantID, err := uuid.Parse(req.MerchantId)
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, "invalid merchant id")
 	}
 
 	var paymentIDPtr *uuid.UUID
@@ -167,16 +204,23 @@ func (s *PaymentReadGrpcServer) GetRefunds(ctx context.Context, req *pb.GetRefun
 	}
 
 	limit := int(req.Limit)
-	if limit == 0 {
-		limit = 50
+	if limit <= 0 {
+		limit = defaultPageSize
+	}
+	if limit > maxPageSize {
+		limit = maxPageSize
 	}
 	offset := int(req.Offset)
-
-	reqCtx, _ := grpcauth.GetRequestContext(ctx)
-	env := ""
-	if reqCtx != nil {
-		env = reqCtx.Environment
+	if offset < 0 {
+		offset = 0
 	}
+
+	// Fail closed: without an environment TEST and LIVE refunds would mix.
+	reqCtx, _ := grpcauth.GetRequestContext(ctx)
+	if reqCtx == nil || (reqCtx.Environment != "TEST" && reqCtx.Environment != "LIVE") {
+		return nil, status.Error(codes.InvalidArgument, "environment must be TEST or LIVE")
+	}
+	env := reqCtx.Environment
 
 	refunds, err := s.repo.GetRefundsPaginated(ctx, merchantID, env, paymentIDPtr, limit, offset)
 	if err != nil {
@@ -198,8 +242,10 @@ func (s *PaymentReadGrpcServer) GetRefunds(ctx context.Context, req *pb.GetRefun
 			Currency:   r.Currency,
 			Status:     string(r.Status),
 			Reason:     r.Reason,
-			CreatedAt:  r.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
-			UpdatedAt:  r.UpdatedAt.Format("2006-01-02T15:04:05Z07:00"),
+
+			MerchantAmount: r.MerchantAmount, MerchantCurrency: r.MerchantCurrency,
+			CreatedAt: r.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
+			UpdatedAt: r.UpdatedAt.Format("2006-01-02T15:04:05Z07:00"),
 		})
 	}
 
@@ -207,4 +253,151 @@ func (s *PaymentReadGrpcServer) GetRefunds(ctx context.Context, req *pb.GetRefun
 		Refunds: pbRefunds,
 		Total:   int32(total),
 	}, nil
+}
+
+// GetCorridorPayments returns the measured cross-border payments of a range, in
+// the caller's environment, for the platform KPIs. Super admins only.
+func (s *PaymentReadGrpcServer) GetCorridorPayments(ctx context.Context, req *pb.GetCorridorPaymentsRequest) (*pb.GetCorridorPaymentsResponse, error) {
+	reqCtx, _ := grpcauth.GetRequestContext(ctx)
+	if reqCtx == nil || !slices.Contains(reqCtx.Roles, "SUPER_ADMIN") {
+		return nil, status.Error(codes.PermissionDenied, "super admins only")
+	}
+	if reqCtx.Environment != "TEST" && reqCtx.Environment != "LIVE" {
+		return nil, status.Error(codes.InvalidArgument, "environment must be TEST or LIVE")
+	}
+	from, err1 := parseTime(req.FromCreatedAt)
+	to, err2 := parseTime(req.ToCreatedAt)
+	if err1 != nil || err2 != nil || from == nil || to == nil || !to.After(*from) || to.Sub(*from) > maxStatsRange {
+		return nil, status.Error(codes.InvalidArgument, "from_created_at and to_created_at must be RFC 3339, from before to, at most 366 days apart")
+	}
+	list, truncated, err := s.repo.GetCorridorPayments(ctx, reqCtx.Environment, *from, *to, maxCorridorPayments)
+	if err != nil {
+		return nil, status.Error(codes.Internal, "failed to get corridor payments")
+	}
+	res := &pb.GetCorridorPaymentsResponse{Truncated: truncated}
+	for _, p := range list {
+		res.Payments = append(res.Payments, &pb.CorridorPayment{
+			PaymentId: p.PaymentID, CorridorId: p.CorridorID, Amount: p.Amount, Currency: p.Currency,
+			CostKnown: p.CostKnown, CostPpm: p.CostPPM, PaidOut: p.PaidOut, SettlementSeconds: p.SettlementSeconds,
+			CreatedAt: p.CreatedAt.UTC().Format(time.RFC3339),
+		})
+	}
+	return res, nil
+}
+
+// GetPaymentStats returns the totals for the dashboard home, in the caller's environment.
+func (s *PaymentReadGrpcServer) GetPaymentStats(ctx context.Context, req *pb.GetPaymentStatsRequest) (*pb.GetPaymentStatsResponse, error) {
+	if err := grpcauth.RequireMerchant(ctx, req.MerchantId); err != nil {
+		return nil, status.Error(codes.PermissionDenied, "unauthorized access to merchant data")
+	}
+	reqCtx, _ := grpcauth.GetRequestContext(ctx)
+	// No merchant means the whole platform: super admins only.
+	merchantID := uuid.Nil
+	if req.MerchantId != "" {
+		parsed, err := uuid.Parse(req.MerchantId)
+		if err != nil {
+			return nil, status.Error(codes.InvalidArgument, "invalid merchant id")
+		}
+		merchantID = parsed
+	} else if reqCtx == nil || !slices.Contains(reqCtx.Roles, "SUPER_ADMIN") {
+		return nil, status.Error(codes.InvalidArgument, "a merchant is required")
+	}
+	if reqCtx == nil || (reqCtx.Environment != "TEST" && reqCtx.Environment != "LIVE") {
+		return nil, status.Error(codes.InvalidArgument, "environment must be TEST or LIVE")
+	}
+	from, err1 := parseTime(req.FromCreatedAt)
+	to, err2 := parseTime(req.ToCreatedAt)
+	if err1 != nil || err2 != nil || from == nil || to == nil || !to.After(*from) || to.Sub(*from) > maxStatsRange {
+		return nil, status.Error(codes.InvalidArgument, "from_created_at and to_created_at must be RFC 3339, from before to, at most 366 days apart")
+	}
+
+	st, err := s.repo.GetPaymentStats(ctx, merchantID, reqCtx.Environment, *from, *to)
+	if err != nil {
+		return nil, status.Error(codes.Internal, "failed to get payment stats")
+	}
+	res := &pb.GetPaymentStatsResponse{}
+	for _, c := range st.Currencies {
+		res.Currencies = append(res.Currencies, &pb.CurrencyStats{
+			Currency: c.Currency, SucceededAmount: c.SucceededAmount, SucceededCount: c.SucceededCount,
+			RefundedAmount: c.RefundedAmount, FeeAmount: c.FeeAmount,
+		})
+	}
+	for _, c := range st.Statuses {
+		res.Statuses = append(res.Statuses, &pb.StatusCount{Status: c.Status, Count: c.Count})
+	}
+	for _, d := range st.Daily {
+		res.Daily = append(res.Daily, &pb.DailyVolume{
+			Date: d.Date.Format("2006-01-02"), Currency: d.Currency,
+			SucceededAmount: d.SucceededAmount, SucceededCount: d.SucceededCount, TotalCount: d.TotalCount,
+		})
+	}
+	for _, m := range st.Methods {
+		res.Methods = append(res.Methods, &pb.MethodStats{
+			Method: m.Method, TotalCount: m.TotalCount, SucceededCount: m.SucceededCount, FailedCount: m.FailedCount,
+		})
+	}
+	for _, p := range st.Providers {
+		res.Providers = append(res.Providers, &pb.ProviderStats{
+			ProviderId: p.ProviderID, TotalCount: p.TotalCount, SucceededCount: p.SucceededCount, FailedCount: p.FailedCount,
+		})
+	}
+	return res, nil
+}
+
+func toSummary(p *domain.Payment) *pb.PaymentSummary {
+	return &pb.PaymentSummary{
+		PaymentId:          p.ID.String(),
+		Status:             string(p.Status),
+		Amount:             p.Amount,
+		Currency:           p.Currency,
+		PaymentMethod:      p.PaymentMethod,
+		CreatedAt:          p.CreatedAt.Format(time.RFC3339),
+		UpdatedAt:          p.UpdatedAt.Format(time.RFC3339),
+		CustomerId:         p.CustomerID,
+		MerchantReference:  p.MerchantReference,
+		RefundedAmount:     p.RefundedAmount,
+		IsCrossBorder:      p.IsCrossBorder,
+		SettlementCurrency: p.SettlementCurrency,
+		SettlementAmount:   p.SettlementAmount,
+		FxRate:             p.FxRate,
+		FeeAmount:          p.FeeAmount,
+		SettlementStatus:   p.SettlementStatus,
+		PayerCountry:       p.PayerCountry,
+	}
+}
+
+func parseTime(v string) (*time.Time, error) {
+	if strings.TrimSpace(v) == "" {
+		return nil, nil
+	}
+	t, err := time.Parse(time.RFC3339, strings.TrimSpace(v))
+	if err != nil {
+		return nil, err
+	}
+	return &t, nil
+}
+
+// Cursors are opaque to clients: base64url("<created_at RFC3339Nano>|<id>").
+func encodeCursor(c domain.PaymentCursor) string {
+	return base64.RawURLEncoding.EncodeToString([]byte(c.CreatedAt.UTC().Format(time.RFC3339Nano) + "|" + c.ID.String()))
+}
+
+func decodeCursor(s string) (*domain.PaymentCursor, error) {
+	raw, err := base64.RawURLEncoding.DecodeString(s)
+	if err != nil {
+		return nil, err
+	}
+	ts, id, ok := strings.Cut(string(raw), "|")
+	if !ok {
+		return nil, errors.New("malformed cursor")
+	}
+	t, err := time.Parse(time.RFC3339Nano, ts)
+	if err != nil {
+		return nil, err
+	}
+	pid, err := uuid.Parse(id)
+	if err != nil {
+		return nil, err
+	}
+	return &domain.PaymentCursor{CreatedAt: t, ID: pid}, nil
 }

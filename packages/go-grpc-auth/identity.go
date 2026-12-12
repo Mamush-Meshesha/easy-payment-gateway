@@ -2,6 +2,7 @@ package grpcauth
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"net/url"
@@ -29,11 +30,17 @@ func ExtractIdentity(ctx context.Context) (*Identity, error) {
 		return nil, errors.New("peer is not using TLS")
 	}
 
-	if len(tlsAuth.State.VerifiedChains) == 0 || len(tlsAuth.State.VerifiedChains[0]) == 0 {
+	return IdentityFromTLSState(&tlsAuth.State)
+}
+
+// IdentityFromTLSState returns the SPIFFE identity of a verified TLS peer.
+// It works for gRPC and HTTPS alike (http.Request.TLS).
+func IdentityFromTLSState(state *tls.ConnectionState) (*Identity, error) {
+	if state == nil || len(state.VerifiedChains) == 0 || len(state.VerifiedChains[0]) == 0 {
 		return nil, errors.New("peer certificate is not verified")
 	}
 
-	cert := tlsAuth.State.VerifiedChains[0][0]
+	cert := state.VerifiedChains[0][0]
 
 	// Extract SPIFFE URI from SAN URIs
 	var spiffeURI *url.URL

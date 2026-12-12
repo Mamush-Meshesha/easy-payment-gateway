@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { logger } from '../utils/logger';
 import { buildRequestContext } from '../context/request-context.builder';
+import { resolveTenantOrReply } from '../context/tenant';
 import * as grpc from '@grpc/grpc-js';
 import * as protoLoader from '@grpc/proto-loader';
 import path from 'path';
@@ -28,31 +29,39 @@ export class NotificationReadController {
   async getNotifications(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const user = (req as any).user;
-      let merchantId = user?.roles?.find((r: any) => r.merchantId)?.merchantId;
-      const isSuperAdmin = user?.roles?.some((r: any) => r.role === 'SUPER_ADMIN');
-      if (!merchantId && !isSuperAdmin) {
-        res.status(403).json({ error: 'Forbidden: merchant context required' });
-        return;
-      }
+      const tenant = resolveTenantOrReply(req, res);
+      if (!tenant) return;
+      let merchantId = tenant.merchantId;
+      const isSuperAdmin = tenant.isSuperAdmin;
       if (isSuperAdmin && !merchantId) {
         merchantId = '';
       }
 
-      const limit = parseInt(req.query.limit as string) || 50;
-      const offset = parseInt(req.query.offset as string) || 0;
+      const requestedLimit = Number(req.query.limit ?? 25);
+      const limit = Number.isInteger(requestedLimit) && requestedLimit > 0 ? Math.min(requestedLimit, 100) : 25;
+      const requestedOffset = Number(req.query.offset ?? 0);
+      const offset = Number.isInteger(requestedOffset) && requestedOffset >= 0 ? requestedOffset : 0;
 
-      const environment = (req.headers['x-environment'] as string)?.toUpperCase() || 'LIVE';
-      const metadata = buildRequestContext(user, environment);
+      const environment = tenant.environment;
+      const metadata = buildRequestContext(user, environment, merchantId);
 
       client.GetNotifications({ merchant_id: merchantId, limit, offset }, metadata, (err: any, response: any) => {
         try {
           if (err) {
             logger.error('gRPC GetNotifications error', { error: err.message });
-            res.status(500).json({ error: 'Internal Server Error' });
+            res.status(502).json({ error: 'Failed to fetch notifications' });
             return;
           }
-          
-          const data = response?.notifications || [];
+
+          const data = (response?.notifications || []).map((n: any) => ({
+            id: n.id,
+            channel: n.type,
+            recipient: n.recipient,
+            subject: n.subject || null,
+            status: n.status,
+            error: n.error_details || null,
+            createdAt: n.created_at,
+          }));
           const total = response?.total || 0;
           const page = Math.floor(offset / limit) + 1;
           const totalPages = Math.ceil(total / limit);

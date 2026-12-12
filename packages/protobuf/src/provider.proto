@@ -7,6 +7,115 @@ service ProviderService {
   rpc GetProviderStatus (ProviderStatusRequest) returns (ProviderStatusResponse);
   rpc InitiatePayment (InitiatePaymentRequest) returns (InitiatePaymentResponse);
   rpc InitiateRefund (InitiateRefundRequest) returns (InitiateRefundResponse);
+  // Payout sends money to a payee's mobile money account.
+  rpc Payout (PayoutRequest) returns (PayoutResponse);
+  // QueryStatus asks the provider for the final state of an earlier operation.
+  rpc QueryStatus (QueryStatusRequest) returns (QueryStatusResponse);
+  // VerifyCallback authenticates a provider's payment callback and reads it. The
+  // caller must still compare the paid amount with its own payment.
+  rpc VerifyCallback (VerifyCallbackRequest) returns (VerifyCallbackResponse);
+  // RunConformance runs the conformance kit for one scheme against the partner
+  // answers kept with this build. It calls no partner and moves no money.
+  // NOT_FOUND when there are no cases for it.
+  rpc RunConformance (RunConformanceRequest) returns (RunConformanceResponse);
+  // The provider catalog with how each provider is served (admin console).
+  rpc ListProviders (ListProvidersRequest) returns (ListProvidersResponse);
+  // Pauses (INACTIVE) or resumes (ACTIVE) a provider. A paused provider takes no
+  // new payments or payouts; refunds and status queries still go through.
+  rpc SetProviderStatus (SetProviderStatusRequest) returns (ProviderInfo);
+}
+
+message ProviderInfo {
+  string id = 1;
+  string code = 2;
+  string name = 3;
+  string country = 4;             // ISO 3166-1 alpha-2; empty = international
+  string status = 5;              // ACTIVE or INACTIVE
+  repeated string currencies = 6; // currencies it collects
+  bool supports_refund = 7;
+  bool live_enabled = 8;          // configured for LIVE payments (PROVIDERS_ENABLED)
+  bool sandbox = 9;               // TEST payments go to its sandbox, not the generic mock
+  string status_reason = 10;      // why it was last paused or resumed
+  int64 status_changed_at = 11;   // unix ms; 0 = never changed
+  string status_changed_by = 12;  // user id of the admin who changed it
+  // What its adapter can do: COLLECT, PAYOUT, REFUND, QUERY, NAME_CHECK, BALANCE.
+  // Empty when the provider is only simulated.
+  repeated string operations = 13;
+  repeated string schemes = 14;   // scheme codes it serves (routing catalog)
+  bool async = 15;                // operations finish later (PENDING first)
+  int32 refund_window_days = 16;  // 0 = not stated by the provider
+}
+
+message RunConformanceRequest {
+  string provider_id = 1; // code
+  string scheme = 2;      // scheme code of the routing catalog
+  string currency = 3;
+}
+
+message ConformanceCheck {
+  string name = 1;
+  string capability = 2;
+  string outcome = 3; // PASS | FAIL | MISSING (the partner's answer is not known yet)
+  bool recorded = 4;  // checked against an answer captured from the partner
+  string detail = 5;
+}
+
+message RunConformanceResponse {
+  repeated ConformanceCheck checks = 1;
+  // Capabilities whose every check passed on recorded answers.
+  repeated string certified_capabilities = 2;
+}
+
+// A callback exactly as received over HTTP.
+message VerifyCallbackRequest {
+  string provider_id = 1; // id or code
+  bytes body = 2;
+  map<string, string> headers = 3;
+  string query = 4;       // raw query string
+}
+
+message VerifyCallbackResponse {
+  enum Outcome {
+    OUTCOME_UNSPECIFIED = 0;
+    VERIFIED = 1;
+    INVALID_SIGNATURE = 2; // missing or wrong
+    MALFORMED = 3;
+    UNAVAILABLE = 4;       // provider or its key not configured: it should deliver again later
+    UNKNOWN_PROVIDER = 5;
+  }
+  Outcome outcome = 1;
+  string provider_id = 2;  // provider whose key verified the callback
+  string reference = 3;    // our payment id
+  string status = 4;       // SUCCESS or FAILED
+  string external_ref = 5; // provider's transaction reference
+  string paid_amount = 6;  // major units, exactly as sent; empty = not sent
+  string currency = 7;     // empty = not sent
+  string ack_accepted = 8; // JSON body the provider expects when we accept the callback
+  string ack_rejected = 9; // ... and when we refuse it; empty = no fixed format
+}
+
+message ListProvidersRequest {}
+
+message ListProvidersResponse {
+  repeated ProviderInfo providers = 1;
+}
+
+message SetProviderStatusRequest {
+  string provider_id = 1; // id or code
+  string status = 2;      // ACTIVE or INACTIVE
+  string reason = 3;
+  string actor_id = 4;
+}
+
+// Every operation answers with the same result shape.
+// status: SUCCESS (provider confirmed), PENDING (accepted, final state later),
+// FAILED (definitively not done), UNKNOWN (cannot tell: query the status).
+message ProviderResult {
+  string status = 1;
+  string external_ref = 2;  // provider's reference for this operation
+  int64 fee = 3;            // provider cost in minor units of the request currency, if reported
+  string redirect_url = 4;  // hosted page the payer must open, for redirect schemes
+  bool try_another_rail = 5; // FAILED before anything was sent or accepted, and another rail may succeed
 }
 
 message ProviderStatusRequest {
@@ -18,16 +127,25 @@ message ProviderStatusResponse {
   string error = 2;
 }
 
+// In every request below, an empty provider_id is allowed in TEST only: the
+// sandbox then plays the scheme.
 message InitiatePaymentRequest {
   string payment_id = 1;
   string provider_id = 2;
   int64 amount = 3;
   string currency = 4;
   string environment = 5;
+  string payer_msisdn = 6;  // payer's mobile number as entered; required by push-to-phone providers (M-Pesa STK)
+  string payer_country = 7; // ISO 3166-1 alpha-2, e.g. "ET"; used to normalise payer_msisdn
+  string scheme = 8;        // scheme code of the routing catalog; a rail that serves several schemes needs it
 }
 
 message InitiatePaymentResponse {
-  string status = 1; // SUCCESS, PENDING, FAILED, TIMEOUT
+  string status = 1; // SUCCESS, PENDING, FAILED, UNKNOWN
+  string external_ref = 2;
+  int64 fee = 3;
+  string redirect_url = 4;
+  bool try_another_rail = 5; // FAILED before anything was sent or accepted, and another rail may succeed
 }
 
 message InitiateRefundRequest {
@@ -37,8 +155,41 @@ message InitiateRefundRequest {
   string currency = 4;
   optional string original_provider_id = 5;
   string environment = 6;
+  string original_external_ref = 7; // provider's reference of the collected payment (e.g. M-Pesa receipt)
 }
 
 message InitiateRefundResponse {
-  string status = 1; // SUCCESS, PENDING, FAILED, TIMEOUT
+  string status = 1; // SUCCESS, PENDING, FAILED, UNKNOWN
+  string external_ref = 2;
+  int64 fee = 3;
+}
+
+message PayoutRequest {
+  string payout_id = 1;
+  string provider_id = 2;
+  int64 amount = 3;
+  string currency = 4;
+  string environment = 5;
+  string payee_msisdn = 6;
+  string payee_country = 7; // ISO 3166-1 alpha-2
+  string payee_name = 8;    // expected account holder; checked first when the provider can
+  string scheme = 9;        // scheme code of the routing catalog, e.g. mtn_momo_gh or bank_ke
+  string payee_account = 10; // bank payouts: account number or IBAN, instead of payee_msisdn
+  string payee_bank = 11;   // bank payouts: SWIFT or national bank code; empty with an IBAN
+}
+
+message PayoutResponse {
+  ProviderResult result = 1;
+}
+
+message QueryStatusRequest {
+  string provider_id = 1;
+  string operation = 2;     // COLLECT, PAYOUT or REFUND
+  string reference = 3;     // our ID (payment, payout or refund)
+  string external_ref = 4;  // provider's reference returned by the original call
+  string environment = 5;
+}
+
+message QueryStatusResponse {
+  ProviderResult result = 1;
 }

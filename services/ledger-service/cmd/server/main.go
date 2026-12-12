@@ -16,7 +16,6 @@ import (
 	"payment-gateway/ledger-service/internal/service"
 	pb "payment-gateway/ledger-service/proto"
 
-	"google.golang.org/grpc"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 )
@@ -63,24 +62,9 @@ func main() {
 	}
 
 	// mTLS and Interceptor Setup
-	caCert := os.Getenv("MTLS_CA_CERT")
-	serverCert := os.Getenv("MTLS_SERVER_CERT")
-	serverKey := os.Getenv("MTLS_SERVER_KEY")
-
-	var grpcServer *grpc.Server
-	if caCert != "" && serverCert != "" && serverKey != "" {
-		creds, err := grpcauth.LoadServerTLSCredentials(caCert, serverCert, serverKey)
-		if err == nil {
-			grpcServer = grpc.NewServer(
-				grpc.Creds(creds),
-				grpc.UnaryInterceptor(grpcauth.AuthInterceptor(grpcauth.GlobalPolicy)),
-			)
-		} else {
-			log.Printf("TLS credentials could not be loaded: %v, falling back to insecure", err)
-		}
-	}
-	if grpcServer == nil {
-		grpcServer = grpc.NewServer()
+	grpcServer, err := grpcauth.NewServerFromEnv(grpcauth.GlobalPolicy)
+	if err != nil {
+		log.Fatalf("gRPC server: %v", err)
 	}
 
 	pb.RegisterLedgerServiceServer(grpcServer, ledgerGrpcHandler)

@@ -82,31 +82,36 @@ func (s *ReconciliationServiceImpl) ResolveException(ctx context.Context, except
 	// 1. Validate Exception ID
 	eid, err := uuid.Parse(exceptionID)
 	if err != nil {
-		return err
+		return domain.ErrExceptionNotFound
 	}
 
-	// 2. Create Action Log
-	action := &domain.ReconciliationExceptionAction{
+	// 2. Record who resolved it and why, and mark it resolved, atomically.
+	return s.repo.ResolveException(ctx, &domain.ReconciliationExceptionAction{
 		ID:                  uuid.Must(uuid.NewV7()),
 		ExceptionID:         eid,
 		Action:              domain.ActionResolved,
 		ResolvedBy:          resolvedBy,
 		ResolutionReason:    reason,
 		ResolutionReference: reference,
-	}
-
-	if err := s.repo.CreateExceptionAction(ctx, action); err != nil {
-		return err
-	}
-
-	// 3. Update Status
-	return s.repo.UpdateExceptionStatus(ctx, exceptionID, domain.ExceptionStatusResolved)
+	})
 }
 
-func (s *ReconciliationServiceImpl) GetJobs(ctx context.Context, limit, offset int) ([]domain.ReconciliationJob, error) {
+func (s *ReconciliationServiceImpl) GetJobs(ctx context.Context, limit, offset int) ([]domain.JobSummary, error) {
 	return s.repo.GetJobs(ctx, limit, offset)
 }
 
-func (s *ReconciliationServiceImpl) GetExceptions(ctx context.Context, jobID string, limit, offset int) ([]domain.ReconciliationException, error) {
-	return s.repo.GetExceptions(ctx, jobID, limit, offset)
+func (s *ReconciliationServiceImpl) GetJob(ctx context.Context, id string) (*domain.JobSummary, error) {
+	jid, err := uuid.Parse(id)
+	if err != nil {
+		return nil, domain.ErrJobNotFound
+	}
+	return s.repo.GetJob(ctx, jid)
+}
+
+func (s *ReconciliationServiceImpl) GetExceptions(ctx context.Context, jobID string, status string, limit, offset int) ([]domain.ExceptionView, error) {
+	id, err := uuid.Parse(jobID)
+	if err != nil {
+		return nil, domain.ErrJobNotFound
+	}
+	return s.repo.GetExceptions(ctx, id, status, limit, offset)
 }

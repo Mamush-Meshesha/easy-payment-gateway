@@ -2,12 +2,17 @@ package grpc
 
 import (
 	"context"
+	"errors"
 	"log"
 	grpcauth "payment-gateway/go-grpc-auth"
 	"payment-gateway/ledger-service/internal/domain"
 	pb "payment-gateway/ledger-service/proto"
+	"strings"
+	"time"
 
 	"github.com/google/uuid"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 type LedgerGrpcServer struct {
@@ -22,6 +27,16 @@ func NewLedgerGrpcServer(service domain.LedgerService) *LedgerGrpcServer {
 func (s *LedgerGrpcServer) RecordJournalEntry(ctx context.Context, req *pb.RecordJournalEntryRequest) (*pb.RecordJournalEntryResponse, error) {
 	lines := make([]domain.RecordLineRequest, len(req.Lines))
 	for i, l := range req.Lines {
+		if l.AccountId == "" && l.AccountGroup != "" {
+			// A system account, resolved per currency by the repository.
+			lines[i] = domain.RecordLineRequest{
+				AccountGroup: l.AccountGroup,
+				Direction:    domain.JournalDirection(l.Direction),
+				Amount:       l.Amount,
+				NoOverdraft:  l.NoOverdraft,
+			}
+			continue
+		}
 		accountID, err := uuid.Parse(l.AccountId)
 		if err != nil {
 			return &pb.RecordJournalEntryResponse{
@@ -30,9 +45,10 @@ func (s *LedgerGrpcServer) RecordJournalEntry(ctx context.Context, req *pb.Recor
 			}, nil
 		}
 		lines[i] = domain.RecordLineRequest{
-			AccountID: accountID,
-			Direction: domain.JournalDirection(l.Direction),
-			Amount:    l.Amount,
+			AccountID:   accountID,
+			Direction:   domain.JournalDirection(l.Direction),
+			Amount:      l.Amount,
+			NoOverdraft: l.NoOverdraft,
 		}
 	}
 
@@ -58,8 +74,9 @@ func (s *LedgerGrpcServer) RecordJournalEntry(ctx context.Context, req *pb.Recor
 	if err != nil {
 		log.Printf("Ledger RecordTransaction failed: %v", err)
 		return &pb.RecordJournalEntryResponse{
-			Success: false,
-			Error:   err.Error(),
+			Success:           false,
+			Error:             err.Error(),
+			InsufficientFunds: errors.Is(err, domain.ErrInsufficientFunds),
 		}, nil
 	}
 
@@ -116,13 +133,13 @@ func (s *LedgerGrpcServer) ReserveFunds(ctx context.Context, req *pb.ReserveFund
 	if req.MerchantId != "" {
 		parsed, err := uuid.Parse(req.MerchantId)
 		if err != nil {
-			return nil, err
+			return nil, status.Error(codes.InvalidArgument, "invalid merchant_id uuid")
 		}
 		merchantID = parsed
 	}
 
 	if err := s.service.ReserveFunds(ctx, merchantID, req.Environment, req.Currency, req.Amount, req.ReferenceId); err != nil {
-		return nil, err
+		return nil, settlementError(err)
 	}
 
 	return &pb.ReserveFundsResponse{Status: "SUCCESS"}, nil
@@ -133,13 +150,13 @@ func (s *LedgerGrpcServer) ReleaseReservedFunds(ctx context.Context, req *pb.Rel
 	if req.MerchantId != "" {
 		parsed, err := uuid.Parse(req.MerchantId)
 		if err != nil {
-			return nil, err
+			return nil, status.Error(codes.InvalidArgument, "invalid merchant_id uuid")
 		}
 		merchantID = parsed
 	}
 
 	if err := s.service.ReleaseReservedFunds(ctx, merchantID, req.Environment, req.Currency, req.Amount, req.OriginalReferenceId); err != nil {
-		return nil, err
+		return nil, settlementError(err)
 	}
 
 	return &pb.ReleaseReservedFundsResponse{Status: "SUCCESS"}, nil
@@ -150,26 +167,22 @@ func (s *LedgerGrpcServer) CompleteSettlement(ctx context.Context, req *pb.Compl
 	if req.MerchantId != "" {
 		parsed, err := uuid.Parse(req.MerchantId)
 		if err != nil {
-			return nil, err
+			return nil, status.Error(codes.InvalidArgument, "invalid merchant_id uuid")
 		}
 		merchantID = parsed
 	}
 
 	if err := s.service.CompleteSettlement(ctx, merchantID, req.Environment, req.Currency, req.Amount, req.OriginalReferenceId); err != nil {
-		return nil, err
+		return nil, settlementError(err)
 	}
 
 	return &pb.CompleteSettlementResponse{Status: "SUCCESS"}, nil
 }
 
 func (s *LedgerGrpcServer) GetLedgerBalances(ctx context.Context, req *pb.GetLedgerBalancesRequest) (*pb.GetLedgerBalancesResponse, error) {
-	var merchantID uuid.UUID
-	if req.MerchantId != "" {
-		parsed, err := uuid.Parse(req.MerchantId)
-		if err != nil {
-			return nil, err
-		}
-		merchantID = parsed
+	merchantID, err := authorizeMerchantRead(ctx, req.MerchantId)
+	if err != nil {
+		return nil, err
 	}
 
 	var currency *string
@@ -205,13 +218,9 @@ func (s *LedgerGrpcServer) GetLedgerBalances(ctx context.Context, req *pb.GetLed
 }
 
 func (s *LedgerGrpcServer) GetLedgerEntriesPaginated(ctx context.Context, req *pb.GetLedgerEntriesPaginatedRequest) (*pb.GetLedgerEntriesPaginatedResponse, error) {
-	var merchantID uuid.UUID
-	if req.MerchantId != "" {
-		parsed, err := uuid.Parse(req.MerchantId)
-		if err != nil {
-			return nil, err
-		}
-		merchantID = parsed
+	merchantID, err := authorizeMerchantRead(ctx, req.MerchantId)
+	if err != nil {
+		return nil, err
 	}
 
 	limit := int(req.Limit)
@@ -224,9 +233,11 @@ func (s *LedgerGrpcServer) GetLedgerEntriesPaginated(ctx context.Context, req *p
 		currency = &req.Currency
 	}
 
-	var afterCursor *string
+	var after *domain.EntryCursor
 	if req.AfterCursor != "" {
-		afterCursor = &req.AfterCursor
+		if after, err = domain.DecodeEntryCursor(req.AfterCursor); err != nil {
+			return nil, status.Error(codes.InvalidArgument, err.Error())
+		}
 	}
 
 	reqCtx, _ := grpcauth.GetRequestContext(ctx)
@@ -235,12 +246,29 @@ func (s *LedgerGrpcServer) GetLedgerEntriesPaginated(ctx context.Context, req *p
 		env = reqCtx.Environment
 	}
 
-	entries, err := s.service.GetLedgerEntriesPaginated(ctx, merchantID, env, currency, limit, afterCursor)
+	// One extra row tells whether another page exists.
+	entries, err := s.service.GetLedgerEntriesPaginated(ctx, merchantID, env, currency, limit+1, after)
 	if err != nil {
 		return nil, err
 	}
+	hasMore := len(entries) > limit
+	if hasMore {
+		entries = entries[:limit]
+	}
 
-	var pbEntries []*pb.LedgerEntry
+	// The merchant's own accounts, to show what each entry did to their balances.
+	owned := map[uuid.UUID]domain.Account{}
+	if merchantID != uuid.Nil {
+		accounts, err := s.service.GetAccountsByMerchant(ctx, merchantID, env, nil)
+		if err != nil {
+			return nil, err
+		}
+		for _, a := range accounts {
+			owned[a.ID] = a
+		}
+	}
+
+	pbEntries := make([]*pb.LedgerEntry, 0, len(entries))
 	for _, entry := range entries {
 		var amount int64
 		for _, line := range entry.Lines {
@@ -267,14 +295,14 @@ func (s *LedgerGrpcServer) GetLedgerEntriesPaginated(ctx context.Context, req *p
 			Amount:                amount,
 			Currency:              entry.Currency,
 			EffectiveAt:           entry.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
+			Changes:               balanceChanges(entry.Lines, owned),
 		})
 	}
 
 	nextCursor := ""
-	hasMore := false
-	if len(entries) == limit {
-		nextCursor = entries[len(entries)-1].ID.String()
-		hasMore = true
+	if hasMore {
+		last := entries[len(entries)-1]
+		nextCursor = domain.EntryCursor{CreatedAt: last.CreatedAt, ID: last.ID}.Encode()
 	}
 
 	return &pb.GetLedgerEntriesPaginatedResponse{
@@ -282,4 +310,232 @@ func (s *LedgerGrpcServer) GetLedgerEntriesPaginated(ctx context.Context, req *p
 		NextCursor: nextCursor,
 		HasMore:    hasMore,
 	}, nil
+}
+
+// balanceChanges sums an entry's effect on each of the merchant's account
+// groups, in the order the lines name them; groups that net to zero are left out.
+func balanceChanges(lines []domain.JournalLine, owned map[uuid.UUID]domain.Account) []*pb.BalanceChange {
+	var order []string
+	sums := map[string]int64{}
+	for _, line := range lines {
+		acc, ok := owned[line.AccountID]
+		if !ok {
+			continue
+		}
+		if _, seen := sums[acc.AccountGroup]; !seen {
+			order = append(order, acc.AccountGroup)
+		}
+		sums[acc.AccountGroup] += acc.BalanceEffect(line.Direction, line.Amount)
+	}
+	changes := make([]*pb.BalanceChange, 0, len(order))
+	for _, group := range order {
+		if sums[group] != 0 {
+			changes = append(changes, &pb.BalanceChange{AccountGroup: group, Amount: sums[group]})
+		}
+	}
+	return changes
+}
+
+// authorizeMerchantRead parses the requested merchant and checks the caller may
+// read it. A user may read only their own merchant; only a super admin (or a
+// service) may leave the merchant empty to read across merchants.
+func authorizeMerchantRead(ctx context.Context, requested string) (uuid.UUID, error) {
+	if err := grpcauth.RequireMerchant(ctx, requested); err != nil {
+		return uuid.Nil, status.Error(codes.PermissionDenied, err.Error())
+	}
+	if requested == "" {
+		if reqCtx, _ := grpcauth.GetRequestContext(ctx); reqCtx != nil && reqCtx.AuthType == "USER" && !hasRole(reqCtx.Roles, "SUPER_ADMIN") {
+			return uuid.Nil, status.Error(codes.PermissionDenied, "merchant is required")
+		}
+		return uuid.Nil, nil
+	}
+	parsed, err := uuid.Parse(requested)
+	if err != nil {
+		return uuid.Nil, status.Error(codes.InvalidArgument, "invalid merchant id")
+	}
+	return parsed, nil
+}
+
+func hasRole(roles []string, role string) bool {
+	for _, r := range roles {
+		if r == role {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *LedgerGrpcServer) GetOrCreateMerchantAccount(ctx context.Context, req *pb.GetOrCreateMerchantAccountRequest) (*pb.GetOrCreateMerchantAccountResponse, error) {
+	if req.MerchantId == "" {
+		return nil, status.Error(codes.InvalidArgument, "merchant_id is required")
+	}
+	merchantID, err := uuid.Parse(req.MerchantId)
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, "invalid merchant_id uuid")
+	}
+
+	env := req.Environment
+	if env == "" {
+		reqCtx, _ := grpcauth.GetRequestContext(ctx)
+		if reqCtx != nil && reqCtx.Environment != "" {
+			env = reqCtx.Environment
+		} else {
+			env = "LIVE"
+		}
+	}
+
+	group := req.AccountGroup
+	if group == "" {
+		group = "MERCHANT_PAYABLE"
+	}
+
+	currency := req.Currency
+	if currency == "" {
+		currency = "ETB"
+	}
+
+	acc, err := s.service.GetOrCreateAccount(ctx, &merchantID, group, currency, env)
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "failed to get or create account: %v", err)
+	}
+
+	return &pb.GetOrCreateMerchantAccountResponse{
+		AccountId:         acc.ID.String(),
+		Name:              acc.Name,
+		AccountType:       string(acc.Type),
+		AccountGroup:      string(acc.AccountGroup),
+		Currency:          acc.Currency,
+		BalanceMinorUnits: acc.Balance,
+	}, nil
+}
+
+// RecordCrossBorderEntry posts a collected cross-border payment (two entries,
+// one per currency, in one transaction). Errors are data, as in RecordJournalEntry.
+func (s *LedgerGrpcServer) RecordCrossBorderEntry(ctx context.Context, req *pb.RecordCrossBorderEntryRequest) (*pb.RecordCrossBorderEntryResponse, error) {
+	merchantID, err := uuid.Parse(req.MerchantId)
+	if err != nil {
+		return &pb.RecordCrossBorderEntryResponse{Success: false, Error: "invalid merchant_id"}, nil
+	}
+	var pID, pTxID *string
+	if req.ProviderId != "" {
+		pID = &req.ProviderId
+	}
+	if req.ProviderTransactionId != "" {
+		pTxID = &req.ProviderTransactionId
+	}
+	res, err := s.service.RecordCrossBorder(ctx, &domain.CrossBorderRequest{
+		PaymentID: req.PaymentId, MerchantID: merchantID, Environment: req.Environment,
+		ProviderID: pID, ProviderTransactionID: pTxID,
+		SourceCurrency: strings.ToUpper(req.SourceCurrency), SourceAmount: req.SourceAmount, PlatformFee: req.PlatformFee,
+		TargetCurrency: strings.ToUpper(req.TargetCurrency), TargetAmount: req.TargetAmount, FxLockID: req.FxLockId,
+	})
+	if err != nil {
+		log.Printf("Ledger RecordCrossBorder %s failed: %v", req.PaymentId, err)
+		return &pb.RecordCrossBorderEntryResponse{Success: false, Error: err.Error()}, nil
+	}
+	return &pb.RecordCrossBorderEntryResponse{Success: true, MerchantCredit: res.MerchantCredit}, nil
+}
+
+func (s *LedgerGrpcServer) ListFxPositions(ctx context.Context, req *pb.ListFxPositionsRequest) (*pb.ListFxPositionsResponse, error) {
+	if req.Environment != "TEST" && req.Environment != "LIVE" {
+		return nil, status.Error(codes.InvalidArgument, "environment must be TEST or LIVE")
+	}
+	accounts, err := s.service.FXPositions(ctx, req.Environment)
+	if err != nil {
+		log.Printf("Ledger ListFxPositions failed: %v", err)
+		return nil, status.Error(codes.Internal, "positions not available")
+	}
+	out := &pb.ListFxPositionsResponse{}
+	for _, a := range accounts {
+		out.Positions = append(out.Positions, &pb.CurrencyPosition{Currency: a.Currency, Balance: a.Balance})
+	}
+	return out, nil
+}
+
+// RecordFxTrade books a currency exchange treasury made at a bank.
+func (s *LedgerGrpcServer) RecordFxTrade(ctx context.Context, req *pb.RecordFxTradeRequest) (*pb.RecordFxTradeResponse, error) {
+	err := s.service.RecordFXTrade(ctx, domain.FXTrade{
+		ID: req.TradeId, Environment: req.Environment, SoldCurrency: req.SoldCurrency, SoldAmount: req.SoldAmount,
+		BoughtCurrency: req.BoughtCurrency, BoughtAmount: req.BoughtAmount, BankReference: req.BankReference,
+	})
+	switch {
+	case err == nil:
+		log.Printf("FX trade %s booked: sold %d %s, bought %d %s (%s)", req.TradeId, req.SoldAmount, req.SoldCurrency, req.BoughtAmount, req.BoughtCurrency, req.Environment)
+		return &pb.RecordFxTradeResponse{}, nil
+	case errors.Is(err, domain.ErrInvalidEntry):
+		return nil, status.Error(codes.InvalidArgument, err.Error())
+	case errors.Is(err, domain.ErrDuplicatePosting):
+		return nil, status.Error(codes.AlreadyExists, err.Error())
+	}
+	log.Printf("Ledger RecordFxTrade %s failed: %v", req.TradeId, err)
+	return nil, status.Error(codes.Internal, "trade not booked")
+}
+
+// RecordReturn books a cross-border payment going back to its payer.
+func (s *LedgerGrpcServer) RecordReturn(ctx context.Context, req *pb.RecordReturnRequest) (*pb.RecordReturnResponse, error) {
+	if req.PaymentId == "" {
+		return nil, status.Error(codes.InvalidArgument, "payment_id is required")
+	}
+	var err error
+	switch req.Step {
+	case pb.RecordReturnRequest_OWED:
+		err = s.service.RecordReturnOwed(ctx, req.PaymentId)
+	case pb.RecordReturnRequest_PAID:
+		err = s.service.RecordReturnPaid(ctx, req.PaymentId)
+	default:
+		return nil, status.Error(codes.InvalidArgument, "step must be OWED or PAID")
+	}
+	switch {
+	case err == nil:
+		return &pb.RecordReturnResponse{}, nil
+	case errors.Is(err, domain.ErrEntryNotFound):
+		return nil, status.Error(codes.NotFound, err.Error())
+	case errors.Is(err, domain.ErrInsufficientFunds):
+		return nil, status.Error(codes.FailedPrecondition, "the merchant no longer holds the payment's credit")
+	}
+	log.Printf("Ledger RecordReturn %s %s failed: %v", req.PaymentId, req.Step, err)
+	return nil, status.Error(codes.Internal, "return not booked")
+}
+
+// GetMerchantStatement serves settlement-service's calculations and statements.
+func (s *LedgerGrpcServer) GetMerchantStatement(ctx context.Context, req *pb.GetMerchantStatementRequest) (*pb.GetMerchantStatementResponse, error) {
+	merchantID, err := uuid.Parse(req.MerchantId)
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, "invalid merchant_id uuid")
+	}
+	from, err1 := time.Parse(time.RFC3339, req.From)
+	to, err2 := time.Parse(time.RFC3339, req.To)
+	if err1 != nil || err2 != nil {
+		return nil, status.Error(codes.InvalidArgument, "from and to must be RFC 3339 times")
+	}
+	st, err := s.service.GetMerchantStatement(ctx, merchantID, strings.ToUpper(req.Environment), strings.ToUpper(req.Currency), from, to)
+	if errors.Is(err, domain.ErrInvalidEntry) {
+		return nil, status.Error(codes.InvalidArgument, "merchant, environment, 3-letter currency and from < to are required")
+	}
+	if err != nil {
+		return nil, status.Error(codes.Internal, err.Error())
+	}
+	return &pb.GetMerchantStatementResponse{
+		OpeningBalance: st.Opening, ClosingBalance: st.Closing,
+		PaymentsNet: st.PaymentsNet, PaymentsCount: st.PaymentsCount, Fees: st.Fees,
+		Refunds: st.Refunds, Reserved: st.Reserved, Released: st.Released,
+		PaidOut: st.PaidOut, Other: st.Other,
+	}, nil
+}
+
+// settlementError gives settlement-service a code it can act on. A refusal
+// (FailedPrecondition, InvalidArgument) means nothing was moved; AlreadyExists
+// means this reference was already posted (a retry). Anything else leaves the
+// outcome unknown to the caller, which must check again.
+func settlementError(err error) error {
+	switch {
+	case errors.Is(err, domain.ErrDuplicatePosting):
+		return status.Error(codes.AlreadyExists, err.Error())
+	case errors.Is(err, domain.ErrInsufficientFunds), errors.Is(err, domain.ErrMissingAccounts):
+		return status.Error(codes.FailedPrecondition, err.Error())
+	case errors.Is(err, domain.ErrInvalidAmount):
+		return status.Error(codes.InvalidArgument, err.Error())
+	default:
+		return status.Error(codes.Internal, err.Error())
+	}
 }

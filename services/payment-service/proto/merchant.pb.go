@@ -598,6 +598,10 @@ type GetMerchantResponse struct {
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	LegalName     string                 `protobuf:"bytes,2,opt,name=legal_name,json=legalName,proto3" json:"legal_name,omitempty"`
 	Status        string                 `protobuf:"bytes,3,opt,name=status,proto3" json:"status,omitempty"`
+	DisplayName   string                 `protobuf:"bytes,4,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`  // the name customers see at checkout
+	LiveEnabled   bool                   `protobuf:"varint,5,opt,name=live_enabled,json=liveEnabled,proto3" json:"live_enabled,omitempty"` // business verified (KYC), so LIVE payments are allowed
+	Country       string                 `protobuf:"bytes,6,opt,name=country,proto3" json:"country,omitempty"`                             // ISO 3166-1 alpha-2 of the business (e.g. for VAT)
+	KycTier       int32                  `protobuf:"varint,7,opt,name=kyc_tier,json=kycTier,proto3" json:"kyc_tier,omitempty"`             // how deeply it was verified, 1 to 3; 0 = not verified
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -651,6 +655,34 @@ func (x *GetMerchantResponse) GetStatus() string {
 		return x.Status
 	}
 	return ""
+}
+
+func (x *GetMerchantResponse) GetDisplayName() string {
+	if x != nil {
+		return x.DisplayName
+	}
+	return ""
+}
+
+func (x *GetMerchantResponse) GetLiveEnabled() bool {
+	if x != nil {
+		return x.LiveEnabled
+	}
+	return false
+}
+
+func (x *GetMerchantResponse) GetCountry() string {
+	if x != nil {
+		return x.Country
+	}
+	return ""
+}
+
+func (x *GetMerchantResponse) GetKycTier() int32 {
+	if x != nil {
+		return x.KycTier
+	}
+	return 0
 }
 
 type ValidateApiKeyRequest struct {
@@ -1043,9 +1075,12 @@ func (x *GetPayoutDestinationRequest) GetCurrency() string {
 
 type GetPayoutDestinationResponse struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
-	DestinationToken string                 `protobuf:"bytes,1,opt,name=destination_token,json=destinationToken,proto3" json:"destination_token,omitempty"` // Tokenized reference instead of raw bank details
-	DestinationBank  string                 `protobuf:"bytes,2,opt,name=destination_bank,json=destinationBank,proto3" json:"destination_bank,omitempty"`
-	ProviderId       string                 `protobuf:"bytes,3,opt,name=provider_id,json=providerId,proto3" json:"provider_id,omitempty"`
+	DestinationToken string                 `protobuf:"bytes,1,opt,name=destination_token,json=destinationToken,proto3" json:"destination_token,omitempty"` // account: payee MSISDN (mobile money), account number or IBAN (bank)
+	DestinationBank  string                 `protobuf:"bytes,2,opt,name=destination_bank,json=destinationBank,proto3" json:"destination_bank,omitempty"`    // bank code; empty for mobile money
+	ProviderId       string                 `protobuf:"bytes,3,opt,name=provider_id,json=providerId,proto3" json:"provider_id,omitempty"`                   // provider code that pays out, e.g. "mpesa"
+	Method           string                 `protobuf:"bytes,4,opt,name=method,proto3" json:"method,omitempty"`                                             // MOBILE_MONEY | BANK
+	Country          string                 `protobuf:"bytes,5,opt,name=country,proto3" json:"country,omitempty"`                                           // ISO 3166-1 alpha-2 of the payout account
+	AccountName      string                 `protobuf:"bytes,6,opt,name=account_name,json=accountName,proto3" json:"account_name,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -1097,6 +1132,27 @@ func (x *GetPayoutDestinationResponse) GetDestinationBank() string {
 func (x *GetPayoutDestinationResponse) GetProviderId() string {
 	if x != nil {
 		return x.ProviderId
+	}
+	return ""
+}
+
+func (x *GetPayoutDestinationResponse) GetMethod() string {
+	if x != nil {
+		return x.Method
+	}
+	return ""
+}
+
+func (x *GetPayoutDestinationResponse) GetCountry() string {
+	if x != nil {
+		return x.Country
+	}
+	return ""
+}
+
+func (x *GetPayoutDestinationResponse) GetAccountName() string {
+	if x != nil {
+		return x.AccountName
 	}
 	return ""
 }
@@ -1317,12 +1373,16 @@ const file_merchant_proto_rawDesc = "" +
 	"\x06exists\x18\x02 \x01(\bR\x06exists\"5\n" +
 	"\x12GetMerchantRequest\x12\x1f\n" +
 	"\vmerchant_id\x18\x01 \x01(\tR\n" +
-	"merchantId\"\\\n" +
+	"merchantId\"\xd7\x01\n" +
 	"\x13GetMerchantResponse\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
 	"legal_name\x18\x02 \x01(\tR\tlegalName\x12\x16\n" +
-	"\x06status\x18\x03 \x01(\tR\x06status\"0\n" +
+	"\x06status\x18\x03 \x01(\tR\x06status\x12!\n" +
+	"\fdisplay_name\x18\x04 \x01(\tR\vdisplayName\x12!\n" +
+	"\flive_enabled\x18\x05 \x01(\bR\vliveEnabled\x12\x18\n" +
+	"\acountry\x18\x06 \x01(\tR\acountry\x12\x19\n" +
+	"\bkyc_tier\x18\a \x01(\x05R\akycTier\"0\n" +
 	"\x15ValidateApiKeyRequest\x12\x17\n" +
 	"\aapi_key\x18\x01 \x01(\tR\x06apiKey\"v\n" +
 	"\x16ValidateApiKeyResponse\x12\x19\n" +
@@ -1354,12 +1414,15 @@ const file_merchant_proto_rawDesc = "" +
 	"\x1bGetPayoutDestinationRequest\x12\x1f\n" +
 	"\vmerchant_id\x18\x01 \x01(\tR\n" +
 	"merchantId\x12\x1a\n" +
-	"\bcurrency\x18\x02 \x01(\tR\bcurrency\"\x97\x01\n" +
+	"\bcurrency\x18\x02 \x01(\tR\bcurrency\"\xec\x01\n" +
 	"\x1cGetPayoutDestinationResponse\x12+\n" +
 	"\x11destination_token\x18\x01 \x01(\tR\x10destinationToken\x12)\n" +
 	"\x10destination_bank\x18\x02 \x01(\tR\x0fdestinationBank\x12\x1f\n" +
 	"\vprovider_id\x18\x03 \x01(\tR\n" +
-	"providerId\"9\n" +
+	"providerId\x12\x16\n" +
+	"\x06method\x18\x04 \x01(\tR\x06method\x12\x18\n" +
+	"\acountry\x18\x05 \x01(\tR\acountry\x12!\n" +
+	"\faccount_name\x18\x06 \x01(\tR\vaccountName\"9\n" +
 	"\x16ApproveMerchantRequest\x12\x1f\n" +
 	"\vmerchant_id\x18\x01 \x01(\tR\n" +
 	"merchantId\"K\n" +

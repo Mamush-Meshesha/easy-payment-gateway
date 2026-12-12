@@ -1,212 +1,276 @@
+import type { ColumnDef } from '@tanstack/react-table';
+import { Plus, RotateCw, Trash2, Webhook } from 'lucide-react';
+import { useState } from 'react';
 import toast from 'react-hot-toast';
-import React, { useState, useEffect } from 'react';
-import { Webhook, Edit3, Trash2, Plus, X, Loader2 } from 'lucide-react';
-import { useSelector } from 'react-redux';
-import type { RootState } from '../../store/store';
-import { apiFetch } from '../../lib/api';
-import WebhookDeliveryLogs from './WebhookDeliveryLogs';
-import './DashboardShared.css';
+import { Link } from 'react-router-dom';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Skeleton } from '@/components/ui/skeleton';
+import { ConfirmDialog, DataTable, DateTime, EmptyState, ErrorState, KeyValueList, PageHeader, Panel, StatusBadge } from '@/components/patterns';
+import { useSession } from '@/hooks/useSession';
+import { describeError } from '@/lib/errors';
+import { formatDateTime } from '@/lib/format';
+import {
+  REPLAYABLE_STATUSES,
+  useCreateWebhookEndpointMutation,
+  useDeleteWebhookEndpointMutation,
+  useGetWebhookDeliveriesQuery,
+  useGetWebhookEndpointsQuery,
+  useReplayWebhookDeliveryMutation,
+  type CreatedWebhookEndpoint,
+  type Environment,
+  type WebhookDelivery,
+  type WebhookEndpoint,
+} from '@/services/api/developerApi';
+import { OneTimeSecret } from './developers/OneTimeSecret';
 
-const WebhooksList: React.FC = () => {
-  const { user } = useSelector((state: RootState) => state.auth);
-  const merchantId = user?.merchantId;
+const PAGE_SIZE = 25;
 
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [endpointUrl, setEndpointUrl] = useState('');
-  const [selectedEvents, setSelectedEvents] = useState<string[]>(['payment.success', 'payment.failed']);
-  const [isActive, setIsActive] = useState(true);
+const columns: ColumnDef<WebhookDelivery>[] = [
+  { accessorKey: 'eventType', header: 'Event', cell: ({ row }) => <span className="font-mono text-xs">{row.original.eventType}</span> },
+  { accessorKey: 'status', header: 'Status', cell: ({ row }) => <StatusBadge status={row.original.status} /> },
+  { accessorKey: 'attemptCount', header: 'Attempts', cell: ({ row }) => <span className="tabular-nums">{row.original.attemptCount}</span>, meta: { hideOnMobile: true } },
+  { accessorKey: 'createdAt', header: 'Created', cell: ({ row }) => <DateTime value={row.original.createdAt} /> },
+];
 
-  const [webhooks, setWebhooks] = useState<any[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
+export default function WebhooksList() {
+  const { user, environment } = useSession();
+  const merchantId = user?.merchantId ?? '';
+  const mode = environment === 'TEST' ? 'test' : 'live';
+  const endpoints = useGetWebhookEndpointsQuery(merchantId, { skip: !merchantId });
+  const [page, setPage] = useState(1);
+  const deliveries = useGetWebhookDeliveriesQuery({ page, limit: PAGE_SIZE });
+  const [deleteEndpoint, { isLoading: deleting }] = useDeleteWebhookEndpointMutation();
 
-  const AVAILABLE_EVENTS = ['payment.success', 'payment.failed', 'refund.completed'];
+  const [adding, setAdding] = useState(false);
+  const [created, setCreated] = useState<CreatedWebhookEndpoint | null>(null);
+  const [removing, setRemoving] = useState<WebhookEndpoint | null>(null);
+  const [opened, setOpened] = useState<WebhookDelivery | null>(null);
 
-  const fetchWebhooks = async () => {
-    setIsLoading(true);
+  const endpoint = (endpoints.data ?? []).find((e) => e.environment === environment && e.isActive);
+
+  const confirmDelete = async () => {
+    if (!removing) return;
     try {
-      const data = await apiFetch('/api/v1/merchants/webhooks');
-      setWebhooks(data.webhooks || data || []);
-    } catch (err: any) {
-      setError(err.message || 'Failed to fetch webhooks');
-    } finally {
-      setIsLoading(false);
+      await deleteEndpoint({ merchantId, id: removing.id }).unwrap();
+      toast.success('Endpoint deleted. Events are no longer sent to it.');
+      setRemoving(null);
+    } catch (err) {
+      toast.error(describeError(err).message);
     }
-  };
-
-  useEffect(() => {
-    if (merchantId) {
-      fetchWebhooks();
-    }
-  }, [merchantId]);
-
-  const handleAddWebhook = async () => {
-    if (!merchantId || !endpointUrl.trim() || selectedEvents.length === 0) return;
-    setIsSubmitting(true);
-    try {
-      await apiFetch(`/api/v1/merchants/${merchantId}/webhooks`, {
-        method: 'POST',
-        body: JSON.stringify({ url: endpointUrl, events: selectedEvents, isActive })
-      });
-      setIsModalOpen(false);
-      setEndpointUrl('');
-      setSelectedEvents(['payment.success', 'payment.failed']);
-      fetchWebhooks();
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to add webhook');
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const toggleEvent = (event: string) => {
-    setSelectedEvents(prev => 
-      prev.includes(event) ? prev.filter(e => e !== event) : [...prev, event]
-    );
   };
 
   return (
-    <div>
-      <div className="dashboard-page-header">
-        <h1 className="dashboard-page-title">Webhooks</h1>
-        <button className="dashboard-primary-btn" onClick={() => setIsModalOpen(true)}>
-          <Plus size={18} /> Add Endpoint
-        </button>
-      </div>
+    <>
+      <PageHeader
+        title="Webhooks"
+        description={`We send ${mode}-mode events to your endpoint, signed with its secret, and retry until it answers 2xx.`}
+        actions={
+          <Button variant="outline" nativeButton={false} render={<Link to="/docs/webhooks" />}>
+            How to verify signatures
+          </Button>
+        }
+      />
 
-      <div className="dashboard-card">
-        <div className="dashboard-table-wrapper">
-          <table className="dashboard-table">
-            <thead>
-              <tr>
-                <th>Endpoint URL</th>
-                <th>Subscribed Events</th>
-                <th>Status</th>
-                <th>Created Date</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {isLoading ? (
-                <tr>
-                  <td colSpan={5} style={{ textAlign: 'center', padding: '3rem' }}>
-                    <Loader2 size={24} style={{ margin: '0 auto', color: 'var(--brand-primary)', animation: 'spin 1s linear infinite' }} />
-                  </td>
-                </tr>
-              ) : error ? (
-                <tr>
-                  <td colSpan={5} style={{ textAlign: 'center', padding: '3rem', color: '#ef4444' }}>
-                    {error}
-                  </td>
-                </tr>
-              ) : webhooks.length === 0 ? (
-                <tr>
-                  <td colSpan={5} style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>
-                    No webhooks configured. Add one to receive real-time notifications.
-                  </td>
-                </tr>
-              ) : (
-                webhooks.map((hook) => (
-                <tr key={hook.id}>
-                  <td style={{ fontWeight: 500 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                      <div style={{ padding: '0.5rem', background: 'var(--bg-secondary)', borderRadius: '6px' }}>
-                        <Webhook size={16} color="var(--primary)" />
-                      </div>
-                      {hook.url}
-                    </div>
-                  </td>
-                  <td>
-                    <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                      {(hook.events || ['payment.success', 'payment.failed']).map((ev: string) => (
-                        <span key={ev} style={{ background: 'var(--bg-secondary)', padding: '0.2rem 0.5rem', borderRadius: '4px', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-                          {ev}
-                        </span>
-                      ))}
-                    </div>
-                  </td>
-                  <td>
-                    <span className={`dashboard-status-badge dashboard-status-badge--${hook.isActive ? 'success' : 'failed'}`}>
-                      {hook.isActive ? 'ACTIVE' : 'INACTIVE'}
-                    </span>
-                  </td>
-                  <td style={{ color: 'var(--text-muted)' }}>{new Date(hook.createdAt).toLocaleDateString()}</td>
-                  <td>
-                    <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Managed via API</span>
-                  </td>
-                </tr>
-              )))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* Add Webhook Modal */}
-      {isModalOpen && (
-        <div className="dashboard-modal-overlay">
-          <div className="dashboard-modal">
-            <div className="dashboard-modal-header">
-              <h2 className="dashboard-modal-title">Add Webhook Endpoint</h2>
-              <button className="dashboard-modal-close" onClick={() => setIsModalOpen(false)}>
-                <X size={20} />
-              </button>
+      <Panel title={`${mode === 'test' ? 'Test' : 'Live'} endpoint`} className="mb-6" flush>
+        {endpoints.isLoading ? (
+          <div className="p-4"><Skeleton className="h-5 w-2/3" /></div>
+        ) : endpoints.isError ? (
+          <ErrorState error={endpoints.error} onRetry={endpoints.refetch} className="py-6" />
+        ) : endpoint ? (
+          <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+            <div className="min-w-0">
+              <p className="truncate font-mono text-sm">{endpoint.url}</p>
+              <p className="text-xs text-muted-foreground">Added {formatDateTime(endpoint.createdAt)}</p>
             </div>
-            <div className="dashboard-modal-body">
-              <div className="dashboard-form-group">
-                <label>Endpoint URL</label>
-                <input 
-                  type="url" 
-                  className="dashboard-form-input" 
-                  placeholder="https://your-domain.com/webhook" 
-                  value={endpointUrl}
-                  onChange={(e) => setEndpointUrl(e.target.value)}
-                />
-              </div>
-              <div className="dashboard-form-group">
-                <label>Events to send</label>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '0.5rem' }}>
-                  {AVAILABLE_EVENTS.map(ev => (
-                    <label key={ev} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 'normal', color: 'var(--text-primary)' }}>
-                      <input 
-                        type="checkbox" 
-                        checked={selectedEvents.includes(ev)}
-                        onChange={() => toggleEvent(ev)}
-                        disabled={isSubmitting}
-                      /> {ev}
-                    </label>
-                  ))}
-                </div>
-              </div>
-              <div className="dashboard-form-group" style={{ marginTop: '1rem' }}>
-                <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 'normal', color: 'var(--text-primary)' }}>
-                  <input 
-                    type="checkbox" 
-                    checked={isActive}
-                    onChange={(e) => setIsActive(e.target.checked)}
-                    disabled={isSubmitting}
-                  /> Activate endpoint immediately
-                </label>
-              </div>
-            </div>
-            <div className="dashboard-modal-footer">
-              <button className="dashboard-btn-secondary" onClick={() => setIsModalOpen(false)} disabled={isSubmitting}>Cancel</button>
-              <button 
-                className="dashboard-primary-btn" 
-                onClick={handleAddWebhook}
-                disabled={isSubmitting || !endpointUrl.trim() || selectedEvents.length === 0}
-              >
-                {isSubmitting ? <Loader2 size={18} className="spin" /> : 'Add Endpoint'}
-              </button>
-            </div>
+            <Button variant="outline" size="sm" onClick={() => setRemoving(endpoint)}>
+              <Trash2 /> Delete
+            </Button>
           </div>
-        </div>
+        ) : (
+          <EmptyState
+            icon={Webhook}
+            title={`No ${mode} endpoint`}
+            description="Add the HTTPS URL on your server that should receive payment events."
+            action={
+              <Button size="sm" onClick={() => setAdding(true)} disabled={!merchantId}>
+                <Plus /> Add endpoint
+              </Button>
+            }
+            className="py-8"
+          />
+        )}
+      </Panel>
+
+      <Panel title="Deliveries" description={`Every ${mode}-mode event we sent, newest first`} flush>
+        <DataTable
+          columns={columns}
+          data={deliveries.data?.data}
+          loading={deliveries.isLoading || (deliveries.isFetching && !deliveries.data)}
+          error={deliveries.error}
+          onRetry={deliveries.refetch}
+          getRowId={(d) => d.id}
+          onRowClick={setOpened}
+          pagination={{ page, pageCount: deliveries.data?.totalPages || 1, total: deliveries.data?.total, onPageChange: setPage }}
+          empty={{ title: 'No deliveries yet', description: 'Events appear here once your endpoint is set and payments happen.' }}
+          className="rounded-none border-0"
+        />
+      </Panel>
+
+      {adding && (
+        <AddEndpointDialog
+          merchantId={merchantId}
+          environment={environment}
+          onClose={() => setAdding(false)}
+          onCreated={(e) => {
+            setAdding(false);
+            setCreated(e);
+          }}
+        />
       )}
-
-      {/* Render the Delivery Logs beneath the Webhooks list */}
-      <WebhookDeliveryLogs />
-    </div>
+      {created && (
+        <OneTimeSecret
+          title="Endpoint added"
+          description={`Verify each event to ${created.url} with this signing secret.`}
+          secret={created.secret}
+          onClose={() => setCreated(null)}
+        />
+      )}
+      {removing && (
+        <ConfirmDialog
+          title="Delete this endpoint?"
+          description={<>Events stop being sent to <span className="font-mono break-all">{removing.url}</span>. Its signing secret stops working.</>}
+          confirmLabel="Delete endpoint"
+          destructive
+          busy={deleting}
+          onConfirm={confirmDelete}
+          onClose={() => setRemoving(null)}
+        />
+      )}
+      {opened && <DeliveryDialog delivery={opened} onClose={() => setOpened(null)} />}
+    </>
   );
-};
+}
 
-export default WebhooksList;
+function AddEndpointDialog({
+  merchantId,
+  environment,
+  onClose,
+  onCreated,
+}: {
+  merchantId: string;
+  environment: Environment;
+  onClose: () => void;
+  onCreated: (e: CreatedWebhookEndpoint) => void;
+}) {
+  const [url, setUrl] = useState('');
+  const [create, { isLoading }] = useCreateWebhookEndpointMutation();
+  // LIVE endpoints must use HTTPS: events carry payment data. Test endpoints may be local.
+  const valid = environment === 'LIVE' ? /^https:\/\/\S+$/i.test(url.trim()) : /^https?:\/\/\S+$/i.test(url.trim());
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!valid) return;
+    try {
+      onCreated(await create({ merchantId, url: url.trim(), environment }).unwrap());
+    } catch (err) {
+      toast.error(describeError(err).message);
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <form onSubmit={submit} className="grid gap-4">
+          <DialogHeader>
+            <DialogTitle>Add {environment === 'TEST' ? 'test' : 'live'} endpoint</DialogTitle>
+            <DialogDescription>We POST a JSON event here whenever a payment changes state.</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-2">
+            <Label htmlFor="endpoint-url">Endpoint URL</Label>
+            <Input
+              id="endpoint-url"
+              type="url"
+              inputMode="url"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              placeholder="https://example.com/webhooks/easypay"
+              aria-invalid={url !== '' && !valid}
+              autoFocus
+            />
+            {url !== '' && !valid && (
+              <p className="text-xs text-destructive">{environment === 'LIVE' ? 'Live endpoints must use https://' : 'Enter a full http:// or https:// URL.'}</p>
+            )}
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose} disabled={isLoading}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={!valid || isLoading}>
+              {isLoading ? 'Adding…' : 'Add endpoint'}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function prettyJson(raw: string): string {
+  try {
+    return JSON.stringify(JSON.parse(raw), null, 2);
+  } catch {
+    return raw;
+  }
+}
+
+function DeliveryDialog({ delivery: d, onClose }: { delivery: WebhookDelivery; onClose: () => void }) {
+  const [replay, { isLoading }] = useReplayWebhookDeliveryMutation();
+  const canReplay = REPLAYABLE_STATUSES.has(d.status);
+
+  const send = async () => {
+    try {
+      await replay(d.id).unwrap();
+      toast.success('Queued: it will be sent again shortly.');
+      onClose();
+    } catch (err) {
+      toast.error(describeError(err).message);
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle className="font-mono text-sm">{d.eventType}</DialogTitle>
+          <DialogDescription>Delivery {d.id}</DialogDescription>
+        </DialogHeader>
+        <KeyValueList
+          items={[
+            { label: 'Status', value: <StatusBadge status={d.status} /> },
+            { label: 'Attempts', value: d.attemptCount },
+            { label: 'Created', value: formatDateTime(d.createdAt) },
+            ...(d.nextRetryAt && d.status === 'RETRY_WAIT' ? [{ label: 'Next retry', value: formatDateTime(d.nextRetryAt) }] : []),
+            ...(d.lastError ? [{ label: 'Last error', value: <span className="text-destructive">{d.lastError}</span> }] : []),
+          ]}
+        />
+        <div className="grid gap-1.5">
+          <p className="text-xs font-medium text-muted-foreground">Payload</p>
+          <pre className="max-h-72 overflow-auto rounded-lg border bg-muted/50 p-3 font-mono text-xs">{prettyJson(d.payload)}</pre>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Close
+          </Button>
+          {canReplay && (
+            <Button onClick={send} disabled={isLoading}>
+              <RotateCw /> {isLoading ? 'Queuing…' : 'Send again'}
+            </Button>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

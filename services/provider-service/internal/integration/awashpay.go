@@ -3,40 +3,31 @@ package integration
 import (
 	"context"
 	"log"
-	"net/http"
+
 	"payment-gateway/provider-service/internal/domain"
 )
 
-type AwashPayConfig struct {
-	BaseURL  string
-	ClientID string
-	Secret   string
+// AwashPayAdapter: not integrated. Every LIVE call is refused instead of
+// leaving payments pending forever.
+type AwashPayAdapter struct{ noCallbacks }
+
+func NewAwashPayAdapter() domain.ProviderAdapter { return &AwashPayAdapter{} }
+
+func (a *AwashPayAdapter) Collect(ctx context.Context, req domain.CollectRequest) (domain.Result, error) {
+	log.Printf("[AWASH PAY] refused payment %s: not integrated", req.Ref)
+	return failed(domain.ErrProviderNotIntegrated)
 }
 
-type AwashPayAdapter struct {
-	config AwashPayConfig
-	client *http.Client
+func (a *AwashPayAdapter) Payout(ctx context.Context, req domain.PayoutRequest) (domain.Result, error) {
+	return failed(domain.ErrProviderNotIntegrated)
 }
 
-func NewAwashPayAdapter(baseURL, clientID, secret string) domain.ProviderAdapter {
-	return &AwashPayAdapter{
-		config: AwashPayConfig{
-			BaseURL:  baseURL,
-			ClientID: clientID,
-			Secret:   secret,
-		},
-		client: &http.Client{},
-	}
+func (a *AwashPayAdapter) Refund(ctx context.Context, req domain.RefundRequest) (domain.Result, error) {
+	return failed(domain.ErrProviderNotIntegrated)
 }
 
-func (a *AwashPayAdapter) InitiatePayment(ctx context.Context, paymentID string, amount int64, currency string, environment string) (string, error) {
-	log.Printf("[AWASH PAY] Initiating payment request for PaymentID=%s, Amount=%d, Currency=%s (Environment: %s)\n", paymentID, amount, currency, environment)
-	// TODO: Implement Awash Pay OAuth2 flow and payment API calls
-	return "PENDING", nil
+func (a *AwashPayAdapter) QueryStatus(ctx context.Context, req domain.QueryRequest) (domain.Result, error) {
+	return unknown(domain.ErrProviderNotIntegrated)
 }
 
-func (a *AwashPayAdapter) InitiateRefund(ctx context.Context, refundID string, amount int64, currency string, environment string) (string, error) {
-	log.Printf("[AWASH PAY] Initiating refund request for RefundID=%s, Amount=%d, Currency=%s (Environment: %s)\n", refundID, amount, currency, environment)
-	// TODO: Implement Awash Pay refund API call
-	return "SUCCESS", nil
-}
+func (a *AwashPayAdapter) Capabilities() domain.Capabilities { return domain.Capabilities{} }

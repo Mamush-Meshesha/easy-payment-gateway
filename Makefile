@@ -35,6 +35,13 @@ proto:
 		--go_out=. --go_opt=module=payment-gateway \
 		--go-grpc_out=. --go-grpc_opt=module=payment-gateway \
 		packages/protobuf/src/*.proto
+	@for dir in ledger-service payment-service provider-service settlement-service transaction-service webhook-service notification-service; do \
+		if [ -d "$$dir/proto" ]; then \
+			mkdir -p "services/$$dir/proto"; \
+			cp -r "$$dir/proto/"* "services/$$dir/proto/"; \
+			rm -rf "$$dir"; \
+		fi; \
+	done
 	@echo "Protobufs generated successfully!"
 
 dev-ts:
@@ -74,3 +81,23 @@ test:
 	./scripts/run-e2e.sh
 test-env:
 	@echo "DATABASE_URL=$$DATABASE_URL"
+
+# Dev mode (docker-compose.override.yml): code changes reload without image rebuilds.
+DEV_COMPOSE = docker compose -f docker-compose.yml -f docker-compose.demo.yml -f docker-compose.override.yml
+
+dev-up:
+	$(DEV_COMPOSE) up -d --no-build $(s)
+
+dev-restart:
+	$(DEV_COMPOSE) restart $(s)
+
+dev-logs:
+	$(DEV_COMPOSE) logs -f --tail=100 $(s)
+
+# Development price list for pricing-service (no currency is priced without a row).
+seed-pricing:
+	docker compose exec -T postgres psql -U postgres -d payment_gateway -v ON_ERROR_STOP=1 < services/pricing-service/seed/dev-default-prices.sql
+
+# Development VAT table for settlement statements (no country gets a statement without a row).
+seed-tax:
+	docker compose exec -T postgres psql -U postgres -d payment_gateway -v ON_ERROR_STOP=1 < services/settlement-service/seed/dev-tax-rates.sql

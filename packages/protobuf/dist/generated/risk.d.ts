@@ -9,6 +9,8 @@ export interface CheckRiskRequest {
     customerId: string;
     ipAddress: string;
     paymentMethod: string;
+    /** TEST or LIVE */
+    environment: string;
 }
 export interface CheckRiskResponse {
     decisionId: string;

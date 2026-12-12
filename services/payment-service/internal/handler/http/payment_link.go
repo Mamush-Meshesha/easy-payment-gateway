@@ -1,6 +1,7 @@
 package http
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
@@ -14,12 +15,50 @@ import (
 	"payment-gateway/payment-service/internal/service"
 )
 
-type PaymentLinkHandler struct {
-	repo domain.PaymentLinkRepository
+// APIKeyValidator resolves a merchant API key (merchant-service).
+type APIKeyValidator interface {
+	ValidateApiKey(ctx context.Context, apiKey string) (isValid bool, merchantID uuid.UUID, env string, err error)
 }
 
-func NewPaymentLinkHandler(repo domain.PaymentLinkRepository) *PaymentLinkHandler {
-	return &PaymentLinkHandler{repo: repo}
+type PaymentLinkHandler struct {
+	repo domain.PaymentLinkRepository
+	keys APIKeyValidator
+}
+
+func NewPaymentLinkHandler(repo domain.PaymentLinkRepository, keys APIKeyValidator) *PaymentLinkHandler {
+	return &PaymentLinkHandler{repo: repo, keys: keys}
+}
+
+// merchant authenticates the caller by X-API-Key, like /payments. The merchant
+// is never taken from a client-supplied header.
+func (h *PaymentLinkHandler) merchant(c *gin.Context) (uuid.UUID, bool) {
+	apiKey := c.GetHeader("X-API-Key")
+	if apiKey == "" || h.keys == nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "X-API-Key header is required"})
+		return uuid.Nil, false
+	}
+	ok, merchantID, _, err := h.keys.ValidateApiKey(c.Request.Context(), apiKey)
+	if err != nil || !ok || merchantID == uuid.Nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid API key"})
+		return uuid.Nil, false
+	}
+	return merchantID, true
+}
+
+// ownedLink loads a link by the :id param and checks it belongs to merchantID.
+// Another merchant's link answers 404, so IDs cannot be probed.
+func (h *PaymentLinkHandler) ownedLink(c *gin.Context, merchantID uuid.UUID) (*domain.PaymentLink, bool) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid payment link ID"})
+		return nil, false
+	}
+	link, err := h.repo.GetLinkByID(id)
+	if err != nil || link.MerchantID != merchantID {
+		c.JSON(http.StatusNotFound, gin.H{"error": "payment link not found"})
+		return nil, false
+	}
+	return link, true
 }
 
 func generateSlug() string {
@@ -30,10 +69,9 @@ func generateSlug() string {
 
 // CreatePaymentLink creates a new shareable payment link and generates its EMVCo QR payload
 func (h *PaymentLinkHandler) CreatePaymentLink(c *gin.Context) {
-	merchantIDStr := c.GetHeader("X-Merchant-Id")
-	merchantID, _ := uuid.Parse(merchantIDStr)
-	if merchantID == uuid.Nil {
-		merchantID = uuid.Must(uuid.NewV7())
+	merchantID, ok := h.merchant(c)
+	if !ok {
+		return
 	}
 
 	var req domain.CreatePaymentLinkRequest
@@ -81,7 +119,7 @@ func (h *PaymentLinkHandler) CreatePaymentLink(c *gin.Context) {
 	}
 
 	if err := h.repo.CreateLink(link); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create payment link: " + err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create payment link"})
 		return
 	}
 
@@ -90,8 +128,10 @@ func (h *PaymentLinkHandler) CreatePaymentLink(c *gin.Context) {
 
 // ListPaymentLinks lists links for the authenticated merchant
 func (h *PaymentLinkHandler) ListPaymentLinks(c *gin.Context) {
-	merchantIDStr := c.GetHeader("X-Merchant-Id")
-	merchantID, _ := uuid.Parse(merchantIDStr)
+	merchantID, ok := h.merchant(c)
+	if !ok {
+		return
+	}
 
 	links, err := h.repo.ListLinks(merchantID, 50, 0)
 	if err != nil {
@@ -104,37 +144,32 @@ func (h *PaymentLinkHandler) ListPaymentLinks(c *gin.Context) {
 
 // GetPaymentLinkByID returns payment link details by UUID
 func (h *PaymentLinkHandler) GetPaymentLinkByID(c *gin.Context) {
-	idStr := c.Param("id")
-	id, err := uuid.Parse(idStr)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid payment link ID"})
+	merchantID, ok := h.merchant(c)
+	if !ok {
 		return
 	}
-
-	link, err := h.repo.GetLinkByID(id)
-	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+	link, ok := h.ownedLink(c, merchantID)
+	if !ok {
 		return
 	}
-
 	c.JSON(http.StatusOK, link)
 }
 
 // DeactivatePaymentLink deactivates an active link
 func (h *PaymentLinkHandler) DeactivatePaymentLink(c *gin.Context) {
-	idStr := c.Param("id")
-	id, err := uuid.Parse(idStr)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid payment link ID"})
+	merchantID, ok := h.merchant(c)
+	if !ok {
 		return
 	}
-
-	if err := h.repo.UpdateLinkStatus(id, domain.LinkStatusInactive); err != nil {
+	link, ok := h.ownedLink(c, merchantID)
+	if !ok {
+		return
+	}
+	if err := h.repo.UpdateLinkStatus(link.ID, domain.LinkStatusInactive); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to deactivate payment link"})
 		return
 	}
-
-	c.JSON(http.StatusOK, gin.H{"status": "deactivated", "id": id})
+	c.JSON(http.StatusOK, gin.H{"status": "deactivated", "id": link.ID})
 }
 
 // GetPublicPaymentLink is called by checkout pages when visitors view /pay/:slug

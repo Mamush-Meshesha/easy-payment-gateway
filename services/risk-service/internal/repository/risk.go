@@ -4,6 +4,7 @@ import (
 	"context"
 	"payment-gateway/risk-service/internal/domain"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -36,28 +37,47 @@ func (r *RiskRepositoryImpl) RecordDecision(ctx context.Context, decision *domai
 	return r.db.WithContext(ctx).Create(decision).Error
 }
 
-type RiskStats struct {
-	TotalScored        int64                 `json:"totalScored"`
-	BlockedCount       int64                 `json:"blockedCount"`
-	ChallengedCount    int64                 `json:"challengedCount"`
-	AllowedCount       int64                 `json:"allowedCount"`
-	AverageScore       float64               `json:"averageScore"`
-	RecentTransactions []domain.RiskDecision `json:"recentTransactions"`
+// ListRules returns every rule, active or not, highest priority first.
+func (r *RiskRepositoryImpl) ListRules(ctx context.Context) ([]domain.RiskRule, error) {
+	var rules []domain.RiskRule
+	err := r.db.WithContext(ctx).Order("priority DESC, created_at").Find(&rules).Error
+	return rules, err
 }
 
-func (r *RiskRepositoryImpl) GetAnalytics(ctx context.Context) (interface{}, error) {
-	var stats RiskStats
+// SetRuleActive switches a rule on or off and records who did it.
+func (r *RiskRepositoryImpl) SetRuleActive(ctx context.Context, id uuid.UUID, active bool, actor string) (*domain.RiskRule, error) {
+	res := r.db.WithContext(ctx).Model(&domain.RiskRule{}).Where("id = ?", id).
+		Updates(map[string]interface{}{"is_active": active, "updated_by": actor, "version": gorm.Expr("version + 1")})
+	if res.Error != nil {
+		return nil, res.Error
+	}
+	if res.RowsAffected == 0 {
+		return nil, domain.ErrRuleNotFound
+	}
+	var rule domain.RiskRule
+	if err := r.db.WithContext(ctx).First(&rule, "id = ?", id).Error; err != nil {
+		return nil, err
+	}
+	return &rule, nil
+}
 
-	r.db.WithContext(ctx).Model(&domain.RiskDecision{}).Count(&stats.TotalScored)
-	r.db.WithContext(ctx).Model(&domain.RiskDecision{}).Where("action_taken = ?", domain.ActionBlock).Count(&stats.BlockedCount)
-	r.db.WithContext(ctx).Model(&domain.RiskDecision{}).Where("action_taken = ?", "CHALLENGE").Count(&stats.ChallengedCount)
-	r.db.WithContext(ctx).Model(&domain.RiskDecision{}).Where("action_taken = ?", domain.ActionAllow).Count(&stats.AllowedCount)
+// ListDecisions is one merchant's decisions in one environment, newest first.
+func (r *RiskRepositoryImpl) ListDecisions(ctx context.Context, q domain.DecisionQuery) (*domain.DecisionPage, error) {
+	scope := r.db.WithContext(ctx).Model(&domain.RiskDecision{}).
+		Where("merchant_id = ? AND environment = ?", q.MerchantID, q.Environment)
 
-	// Calculate average ML score
-	r.db.WithContext(ctx).Model(&domain.RiskDecision{}).Select("COALESCE(AVG(ml_score), 0)").Scan(&stats.AverageScore)
-
-	// Fetch recent 10 transactions
-	r.db.WithContext(ctx).Order("created_at DESC").Limit(10).Find(&stats.RecentTransactions)
-
-	return &stats, nil
+	page := &domain.DecisionPage{Decisions: []domain.RiskDecision{}, ByAction: map[domain.RiskAction]int64{}}
+	var counts []struct {
+		ActionTaken domain.RiskAction
+		N           int64
+	}
+	if err := scope.Session(&gorm.Session{}).Select("action_taken, count(*) AS n").Group("action_taken").Scan(&counts).Error; err != nil {
+		return nil, err
+	}
+	for _, c := range counts {
+		page.ByAction[c.ActionTaken] = c.N
+		page.Total += c.N
+	}
+	err := scope.Session(&gorm.Session{}).Order("created_at DESC").Limit(q.Limit).Offset(q.Offset).Find(&page.Decisions).Error
+	return page, err
 }

@@ -76,7 +76,7 @@ function main() {
                     fakePayload = JSON.stringify({ event: "payment.succeeded", paymentId: payment.id });
                     fakeSecret = "whsec_supersecret";
                     crypto_1 = require('crypto');
-                    signature = crypto_1.createHmac('sha256', fakeSecret).update(fakePayload, 'utf8').digest('hex');
+                    signature = 'v1=' + crypto_1.createHmac('sha256', fakeSecret).update(fakePayload, 'utf8').digest('hex');
                     isValid = gateway.webhooks.verifySignature(fakePayload, signature, fakeSecret);
                     console.log("\u2705 Webhook signature valid: ".concat(isValid));
                     console.log("=== SDK Test Completed Successfully ===");

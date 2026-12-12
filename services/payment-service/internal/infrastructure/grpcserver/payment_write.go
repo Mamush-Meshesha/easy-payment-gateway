@@ -2,6 +2,12 @@ package grpcserver
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"log"
+	"strings"
 
 	"github.com/google/uuid"
 	"google.golang.org/grpc/codes"
@@ -79,4 +85,90 @@ func (s *PaymentWriteGrpcServer) ExecutePayment(ctx context.Context, req *pb.Exe
 		PaymentId: resp.PaymentID.String(),
 		Status:    string(resp.Status),
 	}, nil
+}
+
+// RefundPayment refunds for a merchant user of the dashboard (dashboard-service
+// checks the user's role at that merchant). Fails closed: the merchant and the
+// environment are taken from the verified request context only.
+func (s *PaymentWriteGrpcServer) RefundPayment(ctx context.Context, req *pb.RefundPaymentRequest) (*pb.RefundPaymentResponse, error) {
+	merchantID, paymentID, env, err := refundScope(ctx, req.MerchantId, req.PaymentId, req.Amount)
+	if err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(req.IdempotencyKey) == "" {
+		return nil, status.Error(codes.InvalidArgument, "idempotency_key is required")
+	}
+
+	// Same key + different body must be detected, as on the HTTP API.
+	sum := sha256.Sum256([]byte(fmt.Sprintf("%s|%d|%s|%d", paymentID, req.Amount, req.Reason, req.MaxMerchantAmount)))
+	res, err := s.orchestrator.RefundForMerchant(ctx, merchantID, env, &domain.RefundRequest{
+		IdempotencyKey: req.IdempotencyKey,
+		PaymentID:      paymentID,
+		Amount:         req.Amount,
+		Reason:         req.Reason,
+
+		MaxMerchantAmount: req.MaxMerchantAmount,
+	}, hex.EncodeToString(sum[:]))
+	if err != nil {
+		return nil, refundError(err)
+	}
+	return &pb.RefundPaymentResponse{RefundId: res.RefundID.String(), Status: string(res.Status), Reason: res.Reason}, nil
+}
+
+// QuoteRefund prices a refund for the dashboard before the merchant confirms it.
+func (s *PaymentWriteGrpcServer) QuoteRefund(ctx context.Context, req *pb.QuoteRefundRequest) (*pb.QuoteRefundResponse, error) {
+	merchantID, paymentID, env, err := refundScope(ctx, req.MerchantId, req.PaymentId, req.Amount)
+	if err != nil {
+		return nil, err
+	}
+	q, err := s.orchestrator.QuoteRefund(ctx, merchantID, env, paymentID, req.Amount)
+	if err != nil {
+		return nil, refundError(err)
+	}
+	return &pb.QuoteRefundResponse{MerchantAmount: q.MerchantAmount, MerchantCurrency: q.MerchantCurrency, FxRate: q.FxRate, Covered: q.Covered}, nil
+}
+
+// refundScope takes the merchant and environment from the verified request
+// context only, and parses the rest. Fails closed.
+func refundScope(ctx context.Context, merchant, payment string, amount int64) (merchantID, paymentID uuid.UUID, env string, err error) {
+	reqCtx, ok := grpcauth.GetRequestContext(ctx) // verified and injected by the auth interceptor
+	switch {
+	case !ok || reqCtx == nil:
+		err = status.Error(codes.Unauthenticated, "missing request context")
+	case reqCtx.MerchantId == "" || reqCtx.MerchantId != merchant:
+		err = status.Error(codes.PermissionDenied, "refunds are made by the merchant that owns the payment")
+	case reqCtx.Environment != "TEST" && reqCtx.Environment != "LIVE":
+		err = status.Error(codes.InvalidArgument, "environment must be TEST or LIVE")
+	case amount <= 0:
+		err = status.Error(codes.InvalidArgument, "amount must be greater than 0")
+	}
+	if err != nil {
+		return
+	}
+	if merchantID, err = uuid.Parse(merchant); err != nil {
+		return uuid.Nil, uuid.Nil, "", status.Error(codes.InvalidArgument, "invalid merchant_id")
+	}
+	if paymentID, err = uuid.Parse(payment); err != nil {
+		return uuid.Nil, uuid.Nil, "", status.Error(codes.InvalidArgument, "invalid payment_id")
+	}
+	return merchantID, paymentID, reqCtx.Environment, nil
+}
+
+func refundError(err error) error {
+	msg := err.Error()
+	switch {
+	case errors.Is(err, domain.ErrPaymentNotFound):
+		return status.Error(codes.NotFound, "payment not found")
+	case errors.Is(err, domain.ErrIdempotencyMismatch):
+		return status.Error(codes.AlreadyExists, "this idempotency key was already used for a different refund")
+	case errors.Is(err, domain.ErrInvalidState), errors.Is(err, domain.ErrRefundNotCovered), errors.Is(err, domain.ErrRefundCost):
+		return status.Error(codes.FailedPrecondition, msg)
+	case errors.Is(err, domain.ErrFXQuote), errors.Is(err, domain.ErrCrossBorderUnavailable):
+		return status.Error(codes.FailedPrecondition, "there is no exchange rate for this refund now, try again later")
+	case errors.Is(err, domain.ErrOptimisticLockFailed), errors.Is(err, domain.ErrRefundAmount):
+		return status.Error(codes.FailedPrecondition, "the amount is more than what is left to refund")
+	default:
+		log.Printf("[ERROR] dashboard refund failed: %v", err)
+		return status.Error(codes.Internal, "refund failed")
+	}
 }

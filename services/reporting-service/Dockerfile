@@ -8,7 +8,7 @@ COPY packages/ ./packages/
 COPY services/reporting-service/package*.json ./services/reporting-service/
 
 WORKDIR /app
-RUN npm config set fetch-retry-maxtimeout 600000 && npm config set fetch-retries 5 && npm install --install-links
+RUN --mount=type=cache,target=/root/.npm npm config set fetch-retry-maxtimeout 600000 && npm config set fetch-retries 5 && npm install --install-links
 
 WORKDIR /app
 COPY . .

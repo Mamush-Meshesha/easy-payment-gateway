@@ -28,19 +28,21 @@ func (m *mockRepo) UpdateJob(ctx context.Context, job *domain.ReconciliationJob)
 func (m *mockRepo) CreateException(ctx context.Context, exception *domain.ReconciliationException) error {
 	return m.Called(ctx, exception).Error(0)
 }
-func (m *mockRepo) CreateExceptionAction(ctx context.Context, action *domain.ReconciliationExceptionAction) error {
+func (m *mockRepo) ResolveException(ctx context.Context, action *domain.ReconciliationExceptionAction) error {
 	return m.Called(ctx, action).Error(0)
 }
-func (m *mockRepo) UpdateExceptionStatus(ctx context.Context, exceptionID string, status domain.ExceptionStatus) error {
-	return m.Called(ctx, exceptionID, status).Error(0)
-}
-func (m *mockRepo) GetJobs(ctx context.Context, limit, offset int) ([]domain.ReconciliationJob, error) {
+func (m *mockRepo) GetJobs(ctx context.Context, limit, offset int) ([]domain.JobSummary, error) {
 	args := m.Called(ctx, limit, offset)
-	return args.Get(0).([]domain.ReconciliationJob), args.Error(1)
+	return args.Get(0).([]domain.JobSummary), args.Error(1)
 }
-func (m *mockRepo) GetExceptions(ctx context.Context, jobID string, limit, offset int) ([]domain.ReconciliationException, error) {
-	args := m.Called(ctx, jobID, limit, offset)
-	return args.Get(0).([]domain.ReconciliationException), args.Error(1)
+func (m *mockRepo) GetJob(ctx context.Context, id uuid.UUID) (*domain.JobSummary, error) {
+	args := m.Called(ctx, id)
+	j, _ := args.Get(0).(*domain.JobSummary)
+	return j, args.Error(1)
+}
+func (m *mockRepo) GetExceptions(ctx context.Context, jobID uuid.UUID, status string, limit, offset int) ([]domain.ExceptionView, error) {
+	args := m.Called(ctx, jobID, status, limit, offset)
+	return args.Get(0).([]domain.ExceptionView), args.Error(1)
 }
 
 // MockLedger

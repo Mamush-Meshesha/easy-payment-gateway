@@ -1,0 +1,234 @@
+import { BinaryReader, BinaryWriter } from "@bufbuild/protobuf/wire";
+import { type CallOptions, type ChannelCredentials, Client, type ClientOptions, type ClientUnaryCall, type handleUnaryCall, type Metadata, type ServiceError, type UntypedServiceImplementation } from "@grpc/grpc-js";
+export declare const protobufPackage = "payment_settlement";
+export interface ListPayoutsDueRequest {
+    /** TEST or LIVE */
+    environment: string;
+    /** the last payment of the previous page; empty = first page */
+    afterPaymentId: string;
+    /** 1 to 100 */
+    limit: number;
+}
+export interface PayoutDue {
+    paymentId: string;
+    merchantId: string;
+    /** minor units of currency: what the merchant was credited, after the fee */
+    amount: number;
+    currency: string;
+    /** 1 for the first payout */
+    attempt: number;
+    /** RFC 3339; for attempt 2 and later. Before it, or when empty, only a */
+    retryAt: string;
+    /** changed payout destination is a reason to try again */
+    timeoutMin: number;
+}
+export interface ListPayoutsDueResponse {
+    payouts: PayoutDue[];
+}
+export interface GetUnpaidAmountRequest {
+    merchantId: string;
+    environment: string;
+    currency: string;
+}
+export interface GetUnpaidAmountResponse {
+    /** minor units; includes payments whose payout is in progress or failed */
+    amount: number;
+}
+export interface RecordPayoutRequest {
+    paymentId: string;
+    /** PENDING, COMPLETED or FAILED */
+    status: string;
+    /** the rail that paid out */
+    providerCode: string;
+    /** the rail's reference */
+    externalRef: string;
+    /** what the rail charged, minor units of the settlement currency */
+    fee: number;
+    /** as in PayoutDue */
+    attempt: number;
+    /** the money has left the merchant's available balance */
+    fundsHeld: boolean;
+}
+export interface RecordPayoutResponse {
+}
+export interface GetDisputeTermsRequest {
+    paymentId: string;
+    /** disputed, minor units of the payment's currency */
+    amount: number;
+}
+export interface GetDisputeTermsResponse {
+    merchantId: string;
+    environment: string;
+    /** what the payer paid in */
+    currency: string;
+    /** as chosen by the payer; with provider_id and payer_country it names the scheme */
+    method: string;
+    providerId: string;
+    payerCountry: string;
+    /** minor units of hold_currency */
+    holdAmount: number;
+    /** the merchant's settlement currency */
+    holdCurrency: string;
+    /** when they differ: 1 hold_currency = fx_rate of currency */
+    fxRate: string;
+    /** the merchant's free balance is enough for the hold */
+    covered: boolean;
+}
+export declare const ListPayoutsDueRequest: MessageFns<ListPayoutsDueRequest>;
+export declare const PayoutDue: MessageFns<PayoutDue>;
+export declare const ListPayoutsDueResponse: MessageFns<ListPayoutsDueResponse>;
+export declare const GetUnpaidAmountRequest: MessageFns<GetUnpaidAmountRequest>;
+export declare const GetUnpaidAmountResponse: MessageFns<GetUnpaidAmountResponse>;
+export declare const RecordPayoutRequest: MessageFns<RecordPayoutRequest>;
+export declare const RecordPayoutResponse: MessageFns<RecordPayoutResponse>;
+export declare const GetDisputeTermsRequest: MessageFns<GetDisputeTermsRequest>;
+export declare const GetDisputeTermsResponse: MessageFns<GetDisputeTermsResponse>;
+/**
+ * The payout side of cross-border payments, for settlement-service. Payouts are
+ * created from payments whose SETTLEMENT leg completed; settlement-service
+ * writes the PAYOUT leg and nothing else.
+ */
+export type PaymentSettlementServiceService = typeof PaymentSettlementServiceService;
+export declare const PaymentSettlementServiceService: {
+    /**
+     * Settled payments of one environment that need a payout: the first one, or
+     * another after a failed one.
+     */
+    readonly listPayoutsDue: {
+        readonly path: "/payment_settlement.PaymentSettlementService/ListPayoutsDue";
+        readonly requestStream: false;
+        readonly responseStream: false;
+        readonly requestSerialize: (value: ListPayoutsDueRequest) => Buffer;
+        readonly requestDeserialize: (value: Buffer) => ListPayoutsDueRequest;
+        readonly responseSerialize: (value: ListPayoutsDueResponse) => Buffer;
+        readonly responseDeserialize: (value: Buffer) => ListPayoutsDueResponse;
+    };
+    /** The part of a merchant's balance that cross-border payouts still have to pay. */
+    readonly getUnpaidAmount: {
+        readonly path: "/payment_settlement.PaymentSettlementService/GetUnpaidAmount";
+        readonly requestStream: false;
+        readonly responseStream: false;
+        readonly requestSerialize: (value: GetUnpaidAmountRequest) => Buffer;
+        readonly requestDeserialize: (value: Buffer) => GetUnpaidAmountRequest;
+        readonly responseSerialize: (value: GetUnpaidAmountResponse) => Buffer;
+        readonly responseDeserialize: (value: Buffer) => GetUnpaidAmountResponse;
+    };
+    /**
+     * Writes the PAYOUT leg. A payout must be recorded as PENDING, and accepted,
+     * before any money is sent: that is what stops a payment from being paid out
+     * and returned to its payer at once. Repeating the same status is harmless.
+     * FAILED_PRECONDITION: the payment is not waiting for this payout.
+     */
+    readonly recordPayout: {
+        readonly path: "/payment_settlement.PaymentSettlementService/RecordPayout";
+        readonly requestStream: false;
+        readonly responseStream: false;
+        readonly requestSerialize: (value: RecordPayoutRequest) => Buffer;
+        readonly requestDeserialize: (value: Buffer) => RecordPayoutRequest;
+        readonly responseSerialize: (value: RecordPayoutResponse) => Buffer;
+        readonly responseDeserialize: (value: Buffer) => RecordPayoutResponse;
+    };
+};
+export interface PaymentSettlementServiceServer extends UntypedServiceImplementation {
+    /**
+     * Settled payments of one environment that need a payout: the first one, or
+     * another after a failed one.
+     */
+    listPayoutsDue: handleUnaryCall<ListPayoutsDueRequest, ListPayoutsDueResponse>;
+    /** The part of a merchant's balance that cross-border payouts still have to pay. */
+    getUnpaidAmount: handleUnaryCall<GetUnpaidAmountRequest, GetUnpaidAmountResponse>;
+    /**
+     * Writes the PAYOUT leg. A payout must be recorded as PENDING, and accepted,
+     * before any money is sent: that is what stops a payment from being paid out
+     * and returned to its payer at once. Repeating the same status is harmless.
+     * FAILED_PRECONDITION: the payment is not waiting for this payout.
+     */
+    recordPayout: handleUnaryCall<RecordPayoutRequest, RecordPayoutResponse>;
+}
+export interface PaymentSettlementServiceClient extends Client {
+    /**
+     * Settled payments of one environment that need a payout: the first one, or
+     * another after a failed one.
+     */
+    listPayoutsDue(request: ListPayoutsDueRequest, callback: (error: ServiceError | null, response: ListPayoutsDueResponse) => void): ClientUnaryCall;
+    listPayoutsDue(request: ListPayoutsDueRequest, metadata: Metadata, callback: (error: ServiceError | null, response: ListPayoutsDueResponse) => void): ClientUnaryCall;
+    listPayoutsDue(request: ListPayoutsDueRequest, metadata: Metadata, options: Partial<CallOptions>, callback: (error: ServiceError | null, response: ListPayoutsDueResponse) => void): ClientUnaryCall;
+    /** The part of a merchant's balance that cross-border payouts still have to pay. */
+    getUnpaidAmount(request: GetUnpaidAmountRequest, callback: (error: ServiceError | null, response: GetUnpaidAmountResponse) => void): ClientUnaryCall;
+    getUnpaidAmount(request: GetUnpaidAmountRequest, metadata: Metadata, callback: (error: ServiceError | null, response: GetUnpaidAmountResponse) => void): ClientUnaryCall;
+    getUnpaidAmount(request: GetUnpaidAmountRequest, metadata: Metadata, options: Partial<CallOptions>, callback: (error: ServiceError | null, response: GetUnpaidAmountResponse) => void): ClientUnaryCall;
+    /**
+     * Writes the PAYOUT leg. A payout must be recorded as PENDING, and accepted,
+     * before any money is sent: that is what stops a payment from being paid out
+     * and returned to its payer at once. Repeating the same status is harmless.
+     * FAILED_PRECONDITION: the payment is not waiting for this payout.
+     */
+    recordPayout(request: RecordPayoutRequest, callback: (error: ServiceError | null, response: RecordPayoutResponse) => void): ClientUnaryCall;
+    recordPayout(request: RecordPayoutRequest, metadata: Metadata, callback: (error: ServiceError | null, response: RecordPayoutResponse) => void): ClientUnaryCall;
+    recordPayout(request: RecordPayoutRequest, metadata: Metadata, options: Partial<CallOptions>, callback: (error: ServiceError | null, response: RecordPayoutResponse) => void): ClientUnaryCall;
+}
+export declare const PaymentSettlementServiceClient: {
+    new (address: string, credentials: ChannelCredentials, options?: Partial<ClientOptions>): PaymentSettlementServiceClient;
+    service: typeof PaymentSettlementServiceService;
+    serviceName: string;
+};
+/** Payments under dispute, for dispute-service. */
+export type PaymentDisputeServiceService = typeof PaymentDisputeServiceService;
+export declare const PaymentDisputeServiceService: {
+    /**
+     * The facts of a disputed payment, and what to hold from the merchant now.
+     * FAILED_PRECONDITION: the payment cannot be disputed for this amount.
+     * UNAVAILABLE: no exchange rate now; ask again.
+     */
+    readonly getDisputeTerms: {
+        readonly path: "/payment_settlement.PaymentDisputeService/GetDisputeTerms";
+        readonly requestStream: false;
+        readonly responseStream: false;
+        readonly requestSerialize: (value: GetDisputeTermsRequest) => Buffer;
+        readonly requestDeserialize: (value: Buffer) => GetDisputeTermsRequest;
+        readonly responseSerialize: (value: GetDisputeTermsResponse) => Buffer;
+        readonly responseDeserialize: (value: Buffer) => GetDisputeTermsResponse;
+    };
+};
+export interface PaymentDisputeServiceServer extends UntypedServiceImplementation {
+    /**
+     * The facts of a disputed payment, and what to hold from the merchant now.
+     * FAILED_PRECONDITION: the payment cannot be disputed for this amount.
+     * UNAVAILABLE: no exchange rate now; ask again.
+     */
+    getDisputeTerms: handleUnaryCall<GetDisputeTermsRequest, GetDisputeTermsResponse>;
+}
+export interface PaymentDisputeServiceClient extends Client {
+    /**
+     * The facts of a disputed payment, and what to hold from the merchant now.
+     * FAILED_PRECONDITION: the payment cannot be disputed for this amount.
+     * UNAVAILABLE: no exchange rate now; ask again.
+     */
+    getDisputeTerms(request: GetDisputeTermsRequest, callback: (error: ServiceError | null, response: GetDisputeTermsResponse) => void): ClientUnaryCall;
+    getDisputeTerms(request: GetDisputeTermsRequest, metadata: Metadata, callback: (error: ServiceError | null, response: GetDisputeTermsResponse) => void): ClientUnaryCall;
+    getDisputeTerms(request: GetDisputeTermsRequest, metadata: Metadata, options: Partial<CallOptions>, callback: (error: ServiceError | null, response: GetDisputeTermsResponse) => void): ClientUnaryCall;
+}
+export declare const PaymentDisputeServiceClient: {
+    new (address: string, credentials: ChannelCredentials, options?: Partial<ClientOptions>): PaymentDisputeServiceClient;
+    service: typeof PaymentDisputeServiceService;
+    serviceName: string;
+};
+type Builtin = Date | Function | Uint8Array | string | number | boolean | undefined;
+export type DeepPartial<T> = T extends Builtin ? T : T extends globalThis.Array<infer U> ? globalThis.Array<DeepPartial<U>> : T extends ReadonlyArray<infer U> ? ReadonlyArray<DeepPartial<U>> : T extends {} ? {
+    [K in keyof T]?: DeepPartial<T[K]>;
+} : Partial<T>;
+type KeysOfUnion<T> = T extends T ? keyof T : never;
+export type Exact<P, I extends P> = P extends Builtin ? P : P & {
+    [K in keyof P]: Exact<P[K], I[K]>;
+} & {
+    [K in Exclude<keyof I, KeysOfUnion<P>>]: never;
+};
+export interface MessageFns<T> {
+    encode(message: T, writer?: BinaryWriter): BinaryWriter;
+    decode(input: BinaryReader | Uint8Array, length?: number): T;
+    fromJSON(object: any): T;
+    toJSON(message: T): unknown;
+    create<I extends Exact<DeepPartial<T>, I>>(base?: I): T;
+    fromPartial<I extends Exact<DeepPartial<T>, I>>(object: I): T;
+}
+export {};

@@ -40,13 +40,13 @@ type PaymentLink struct {
 }
 
 type CreatePaymentLinkRequest struct {
-	Title       string          `json:"title" binding:"required"`
-	Description string          `json:"description"`
-	Amount      int64           `json:"amount"` // 0 allows customer to type amount
-	Currency    string          `json:"currency" binding:"required,len=3"`
-	LinkType    PaymentLinkType `json:"linkType"`
-	ExpiresInHours int          `json:"expiresInHours"`
-	RedirectURL string          `json:"redirectUrl"`
+	Title          string          `json:"title" binding:"required"`
+	Description    string          `json:"description"`
+	Amount         int64           `json:"amount"` // 0 allows customer to type amount
+	Currency       string          `json:"currency" binding:"required,currency"`
+	LinkType       PaymentLinkType `json:"linkType"`
+	ExpiresInHours int             `json:"expiresInHours"`
+	RedirectURL    string          `json:"redirectUrl"`
 }
 
 type PaymentLinkRepository interface {

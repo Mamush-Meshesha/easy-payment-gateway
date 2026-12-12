@@ -3,23 +3,39 @@ package integration
 import (
 	"context"
 	"log"
+
 	"payment-gateway/provider-service/internal/domain"
 )
 
-type MockProviderAdapter struct{}
+// MockProviderAdapter serves TEST payments only (the registry never gives it
+// LIVE traffic). Every operation succeeds immediately.
+type MockProviderAdapter struct{ noCallbacks }
 
 func NewMockProviderAdapter() domain.ProviderAdapter {
 	return &MockProviderAdapter{}
 }
 
-func (a *MockProviderAdapter) InitiatePayment(ctx context.Context, paymentID string, amount int64, currency string, environment string) (string, error) {
-	log.Printf("[MOCK PROVIDER] Initiating payment request for PaymentID=%s, Amount=%d, Currency=%s (Environment: %s)\n", paymentID, amount, currency, environment)
-	// Simulate success for mock provider
-	return "SUCCESS", nil // Could be PENDING to trigger webhook simulation
+func mockOK(op, ref string) (domain.Result, error) {
+	log.Printf("[MOCK PROVIDER] %s %s", op, ref)
+	return domain.Result{Status: domain.StatusSuccess, ExternalRef: "mock-" + ref}, nil
 }
 
-func (a *MockProviderAdapter) InitiateRefund(ctx context.Context, refundID string, amount int64, currency string, environment string) (string, error) {
-	log.Printf("[MOCK PROVIDER] Initiating refund request for RefundID=%s, Amount=%d, Currency=%s (Environment: %s)\n", refundID, amount, currency, environment)
-	// Simulate success for mock provider
-	return "SUCCESS", nil
+func (a *MockProviderAdapter) Collect(ctx context.Context, req domain.CollectRequest) (domain.Result, error) {
+	return mockOK("collect", req.Ref)
+}
+
+func (a *MockProviderAdapter) Payout(ctx context.Context, req domain.PayoutRequest) (domain.Result, error) {
+	return mockOK("payout", req.Ref)
+}
+
+func (a *MockProviderAdapter) Refund(ctx context.Context, req domain.RefundRequest) (domain.Result, error) {
+	return mockOK("refund", req.Ref)
+}
+
+func (a *MockProviderAdapter) QueryStatus(ctx context.Context, req domain.QueryRequest) (domain.Result, error) {
+	return mockOK("query", req.Ref)
+}
+
+func (a *MockProviderAdapter) Capabilities() domain.Capabilities {
+	return domain.Capabilities{Operations: []string{domain.OpCollect, domain.OpPayout, domain.OpRefund, domain.OpQuery}}
 }

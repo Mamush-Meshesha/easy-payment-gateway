@@ -1,0 +1,11 @@
+# The marketing site and docs may be indexed. Payer links (they carry payment and
+# merchant ids), sign-in and the signed-in app may not.
+User-agent: *
+Disallow: /checkout/
+Disallow: /pay/
+Disallow: /qr
+Disallow: /scan
+Disallow: /login
+Disallow: /invite/
+Disallow: /dashboard
+Disallow: /admin

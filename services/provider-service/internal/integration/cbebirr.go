@@ -11,10 +11,10 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"os"
-	"strings"
 	"time"
 
+	"payment-gateway/go-callbackauth"
+	"payment-gateway/go-money"
 	"payment-gateway/provider-service/internal/domain"
 )
 
@@ -32,34 +32,9 @@ type CBEBirrAdapter struct {
 	client *http.Client
 }
 
-func NewCBEBirrAdapter(baseURL, appID, appKey string) domain.ProviderAdapter {
-	if baseURL == "" || baseURL == "https://api.cbebirr.example" {
-		if envURL := os.Getenv("CBE_BIRR_BASE_URL"); envURL != "" {
-			baseURL = envURL
-		}
-	}
-	if appID == "" || appID == "app-id" {
-		if envAppID := os.Getenv("CBE_BIRR_APP_ID"); envAppID != "" {
-			appID = envAppID
-		}
-	}
-	if appKey == "" || appKey == "app-key" {
-		if envKey := os.Getenv("CBE_BIRR_APP_KEY"); envKey != "" {
-			appKey = envKey
-		}
-	}
-
-	return &CBEBirrAdapter{
-		config: CBEBirrConfig{
-			BaseURL:   baseURL,
-			AppID:     appID,
-			AppKey:    appKey,
-			ShortCode: os.Getenv("CBE_BIRR_SHORT_CODE"),
-			SecretKey: os.Getenv("CBE_BIRR_SECRET_KEY"),
-			NotifyURL: os.Getenv("CBE_BIRR_NOTIFY_URL"),
-		},
-		client: &http.Client{Timeout: 10 * time.Second},
-	}
+// NewCBEBirrAdapter builds the adapter from a validated config (CBEBirrConfigFromEnv).
+func NewCBEBirrAdapter(cfg CBEBirrConfig) domain.ProviderAdapter {
+	return &CBEBirrAdapter{config: cfg, client: &http.Client{Timeout: 10 * time.Second}}
 }
 
 // SignPayload generates an HMAC-SHA256 signature for CBE Birr requests
@@ -84,35 +59,40 @@ func VerifyCbeSignature(payload []byte, signature string, secret string) bool {
 	return hmac.Equal([]byte(expected), []byte(signature))
 }
 
-func (a *CBEBirrAdapter) InitiatePayment(ctx context.Context, paymentID string, amount int64, currency string, environment string) (string, error) {
-	log.Printf("[CBE BIRR] Initiating payment request for PaymentID=%s, Amount=%d, Currency=%s (Environment: %s)\n", paymentID, amount, currency, environment)
+// Collect submits a CBE Birr payment request. The result arrives as a signed
+// notification; ExternalRef is our order ID, which the notification carries.
+func (a *CBEBirrAdapter) Collect(ctx context.Context, cr domain.CollectRequest) (domain.Result, error) {
+	paymentID, amount, currency := cr.Ref, cr.Amount, cr.Currency
+	log.Printf("[CBE BIRR] Initiating payment request for PaymentID=%s, Amount=%d, Currency=%s (Environment: %s)\n", paymentID, amount, currency, cr.Environment)
 
-	if a.config.AppID == "" || a.config.AppID == "app-id" || a.config.AppID == "appID" || strings.Contains(a.config.BaseURL, "example") {
-		log.Println("[CBE BIRR] Credentials not configured or running against example mock. Simulating PENDING authorization flow.")
-		return "PENDING", nil
+	if a.config.AppID == "" {
+		return failed(fmt.Errorf("cbebirr not configured"))
 	}
 
-	amountStr := fmt.Sprintf("%.2f", float64(amount)/100.0)
+	amountStr, err := money.FormatMajor(amount, currency)
+	if err != nil {
+		return failed(err)
+	}
 	reqData := map[string]interface{}{
-		"appId":       a.config.AppID,
-		"shortCode":   a.config.ShortCode,
-		"orderId":     paymentID,
-		"amount":      amountStr,
-		"currency":    currency,
-		"notifyUrl":   a.config.NotifyURL,
-		"timestamp":   time.Now().Unix(),
+		"appId":     a.config.AppID,
+		"shortCode": a.config.ShortCode,
+		"orderId":   paymentID,
+		"amount":    amountStr,
+		"currency":  currency,
+		"notifyUrl": a.config.NotifyURL,
+		"timestamp": time.Now().Unix(),
 	}
 
 	reqBytes, err := json.Marshal(reqData)
 	if err != nil {
-		return "FAILED", fmt.Errorf("failed to serialize CBE request: %w", err)
+		return failed(fmt.Errorf("failed to serialize CBE request: %w", err))
 	}
 
 	signature := a.SignPayload(reqBytes)
 
 	req, err := http.NewRequestWithContext(ctx, "POST", a.config.BaseURL+"/api/v1/cbebirr/payment", bytes.NewBuffer(reqBytes))
 	if err != nil {
-		return "UNKNOWN", err
+		return failed(err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-CBE-Signature", signature)
@@ -121,24 +101,69 @@ func (a *CBEBirrAdapter) InitiatePayment(ctx context.Context, paymentID string, 
 	resp, err := a.client.Do(req)
 	if err != nil {
 		log.Printf("[CBE BIRR] Request error: %v", err)
-		return "UNKNOWN", err
+		return unknown(err)
 	}
 	defer resp.Body.Close()
 
 	body, _ := io.ReadAll(resp.Body)
 	log.Printf("[CBE BIRR] Response Status %d: %s", resp.StatusCode, string(body))
 
-	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusAccepted {
-		return "FAILED", fmt.Errorf("cbe birr returned HTTP %d", resp.StatusCode)
-	}
-
-	return "PENDING", nil
+	return asyncOutcome("cbe birr payment", resp.StatusCode, paymentID)
 }
 
-func (a *CBEBirrAdapter) InitiateRefund(ctx context.Context, refundID string, amount int64, currency string, environment string) (string, error) {
-	log.Printf("[CBE BIRR] Initiating refund request for RefundID=%s, Amount=%d, Currency=%s (Environment: %s)\n", refundID, amount, currency, environment)
-	if a.config.AppID == "" || a.config.AppID == "app-id" {
-		return "SUCCESS", nil
+// Refund, Payout and QueryStatus: no CBE Birr API for them is integrated, so
+// they are refused rather than reported as done.
+func (a *CBEBirrAdapter) Refund(ctx context.Context, req domain.RefundRequest) (domain.Result, error) {
+	log.Printf("[CBE BIRR] refund %s refused: refunds not supported by this integration", req.Ref)
+	return failed(domain.ErrNotSupported)
+}
+
+func (a *CBEBirrAdapter) Payout(ctx context.Context, req domain.PayoutRequest) (domain.Result, error) {
+	return failed(domain.ErrNotSupported)
+}
+
+func (a *CBEBirrAdapter) QueryStatus(ctx context.Context, req domain.QueryRequest) (domain.Result, error) {
+	return notSupported(req.Operation)
+}
+
+// VerifyCallback checks the HMAC-SHA256 signature, either in the X-CBE-Signature
+// header (over the raw body) or in the body's "signature" field (over the sorted
+// key=value string of the other fields).
+// TODO(immersion): confirm the exact scheme against CBE Birr's merchant API spec.
+func (a *CBEBirrAdapter) VerifyCallback(ctx context.Context, req domain.CallbackRequest) (domain.CallbackEvent, error) {
+	var ev domain.CallbackEvent
+	var fields map[string]any
+	if err := decodeJSON(req.Body, &fields); err != nil {
+		return ev, err
 	}
-	return "SUCCESS", nil
+	signed, signature := req.Body, req.Headers.Get("X-CBE-Signature")
+	if signature == "" {
+		signed, signature = []byte(callbackauth.SignString(fields, "signature")), text(fields["signature"])
+	}
+	if err := callbackauth.VerifyHMACHex(signed, signature, a.config.SecretKey); err != nil {
+		return ev, err
+	}
+	ev = domain.CallbackEvent{
+		Ref:         text(fields["orderId"]),
+		Status:      callbackStatus(text(fields["status"])),
+		ExternalRef: text(fields["cbeTransactionId"]),
+		PaidAmount:  text(fields["amount"]),
+		Currency:    text(fields["currency"]),
+	}
+	return ev, nil
+}
+
+func (a *CBEBirrAdapter) CallbackAck() domain.CallbackAck {
+	return domain.CallbackAck{
+		Accepted: map[string]any{"resultCode": "0", "resultMsg": "SUCCESS"},
+		Rejected: map[string]any{"resultCode": "1", "resultMsg": "rejected"},
+	}
+}
+
+func (a *CBEBirrAdapter) Capabilities() domain.Capabilities {
+	return domain.Capabilities{
+		Operations: []string{domain.OpCollect},
+		Schemes:    []string{"cbe_birr_et"}, Countries: []string{"ET"}, Currencies: []string{"ETB"},
+		Async: true,
+	}
 }

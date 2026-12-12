@@ -48,7 +48,7 @@ PAYMENT_RES=$(curl -s -X POST "$GATEWAY_URL/payments" \
     "amount": 1000,
     "currency": "USD",
     "providerId": "'"$PROVIDER_ID"'",
-    "paymentMethod": "MOBILE_MONEY",
+    "paymentMethod": "TELEBIRR",
     "merchantReference": "ref-'$(uuidgen)'"
   }')
 echo "DEBUG PAYMENT_RES: $PAYMENT_RES"
@@ -83,7 +83,7 @@ PAYMENT_RES_FAIL=$(curl -s -X POST "$GATEWAY_URL/payments" \
     "amount": 2000,
     "currency": "USD",
     "providerId": "'"$PROVIDER_ID"'",
-    "paymentMethod": "MOBILE_MONEY",
+    "paymentMethod": "TELEBIRR",
     "merchantReference": "ref-'$(uuidgen)'"
   }')
 PAYMENT_ID_FAIL=$(echo $PAYMENT_RES_FAIL | grep -o '"id":"[^"]*' | cut -d'"' -f4)

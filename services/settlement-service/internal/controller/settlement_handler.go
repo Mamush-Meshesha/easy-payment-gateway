@@ -2,9 +2,11 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
+	"payment-gateway/settlement-service/internal/domain"
 	"payment-gateway/settlement-service/internal/service"
 	"strconv"
 	"time"
@@ -22,25 +24,21 @@ func NewSettlementHandler(svc service.SettlementService) *SettlementHandler {
 	return &SettlementHandler{svc: svc}
 }
 
-func (h *SettlementHandler) RegisterRoutes(r *gin.Engine) {
-	// Internal cluster routes
-	internal := r.Group("/internal/settlements")
+// InternalCallers are the services allowed to call the internal settlement API
+// (manual domestic withdrawals and statements are triggered from the admin console).
+var InternalCallers = []string{"admin-service"}
+
+// RegisterInternalRoutes mounts the settlement API on the internal mTLS
+// listener. Every route needs a verified client certificate whose SPIFFE
+// identity is in InternalCallers. There is no public settlement route.
+func (h *SettlementHandler) RegisterInternalRoutes(r *gin.Engine) {
+	internal := r.Group("/internal/settlements", RequireServiceIdentity(InternalCallers...))
 	{
 		internal.POST("/trigger", h.HandleTriggerSettlement)
 		internal.POST("/calculate", h.HandleCalculateSettlement)
 		internal.GET("/:id", h.HandleGetSettlement)
-		internal.GET("/:id/statement", h.HandleGenerateStatement)
+		internal.GET("/statement", h.HandleGenerateStatement)
 		internal.GET("", h.HandleListSettlements)
-	}
-
-	// Public API Gateway routes (prefixed /api/v1/settlements)
-	apiV1 := r.Group("/api/v1/settlements")
-	{
-		apiV1.POST("/trigger", h.HandleTriggerSettlement)
-		apiV1.POST("/calculate", h.HandleCalculateSettlement)
-		apiV1.GET("/:id", h.HandleGetSettlement)
-		apiV1.GET("/:id/statement", h.HandleGenerateStatement)
-		apiV1.GET("", h.HandleListSettlements)
 	}
 }
 
@@ -72,6 +70,10 @@ func (h *SettlementHandler) HandleTriggerSettlement(c *gin.Context) {
 	payout, err := h.svc.CreateSettlement(ctx, merchantID, req.Currency, req.Amount, req.IdempotencyKey)
 	if err != nil {
 		log.Printf("[SettlementHandler] CreateSettlement failed: %v", err)
+		if errors.Is(err, domain.ErrOwedToPayments) {
+			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("failed to create settlement: %v", err)})
 		return
 	}
@@ -161,14 +163,39 @@ func (h *SettlementHandler) HandleListSettlements(c *gin.Context) {
 }
 
 type CalculateSettlementRequest struct {
-	MerchantID  string   `json:"merchantId" binding:"required"`
-	Currency    string   `json:"currency" binding:"required,len=3"`
-	ReserveRate *float64 `json:"reserveRate"`
-	PeriodStart *string  `json:"periodStart"`
-	PeriodEnd   *string  `json:"periodEnd"`
+	MerchantID  string `json:"merchantId" form:"merchantId" binding:"required"`
+	Currency    string `json:"currency" form:"currency" binding:"required,len=3"`
+	PeriodStart string `json:"periodStart" form:"periodStart" binding:"required"` // RFC 3339, inclusive
+	PeriodEnd   string `json:"periodEnd" form:"periodEnd" binding:"required"`     // RFC 3339, exclusive
 }
 
-// HandleCalculateSettlement executes the net settlement calculation formula
+// parsePeriod reads a period request; a bad value is a 400, never a default.
+func parsePeriod(req CalculateSettlementRequest) (uuid.UUID, time.Time, time.Time, error) {
+	merchantID, err := uuid.Parse(req.MerchantID)
+	if err != nil {
+		return uuid.Nil, time.Time{}, time.Time{}, fmt.Errorf("invalid merchantId")
+	}
+	start, err1 := time.Parse(time.RFC3339, req.PeriodStart)
+	end, err2 := time.Parse(time.RFC3339, req.PeriodEnd)
+	if err1 != nil || err2 != nil || !start.Before(end) {
+		return uuid.Nil, time.Time{}, time.Time{}, fmt.Errorf("periodStart and periodEnd must be RFC 3339 times with start before end")
+	}
+	return merchantID, start, end, nil
+}
+
+// settlementErrorStatus: missing configuration is 422, anything else 500.
+func settlementErrorStatus(err error) int {
+	switch {
+	case errors.Is(err, domain.ErrNoTaxRate), errors.Is(err, domain.ErrNoMerchantCountry):
+		return http.StatusUnprocessableEntity
+	case errors.Is(err, service.ErrInvalidPeriod):
+		return http.StatusBadRequest
+	default:
+		return http.StatusInternalServerError
+	}
+}
+
+// HandleCalculateSettlement returns the merchant's ledger figures for a period.
 // POST /internal/settlements/calculate
 func (h *SettlementHandler) HandleCalculateSettlement(c *gin.Context) {
 	var req CalculateSettlementRequest
@@ -176,62 +203,40 @@ func (h *SettlementHandler) HandleCalculateSettlement(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request: " + err.Error()})
 		return
 	}
-
-	merchantID, err := uuid.Parse(req.MerchantID)
+	merchantID, start, end, err := parsePeriod(req)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid merchantId format"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-
-	reserveRate := 0.05
-	if req.ReserveRate != nil && *req.ReserveRate >= 0.0 {
-		reserveRate = *req.ReserveRate
-	}
-
-	periodEnd := time.Now().UTC()
-	periodStart := periodEnd.AddDate(0, 0, -1) // T-1 default
-
-	if req.PeriodStart != nil && *req.PeriodStart != "" {
-		if t, err := time.Parse(time.RFC3339, *req.PeriodStart); err == nil {
-			periodStart = t
-		}
-	}
-	if req.PeriodEnd != nil && *req.PeriodEnd != "" {
-		if t, err := time.Parse(time.RFC3339, *req.PeriodEnd); err == nil {
-			periodEnd = t
-		}
-	}
-
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 	defer cancel()
-
-	calc, err := h.svc.CalculateSettlement(ctx, merchantID, req.Currency, periodStart, periodEnd, reserveRate)
+	calc, err := h.svc.CalculateSettlement(ctx, merchantID, req.Currency, start, end)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("failed to calculate settlement: %v", err)})
+		c.JSON(settlementErrorStatus(err), gin.H{"error": fmt.Sprintf("failed to calculate settlement: %v", err)})
 		return
 	}
-
 	c.JSON(http.StatusOK, gin.H{"calculation": calc})
 }
 
-// HandleGenerateStatement creates itemized statement metadata
-// GET /internal/settlements/:id/statement
+// HandleGenerateStatement returns the statement for a period.
+// GET /internal/settlements/statement?merchantId=&currency=&periodStart=&periodEnd=
 func (h *SettlementHandler) HandleGenerateStatement(c *gin.Context) {
-	idStr := c.Param("id")
-	id, err := uuid.Parse(idStr)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid payout ID"})
+	var req CalculateSettlementRequest
+	if err := c.ShouldBindQuery(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request: " + err.Error()})
 		return
 	}
-
+	merchantID, start, end, err := parsePeriod(req)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 	defer cancel()
-
-	stmt, err := h.svc.GenerateStatement(ctx, id)
+	stmt, err := h.svc.GenerateStatement(ctx, merchantID, req.Currency, start, end)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("failed to generate statement: %v", err)})
+		c.JSON(settlementErrorStatus(err), gin.H{"error": fmt.Sprintf("failed to generate statement: %v", err)})
 		return
 	}
-
 	c.JSON(http.StatusOK, gin.H{"statement": stmt})
 }

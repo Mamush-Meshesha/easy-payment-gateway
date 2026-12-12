@@ -82,8 +82,11 @@ replace payment-gateway/go-grpc-auth => ../../packages/go-grpc-auth
 replace payment-gateway/ledger-service => ../ledger-service
 
 require (
+	payment-gateway/go-money v0.0.0-00010101000000-000000000000
 	payment-gateway/go-observability v0.0.0-00010101000000-000000000000
 	payment-gateway/ledger-service v0.0.0-00010101000000-000000000000
 )
 
 replace payment-gateway/go-observability => ../../packages/go-observability
+
+replace payment-gateway/go-money => ../../packages/go-money

@@ -1,0 +1,23 @@
+[
+  {
+    "name": "central-bank",
+    "url": "https://api.central-bank.example/v1/rates",
+    "every": "1h",
+    "observedAt": { "path": "data[0].date", "layout": "2006-01-02" },
+    "rates": [
+      { "pair": "USD_ETB", "paths": ["data[code=USD].buying", "data[code=USD].selling"] },
+      { "pair": "JPY_ETB", "paths": ["data[code=JPY].buying", "data[code=JPY].selling"], "per": 100 }
+    ]
+  },
+  {
+    "name": "aggregator",
+    "url": "https://api.aggregator.example/latest?base=USD",
+    "every": "15m",
+    "headers": { "Authorization": "Bearer ${FX_AGGREGATOR_KEY}" },
+    "observedAt": { "path": "timestamp", "layout": "unix" },
+    "rates": [
+      { "pair": "USD_ETB", "paths": ["rates.ETB"] },
+      { "pair": "KES_USD", "paths": ["rates.KES"], "inverse": true }
+    ]
+  }
+]

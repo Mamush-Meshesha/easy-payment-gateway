@@ -1,6 +1,8 @@
 package grpcauth
 
 import (
+	"os"
+
 	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"google.golang.org/grpc"
 )
@@ -43,4 +45,20 @@ func NewSecureClientOptions(
 		grpc.WithTransportCredentials(creds),
 		grpc.WithStatsHandler(otelgrpc.NewClientHandler()),
 	}, nil
+}
+
+// NewServerFromEnv builds the gRPC server every service uses: mTLS from
+// MTLS_CA_CERT / MTLS_SERVER_CERT / MTLS_SERVER_KEY with the policy enforced.
+// Missing or unreadable certificates are an error. Plaintext is used only when
+// InsecureAllowed() (development), and then without SPIFFE identities.
+func NewServerFromEnv(policy PolicyFunc, opts ...grpc.ServerOption) (*grpc.Server, error) {
+	creds, err := LoadServerTLSCredentials(os.Getenv("MTLS_CA_CERT"), os.Getenv("MTLS_SERVER_CERT"), os.Getenv("MTLS_SERVER_KEY"))
+	if err != nil {
+		return nil, err
+	}
+	if os.Getenv("MTLS_CA_CERT") == "" {
+		// InsecureAllowed() was true, or LoadServerTLSCredentials would have failed.
+		return grpc.NewServer(append(opts, grpc.Creds(creds), grpc.UnaryInterceptor(InsecureInterceptor()))...), nil
+	}
+	return grpc.NewServer(append(opts, grpc.Creds(creds), grpc.UnaryInterceptor(AuthInterceptor(policy)))...), nil
 }

@@ -83,17 +83,24 @@ func (c *MerchantEventsConsumer) Start(ctx context.Context) {
 				continue
 			}
 
-			if event.NewStatus == "SUSPENDED" {
-				merchantID, err := uuid.Parse(event.MerchantID)
-				if err != nil {
-					log.Printf("Invalid merchant ID format: %v", err)
-					continue
-				}
-
+			merchantID, err := uuid.Parse(event.MerchantID)
+			if err != nil {
+				log.Printf("Invalid merchant ID format: %v", err)
+				continue
+			}
+			switch {
+			case event.NewStatus == "SUSPENDED":
 				if err := c.service.FreezeAccounts(ctx, merchantID); err != nil {
 					log.Printf("Failed to freeze accounts for merchant %s: %v", merchantID, err)
 				} else {
 					log.Printf("Successfully froze accounts for suspended merchant %s", merchantID)
+				}
+			case event.NewStatus == "ACTIVE" && event.PreviousStatus == "SUSPENDED":
+				// Reactivation lifts the freeze the suspension put on.
+				if err := c.service.UnfreezeAccounts(ctx, merchantID); err != nil {
+					log.Printf("Failed to unfreeze accounts for merchant %s: %v", merchantID, err)
+				} else {
+					log.Printf("Unfroze accounts for reactivated merchant %s", merchantID)
 				}
 			}
 		}

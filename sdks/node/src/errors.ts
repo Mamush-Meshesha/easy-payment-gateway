@@ -1,3 +1,5 @@
+import type { CreatePaymentResponse } from './types';
+
 export class GatewayError extends Error {
   public readonly code: string;
   public readonly reference?: string;
@@ -35,5 +37,16 @@ export class ValidationError extends GatewayError {
   constructor(message: string, code: string = 'validation_failed', reference?: string) {
     super(message, code, reference);
     this.name = 'ValidationError';
+  }
+}
+
+/** The payment was created but the provider declined it (HTTP 422, status FAILED). */
+export class PaymentFailedError extends GatewayError {
+  public readonly payment: CreatePaymentResponse;
+
+  constructor(payment: CreatePaymentResponse) {
+    super(payment.reason || 'The payment failed', 'payment_failed');
+    this.name = 'PaymentFailedError';
+    this.payment = payment;
   }
 }

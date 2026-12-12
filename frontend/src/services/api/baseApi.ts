@@ -1,87 +1,50 @@
-import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
+import { createApi } from '@reduxjs/toolkit/query/react';
 import type { BaseQueryFn, FetchArgs, FetchBaseQueryError } from '@reduxjs/toolkit/query/react';
-import type { RootState } from '../../store/store';
-import { logout, setCredentials } from '../../store/slices/authSlice';
-// Base fetch query with automatic Authorization header injection
-const baseQuery = fetchBaseQuery({
-  baseUrl: import.meta.env.VITE_API_BASE_URL ? `${import.meta.env.VITE_API_BASE_URL}/api/v1` : '/api/v1',
-  prepareHeaders: (headers, { getState }) => {
-    const token = (getState() as RootState).auth.accessToken;
-    const user = (getState() as RootState).auth.user;
-    if (token) {
-      headers.set('Authorization', `Bearer ${token}`);
-    }
-    if (user?.merchantId) {
-      headers.set('X-Merchant-Id', user.merchantId);
-    }
-    // Set a correlation ID if not present
-    if (!headers.has('X-Request-ID')) {
-      headers.set('X-Request-ID', `req_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`);
-    }
-    return headers;
-  },
-  timeout: 10000, // 10s default timeout
-});
+import { http, readBody } from '@/lib/http';
 
-let refreshPromise: Promise<any> | null = null;
+const API_PREFIX = '/api/v1';
+const REQUEST_TIMEOUT_MS = 10_000;
 
-// Custom base query to handle 401 Unauthorized globally
-const baseQueryWithReauth: BaseQueryFn<
-  string | FetchArgs,
-  unknown,
-  FetchBaseQueryError
-> = async (args, api, extraOptions) => {
-  let result = await baseQuery(args, api, extraOptions);
-
-  if (result.error && result.error.status === 401) {
-    const state = api.getState() as RootState;
-    const refreshToken = state.auth.refreshToken;
-
-    if (refreshToken) {
-      if (!refreshPromise) {
-        const refreshUrl = import.meta.env.VITE_API_BASE_URL ? `${import.meta.env.VITE_API_BASE_URL}/api/v1/auth/refresh` : '/api/v1/auth/refresh';
-        refreshPromise = fetch(refreshUrl, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ refreshToken }),
-        }).then(res => {
-          if (!res.ok) throw new Error('Refresh failed');
-          return res.json();
-        }).finally(() => {
-          refreshPromise = null;
-        });
-      }
-
-      try {
-        const refreshResult = await refreshPromise;
-        if (refreshResult && refreshResult.accessToken) {
-          api.dispatch(setCredentials({
-            user: state.auth.user!,
-            accessToken: refreshResult.accessToken,
-            refreshToken: refreshResult.refreshToken || refreshToken,
-          }));
-          // Retry the initial query
-          result = await baseQuery(args, api, extraOptions);
-        } else {
-          api.dispatch(logout());
-        }
-      } catch (err) {
-        api.dispatch(logout());
-      }
-    } else {
-      api.dispatch(logout());
-    }
+function withQuery(url: string, params?: Record<string, unknown>) {
+  if (!params) return url;
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== null && v !== '') q.append(k, String(v));
   }
+  const s = q.toString();
+  return s ? `${url}${url.includes('?') ? '&' : '?'}${s}` : url;
+}
 
-  return result;
+/**
+ * RTK Query transport. Auth, tenant headers and the 401 refresh live in
+ * lib/http.ts; this only adapts its answer to RTK Query's result shape.
+ */
+const httpBaseQuery: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryError> = async (args, api) => {
+  const { url, params, body, headers, method = 'GET' } = typeof args === 'string' ? { url: args } as FetchArgs : args;
+  const h = new Headers(headers as HeadersInit | undefined);
+  if (!h.has('X-Request-ID')) h.set('X-Request-ID', crypto.randomUUID());
+
+  try {
+    const res = await http(withQuery(`${API_PREFIX}${url}`, params), {
+      method,
+      headers: h,
+      body: body === undefined || body instanceof FormData || body instanceof Blob ? body : JSON.stringify(body),
+      signal: AbortSignal.any([api.signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]),
+    });
+    const data = await readBody(res);
+    return res.ok ? { data } : { error: { status: res.status, data } };
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'TimeoutError') {
+      return { error: { status: 'TIMEOUT_ERROR', error: 'Request timed out' } };
+    }
+    return { error: { status: 'FETCH_ERROR', error: e instanceof Error ? e.message : String(e) } };
+  }
 };
 
-// Global API Slice. Feature slices will inject their endpoints here.
+// Global API slice. Feature slices inject their endpoints here.
 export const baseApi = createApi({
   reducerPath: 'api',
-  baseQuery: baseQueryWithReauth,
-  tagTypes: ['Payment', 'Merchant', 'Webhook', 'ApiKey', 'Refund', 'Settlement'],
+  baseQuery: httpBaseQuery,
+  tagTypes: ['Payment', 'Merchant', 'Webhook', 'WebhookDelivery', 'ApiKey', 'Refund', 'Dispute', 'Settlement', 'PayoutDestination', 'PaymentMethod', 'Team', 'Kyc', 'Provider', 'Corridor', 'FxRate', 'FxPosition', 'Reconciliation', 'KpiBaseline', 'RiskRule', 'RiskDecision', 'Price', 'Country'],
   endpoints: () => ({}),
 });

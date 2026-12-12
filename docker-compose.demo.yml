@@ -1,0 +1,24 @@
+# Demo overlay: the EAG-03 cross-border demo (ETB -> KES) on sandbox adapters.
+#   docker compose -f docker-compose.yml -f docker-compose.demo.yml up -d
+#   scripts/demo/cross-border-demo.sh
+# Only non-secret settings. Everything here is TEST-only: sandbox providers can
+# never serve LIVE payments, and payouts go to the mock/sandboxes.
+services:
+  redis:
+    # Publish on 6380 so the demo runs beside a host Redis on 6379
+    # (services use redis:6379 inside the network either way).
+    ports: !override
+      - "${DEMO_REDIS_PORT:-6380}:6379"
+  provider-service:
+    environment:
+      # Simulated schemes, labelled SANDBOX in the demo: Ethiopia collects ETB,
+      # Kenya pays out KES. code:country:currency:feeBps (fee = simulated provider cost).
+      SANDBOX_PROVIDERS: ${DEMO_SANDBOX_PROVIDERS:-sandbox_et:ET:ETB:100,sandbox_ke:KE:KES:150}
+  fx-service:
+    environment:
+      FX_SPREAD_BPS: ${FX_SPREAD_BPS:-180}
+      FX_MAX_RATE_AGE: ${FX_MAX_RATE_AGE:-24h}
+      FX_LOCK_TTL: ${FX_LOCK_TTL:-15m}
+  settlement-service:
+    environment:
+      PAYOUT_ENVIRONMENT: TEST

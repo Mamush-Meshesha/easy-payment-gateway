@@ -6,6 +6,89 @@ option go_package = "payment-gateway/pricing-service/pb";
 
 service PricingService {
     rpc CalculateFee(CalculateFeeRequest) returns (CalculateFeeResponse);
+
+    // Price list administration (admin-service only). Every change is
+    // recorded in the price history with the admin who made it.
+    rpc ListPrices(ListPricesRequest) returns (ListPricesResponse);
+    rpc CreatePrice(CreatePriceRequest) returns (Price);
+    rpc UpdatePrice(UpdatePriceRequest) returns (Price);
+    rpc DeletePrice(DeletePriceRequest) returns (DeletePriceResponse);
+    rpc ListPriceChanges(ListPriceChangesRequest) returns (ListPriceChangesResponse);
+}
+
+// One row of the price list. merchant_id "" = platform default for the
+// currency; payment_method "" = every method; min_volume = volume tier
+// (rolling volume in minor units at which the row starts to apply).
+message Price {
+    string id = 1;
+    string merchant_id = 2;
+    string currency = 3;
+    string payment_method = 4;
+    int64 min_volume = 5;
+    int64 rate_bps = 6;   // 1 bp = 0.01%
+    int64 fixed_fee = 7;  // minor units of currency
+    int64 updated_at = 8; // unix ms
+    string updated_by = 9;
+}
+
+message ListPricesRequest {
+    string currency = 1;     // "" = all
+    string merchant_id = 2;  // "" = all
+}
+
+message ListPricesResponse {
+    repeated Price prices = 1;
+}
+
+// The scope (merchant, currency, method, tier) identifies a row and cannot be
+// changed; delete the row and create another instead.
+message CreatePriceRequest {
+    string merchant_id = 1;
+    string currency = 2;
+    string payment_method = 3;
+    int64 min_volume = 4;
+    int64 rate_bps = 5;
+    int64 fixed_fee = 6;
+    string actor_id = 7;
+    string reason = 8;
+}
+
+message UpdatePriceRequest {
+    string id = 1;
+    int64 rate_bps = 2;
+    int64 fixed_fee = 3;
+    string actor_id = 4;
+    string reason = 5;
+}
+
+message DeletePriceRequest {
+    string id = 1;
+    string actor_id = 2;
+    string reason = 3;
+}
+
+message DeletePriceResponse {}
+
+message ListPriceChangesRequest {
+    string currency = 1; // "" = all
+    int32 limit = 2;     // newest first; default 50, at most 200
+}
+
+// before / after: the row as it was and as it became; unset for a create /
+// delete respectively.
+message PriceChange {
+    string id = 1;
+    string price_id = 2;
+    string action = 3; // CREATE | UPDATE | DELETE
+    Price before = 4;
+    Price after = 5;
+    string actor_id = 6;
+    string reason = 7;
+    int64 changed_at = 8; // unix ms
+}
+
+message ListPriceChangesResponse {
+    repeated PriceChange changes = 1;
 }
 
 message CalculateFeeRequest {
@@ -13,6 +96,9 @@ message CalculateFeeRequest {
     string payment_method = 2;
     int64 amount = 3;
     string currency = 4;
+    // The merchant's succeeded volume in this currency over the caller's
+    // rolling window (minor units); selects the volume tier.
+    int64 rolling_volume = 5;
 }
 
 message CalculateFeeResponse {

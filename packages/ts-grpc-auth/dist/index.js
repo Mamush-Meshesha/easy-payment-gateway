@@ -38,6 +38,11 @@ exports.serializeRequestContext = serializeRequestContext;
 exports.deserializeRequestContext = deserializeRequestContext;
 exports.requireMerchant = requireMerchant;
 exports.extractIdentity = extractIdentity;
+exports.insecureGrpcAllowed = insecureGrpcAllowed;
+exports.serverCredentialsFromEnv = serverCredentialsFromEnv;
+exports.clientCredentialsFromEnv = clientCredentialsFromEnv;
+exports.readPem = readPem;
+exports.pemAvailable = pemAvailable;
 exports.createServerCredentials = createServerCredentials;
 exports.createClientCredentials = createClientCredentials;
 exports.applyAuthInterceptor = applyAuthInterceptor;
@@ -91,6 +96,11 @@ function requireMerchant(reqCtx, targetMerchantId) {
 function extractIdentity(call) {
     const socket = call.call?.stream?.session?.socket;
     if (!socket || typeof socket.getPeerCertificate !== 'function') {
+        // Without TLS there is no proof of who is calling: a caller name in the
+        // metadata is only trusted in an explicitly allowed development setup.
+        if (!insecureGrpcAllowed()) {
+            throw new Error('mTLS is required: the connection has no client certificate');
+        }
         const reqCtx = deserializeRequestContext(call.metadata);
         if (reqCtx && reqCtx.callerService) {
             return {
@@ -133,19 +143,68 @@ function extractIdentity(call) {
     };
 }
 // ─── TLS Credential Factories ─────────────────────────────────────────────────
+/**
+ * Plaintext gRPC is allowed only with ALLOW_INSECURE_GRPC=true outside staging
+ * and production (ENVIRONMENT or NODE_ENV). Anything else needs mTLS, so a
+ * missing setting can never turn TLS off. Same rule as go-grpc-auth.
+ */
+function insecureGrpcAllowed() {
+    if (process.env.ALLOW_INSECURE_GRPC !== 'true')
+        return false;
+    const env = (process.env.ENVIRONMENT || process.env.NODE_ENV || '').toLowerCase();
+    return env !== 'production' && env !== 'staging';
+}
+const TLS_REQUIRED = 'gRPC mTLS certificates are required (MTLS_CA_CERT, MTLS_SERVER_CERT, MTLS_SERVER_KEY), or ALLOW_INSECURE_GRPC=true outside staging/production';
+function certPaths() {
+    const ca = process.env.MTLS_CA_CERT;
+    const cert = process.env.MTLS_CLIENT_CERT || process.env.MTLS_SERVER_CERT;
+    const key = process.env.MTLS_CLIENT_KEY || process.env.MTLS_SERVER_KEY;
+    return ca && cert && key ? [ca, cert, key] : null;
+}
+/** Server credentials from MTLS_* env. Throws when certificates are missing or unreadable, unless plaintext is allowed. */
+function serverCredentialsFromEnv() {
+    const ca = process.env.MTLS_CA_CERT;
+    const cert = process.env.MTLS_SERVER_CERT;
+    const key = process.env.MTLS_SERVER_KEY;
+    if (ca && cert && key)
+        return createServerCredentials(ca, cert, key);
+    if (insecureGrpcAllowed())
+        return grpc.ServerCredentials.createInsecure();
+    throw new Error(TLS_REQUIRED);
+}
+/** Client credentials from MTLS_* env. Throws when certificates are missing or unreadable, unless plaintext is allowed. */
+function clientCredentialsFromEnv() {
+    const paths = certPaths();
+    if (paths)
+        return createClientCredentials(...paths);
+    if (insecureGrpcAllowed())
+        return grpc.credentials.createInsecure();
+    throw new Error(TLS_REQUIRED);
+}
+/**
+ * PEM data from an MTLS_* setting: a file path (local, docker compose) or the
+ * PEM itself (ECS injects it from Secrets Manager), told apart by the header.
+ */
+function readPem(pathOrPem) {
+    return pathOrPem.trimStart().startsWith('-----BEGIN ') ? Buffer.from(pathOrPem) : fs.readFileSync(pathOrPem);
+}
+/** True when the setting holds PEM contents or names an existing file. */
+function pemAvailable(pathOrPem) {
+    return !!pathOrPem && (pathOrPem.trimStart().startsWith('-----BEGIN ') || fs.existsSync(pathOrPem));
+}
 function createServerCredentials(caCertPath, serverCertPath, serverKeyPath) {
-    const caCert = fs.readFileSync(caCertPath);
-    const serverCert = fs.readFileSync(serverCertPath);
-    const serverKey = fs.readFileSync(serverKeyPath);
+    const caCert = readPem(caCertPath);
+    const serverCert = readPem(serverCertPath);
+    const serverKey = readPem(serverKeyPath);
     return grpc.ServerCredentials.createSsl(caCert, [{
             cert_chain: serverCert,
             private_key: serverKey
         }], true);
 }
 function createClientCredentials(caCertPath, clientCertPath, clientKeyPath) {
-    const caCert = fs.readFileSync(caCertPath);
-    const clientCert = fs.readFileSync(clientCertPath);
-    const clientKey = fs.readFileSync(clientKeyPath);
+    const caCert = readPem(caCertPath);
+    const clientCert = readPem(clientCertPath);
+    const clientKey = readPem(clientKeyPath);
     return grpc.credentials.createSsl(caCert, clientKey, clientCert);
 }
 // ─── Interceptor ─────────────────────────────────────────────────────────────
@@ -160,10 +219,8 @@ function applyAuthInterceptor(handler, policy, fullMethod) {
             return;
         }
         if (!policy(identity, fullMethod)) {
-            if (identity.serviceName === 'insecure-caller' && (!process.env.MTLS_SERVER_CERT || !process.env.MTLS_CA_CERT)) {
-                // Fallback for staging/dev environments running without mutual TLS
-            }
-            else {
+            // An unidentified caller is let through only in an allowed plaintext dev setup.
+            if (!(identity.serviceName === 'insecure-caller' && insecureGrpcAllowed())) {
                 callback({ code: grpc.status.PERMISSION_DENIED, message: `service ${identity.serviceName} is not authorized to call ${fullMethod}` }, null);
                 return;
             }

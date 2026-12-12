@@ -23,6 +23,8 @@ const (
 	PaymentReadService_GetPayment_FullMethodName              = "/payment_read.PaymentReadService/GetPayment"
 	PaymentReadService_GetPaymentStatusHistory_FullMethodName = "/payment_read.PaymentReadService/GetPaymentStatusHistory"
 	PaymentReadService_GetRefunds_FullMethodName              = "/payment_read.PaymentReadService/GetRefunds"
+	PaymentReadService_GetPaymentStats_FullMethodName         = "/payment_read.PaymentReadService/GetPaymentStats"
+	PaymentReadService_GetCorridorPayments_FullMethodName     = "/payment_read.PaymentReadService/GetCorridorPayments"
 )
 
 // PaymentReadServiceClient is the client API for PaymentReadService service.
@@ -37,6 +39,10 @@ type PaymentReadServiceClient interface {
 	GetPayment(ctx context.Context, in *GetPaymentRequest, opts ...grpc.CallOption) (*GetPaymentResponse, error)
 	GetPaymentStatusHistory(ctx context.Context, in *GetPaymentStatusHistoryRequest, opts ...grpc.CallOption) (*GetPaymentStatusHistoryResponse, error)
 	GetRefunds(ctx context.Context, in *GetRefundsRequest, opts ...grpc.CallOption) (*GetRefundsResponse, error)
+	GetPaymentStats(ctx context.Context, in *GetPaymentStatsRequest, opts ...grpc.CallOption) (*GetPaymentStatsResponse, error)
+	// Cross-border payments collected in a range, measured for the corridor KPIs.
+	// Platform-wide: super admins only.
+	GetCorridorPayments(ctx context.Context, in *GetCorridorPaymentsRequest, opts ...grpc.CallOption) (*GetCorridorPaymentsResponse, error)
 }
 
 type paymentReadServiceClient struct {
@@ -87,6 +93,26 @@ func (c *paymentReadServiceClient) GetRefunds(ctx context.Context, in *GetRefund
 	return out, nil
 }
 
+func (c *paymentReadServiceClient) GetPaymentStats(ctx context.Context, in *GetPaymentStatsRequest, opts ...grpc.CallOption) (*GetPaymentStatsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetPaymentStatsResponse)
+	err := c.cc.Invoke(ctx, PaymentReadService_GetPaymentStats_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *paymentReadServiceClient) GetCorridorPayments(ctx context.Context, in *GetCorridorPaymentsRequest, opts ...grpc.CallOption) (*GetCorridorPaymentsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetCorridorPaymentsResponse)
+	err := c.cc.Invoke(ctx, PaymentReadService_GetCorridorPayments_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // PaymentReadServiceServer is the server API for PaymentReadService service.
 // All implementations must embed UnimplementedPaymentReadServiceServer
 // for forward compatibility.
@@ -99,6 +125,10 @@ type PaymentReadServiceServer interface {
 	GetPayment(context.Context, *GetPaymentRequest) (*GetPaymentResponse, error)
 	GetPaymentStatusHistory(context.Context, *GetPaymentStatusHistoryRequest) (*GetPaymentStatusHistoryResponse, error)
 	GetRefunds(context.Context, *GetRefundsRequest) (*GetRefundsResponse, error)
+	GetPaymentStats(context.Context, *GetPaymentStatsRequest) (*GetPaymentStatsResponse, error)
+	// Cross-border payments collected in a range, measured for the corridor KPIs.
+	// Platform-wide: super admins only.
+	GetCorridorPayments(context.Context, *GetCorridorPaymentsRequest) (*GetCorridorPaymentsResponse, error)
 	mustEmbedUnimplementedPaymentReadServiceServer()
 }
 
@@ -120,6 +150,12 @@ func (UnimplementedPaymentReadServiceServer) GetPaymentStatusHistory(context.Con
 }
 func (UnimplementedPaymentReadServiceServer) GetRefunds(context.Context, *GetRefundsRequest) (*GetRefundsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetRefunds not implemented")
+}
+func (UnimplementedPaymentReadServiceServer) GetPaymentStats(context.Context, *GetPaymentStatsRequest) (*GetPaymentStatsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetPaymentStats not implemented")
+}
+func (UnimplementedPaymentReadServiceServer) GetCorridorPayments(context.Context, *GetCorridorPaymentsRequest) (*GetCorridorPaymentsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetCorridorPayments not implemented")
 }
 func (UnimplementedPaymentReadServiceServer) mustEmbedUnimplementedPaymentReadServiceServer() {}
 func (UnimplementedPaymentReadServiceServer) testEmbeddedByValue()                            {}
@@ -214,6 +250,42 @@ func _PaymentReadService_GetRefunds_Handler(srv interface{}, ctx context.Context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _PaymentReadService_GetPaymentStats_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetPaymentStatsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PaymentReadServiceServer).GetPaymentStats(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PaymentReadService_GetPaymentStats_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PaymentReadServiceServer).GetPaymentStats(ctx, req.(*GetPaymentStatsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PaymentReadService_GetCorridorPayments_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetCorridorPaymentsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PaymentReadServiceServer).GetCorridorPayments(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PaymentReadService_GetCorridorPayments_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PaymentReadServiceServer).GetCorridorPayments(ctx, req.(*GetCorridorPaymentsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // PaymentReadService_ServiceDesc is the grpc.ServiceDesc for PaymentReadService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -236,6 +308,14 @@ var PaymentReadService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetRefunds",
 			Handler:    _PaymentReadService_GetRefunds_Handler,
+		},
+		{
+			MethodName: "GetPaymentStats",
+			Handler:    _PaymentReadService_GetPaymentStats_Handler,
+		},
+		{
+			MethodName: "GetCorridorPayments",
+			Handler:    _PaymentReadService_GetCorridorPayments_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

@@ -1,111 +1,107 @@
 import { baseApi } from './baseApi';
 import type { PaginatedResponse } from './paymentApi';
 
-export interface Settlement {
+/** A payout of settled funds to the merchant's payout destination. */
+export interface Payout {
   id: string;
-  merchantId: string;
   amount: number;
   currency: string;
-  status: 'PENDING' | 'COMPLETED' | 'FAILED';
-  destinationAccount: string;
+  status: string;
+  /** Masked: only the last 4 characters are visible. */
+  destination: string | null;
   createdAt: string;
   updatedAt: string;
 }
 
-export interface GetSettlementsArgs {
-  page?: number;
-  limit?: number;
-  status?: string;
+export interface LedgerBalance {
+  accountId: string;
+  /** MERCHANT_PAYABLE = available to pay out; SETTLEMENT_RESERVE = reserved for a payout in progress. */
+  accountGroup: string;
+  currency: string;
+  balanceMinorUnits: number;
 }
 
 export interface SettlementBalance {
-  availableBalance: number;
-  pendingSettlement: number;
+  balances: LedgerBalance[];
+}
+
+/** Where payouts in one currency are sent. The account number comes back masked. */
+export interface PayoutDestination {
   currency: string;
+  country: string;
+  method: string;
+  providerCode: string;
+  accountRef: string;
+  accountName: string | null;
+  bankCode: string | null;
+  updatedAt: string;
 }
 
-export interface SettlementCalculation {
-  gross_amount: number;
-  gateway_fee: number;
-  refund_deductions: number;
-  dispute_holds: number;
-  rolling_reserve_held: number;
-  released_reserve: number;
-  net_payout: number;
+export interface PayoutDestinationInput {
+  currency: string;
+  country: string;
+  method: 'MOBILE_MONEY' | 'BANK';
+  /** Mobile money only. */
+  providerCode?: string;
+  accountRef: string;
+  /** Bank only. */
+  bankCode?: string;
+  accountName?: string;
 }
 
-export interface StatementGenerationResponse {
-  statement_id: string;
-  download_url: string;
-  period_start: string;
-  period_end: string;
-  gross_volume: number;
-  net_volume: number;
+export interface Provider {
+  id: string;
+  code: string;
+  name: string;
+  country: string | null;
+  status: string;
+  capabilities: { operation: string; currency: string }[];
 }
 
 export const settlementApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
-    getSettlements: builder.query<PaginatedResponse<Settlement>, GetSettlementsArgs>({
-      query: (args) => ({
-        url: '/dashboard/settlements',
-        params: args,
-      }),
+    getPayouts: builder.query<PaginatedResponse<Payout>, { page?: number; limit?: number }>({
+      query: (params) => ({ url: '/dashboard/settlements', params }),
       providesTags: ['Settlement'],
-    }),
-    getSettlementById: builder.query<Settlement, string>({
-      query: (id) => `/dashboard/settlements/${id}`,
-      providesTags: (_result, _error, id) => [{ type: 'Settlement', id }],
     }),
     getSettlementBalance: builder.query<SettlementBalance, void>({
       query: () => '/dashboard/settlements/balance',
       providesTags: ['Settlement'],
     }),
-    triggerSettlement: builder.mutation<Settlement, { amount: number }>({
-      query: (body) => ({
-        url: '/settlements/trigger',
-        method: 'POST',
+    getPayoutDestinations: builder.query<PayoutDestination[], string>({
+      query: (merchantId) => `/merchants/${encodeURIComponent(merchantId)}/payout-destinations`,
+      providesTags: ['PayoutDestination'],
+    }),
+    setPayoutDestination: builder.mutation<PayoutDestination, { merchantId: string } & PayoutDestinationInput>({
+      query: ({ merchantId, currency, ...body }) => ({
+        url: `/merchants/${encodeURIComponent(merchantId)}/payout-destinations/${encodeURIComponent(currency)}`,
+        method: 'PUT',
         body,
       }),
-      invalidatesTags: ['Settlement'],
+      invalidatesTags: ['PayoutDestination'],
     }),
-    calculateSettlement: builder.mutation<SettlementCalculation, {
-      gross_amount: number;
-      refunds?: number;
-      dispute_holds?: number;
-      fee_percentage?: number;
-      reserve_percentage?: number;
-    }>({
-      query: (body) => ({
-        url: '/settlements/calculate',
-        method: 'POST',
-        body,
-      }),
-    }),
-    generateStatement: builder.mutation<StatementGenerationResponse, {
-      merchant_id?: string;
-      start_date: string;
-      end_date: string;
-      format?: string;
-    }>({
-      query: (body) => ({
-        url: '/settlements/statement',
-        method: 'POST',
-        body,
-      }),
-    }),
-    getPayouts: builder.query<any[], void>({
-      query: () => '/settlements/payouts',
-      providesTags: ['Settlement'],
+    getProviders: builder.query<Provider[], void>({
+      query: () => '/providers',
     }),
   }),
 });
 
-export const { 
-  useGetSettlementsQuery, 
-  useGetSettlementByIdQuery,
-  useGetSettlementBalanceQuery,
-  useTriggerSettlementMutation,
-  useCalculateSettlementMutation,
-  useGenerateStatementMutation,
+export const {
   useGetPayoutsQuery,
+  useGetSettlementBalanceQuery,
+  useGetPayoutDestinationsQuery,
+  useSetPayoutDestinationMutation,
+  useGetProvidersQuery,
 } = settlementApi;
+
+/** Available and reserved funds per currency, largest available first. */
+export function balancesByCurrency(balances: LedgerBalance[] = []) {
+  const byCurrency = new Map<string, { available: number; reserved: number }>();
+  for (const b of balances) {
+    const row = byCurrency.get(b.currency) ?? { available: 0, reserved: 0 };
+    if (b.accountGroup === 'MERCHANT_PAYABLE') row.available += b.balanceMinorUnits;
+    if (b.accountGroup === 'SETTLEMENT_RESERVE') row.reserved += b.balanceMinorUnits;
+    byCurrency.set(b.currency, row);
+  }
+  return [...byCurrency.entries()].sort((a, b) => b[1].available - a[1].available);
+}

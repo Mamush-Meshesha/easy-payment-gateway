@@ -5,10 +5,8 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"math"
 	"payment-gateway/reconciliation-service/internal/domain"
 	"regexp"
-	"strconv"
 	"strings"
 )
 
@@ -20,7 +18,7 @@ func NewMT940StatementSource() domain.StatementSource {
 
 // Regex to extract :61: statement line components
 // Format: :61:YYMMDD[MMDD]D/C[type]Amount[//Reference]
-var line61Regex = regexp.MustCompile(`^:61:(\d{6})(\d{4})?([CD]|RC|RD)([A-Z])?([0-9]+[.,][0-9]{1,2}|[0-9]+)(.+)?$`)
+var line61Regex = regexp.MustCompile(`^:61:(\d{6})(\d{4})?([CD]|RC|RD)([A-Z])?([0-9]+(?:[.,][0-9]*)?)(.+)?$`)
 
 func (m *MT940StatementSource) Parse(ctx context.Context, reader io.Reader) ([]domain.ProviderRecord, error) {
 	scanner := bufio.NewScanner(reader)
@@ -72,11 +70,12 @@ func (m *MT940StatementSource) Parse(ctx context.Context, reader io.Reader) ([]d
 			currentRaw = line
 			matches := line61Regex.FindStringSubmatch(line)
 			if len(matches) > 5 {
-				amtStr := strings.ReplaceAll(matches[5], ",", ".")
-				amtFloat, err := strconv.ParseFloat(amtStr, 64)
-				if err == nil {
-					currentAmount = int64(math.Round(amtFloat * 100))
+				amt, err := parseDecimalAmount(matches[5], currentCurrency)
+				if err != nil {
+					// A wrong amount would reconcile as a false match or mismatch: reject the file.
+					return nil, fmt.Errorf("mt940 line %q: %w", line, err)
 				}
+				currentAmount = amt
 
 				// Check for reference in trailing string, e.g. //TX-12345
 				trailing := ""
@@ -92,9 +91,7 @@ func (m *MT940StatementSource) Parse(ctx context.Context, reader io.Reader) ([]d
 					currentTxID = strings.TrimSpace(trailing)
 				}
 			} else {
-				// Fallback simple line parse
-				content := line[4:]
-				currentTxID = "MT940-" + content[:min(8, len(content))]
+				return nil, fmt.Errorf("mt940: unparseable statement line %q", line)
 			}
 		} else if strings.HasPrefix(line, ":86:") && inRecord {
 			currentRaw += " " + line

@@ -3,6 +3,7 @@ package http
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io"
 	"net/http"
 	"payment-gateway/reconciliation-service/internal/domain"
@@ -25,6 +26,7 @@ func (h *ReconciliationHandler) RegisterRoutes(r *gin.Engine) {
 		v1.POST("/statements/upload", h.HandleUploadStatement)
 		v1.POST("/exceptions/:id/resolve", h.HandleResolveException)
 		v1.GET("/jobs", h.HandleGetJobs)
+		v1.GET("/jobs/:id", h.HandleGetJob)
 		v1.GET("/jobs/:id/exceptions", h.HandleGetExceptions)
 	}
 }
@@ -73,11 +75,15 @@ func (h *ReconciliationHandler) HandleUploadStatement(c *gin.Context) {
 
 	jobID, err := h.service.ProcessStatement(c.Request.Context(), providerID, header.Filename, fileHash, file)
 	if err != nil {
-		if err == domain.ErrDuplicateStatement {
+		if errors.Is(err, domain.ErrDuplicateStatement) {
 			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 			return
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		if errors.Is(err, domain.ErrInvalidCSVFormat) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to process the statement"})
 		return
 	}
 

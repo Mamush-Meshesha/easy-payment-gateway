@@ -39,19 +39,26 @@ type Account struct {
 }
 
 func (a *Account) ApplyJournalLine(direction JournalDirection, amount int64) {
-	if direction == DirectionDebit {
-		switch a.Type {
-		case AccountTypeAsset, AccountTypeExpense:
-			a.Balance += amount
-		case AccountTypeLiability, AccountTypeEquity, AccountTypeRevenue:
-			a.Balance -= amount
-		}
-	} else if direction == DirectionCredit {
-		switch a.Type {
-		case AccountTypeAsset, AccountTypeExpense:
-			a.Balance -= amount
-		case AccountTypeLiability, AccountTypeEquity, AccountTypeRevenue:
-			a.Balance += amount
-		}
+	a.Balance += a.BalanceEffect(direction, amount)
+}
+
+// BalanceEffect is the signed change a journal line makes to this account's
+// balance: debits raise asset and expense accounts, credits raise the others.
+func (a *Account) BalanceEffect(direction JournalDirection, amount int64) int64 {
+	var sign int64
+	switch a.Type {
+	case AccountTypeAsset, AccountTypeExpense:
+		sign = 1
+	case AccountTypeLiability, AccountTypeEquity, AccountTypeRevenue:
+		sign = -1
+	default:
+		return 0
 	}
+	switch direction {
+	case DirectionDebit:
+		return sign * amount
+	case DirectionCredit:
+		return -sign * amount
+	}
+	return 0
 }

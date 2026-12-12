@@ -34,6 +34,9 @@ on:
           - notification-service
           - transaction-service
           - webhook-service
+          - pricing-service
+          - fx-service
+          - routing-service
 
 permissions:
   contents: read
@@ -45,8 +48,13 @@ env:
   ECR_REGISTRY: 431636668603.dkr.ecr.eu-north-1.amazonaws.com
 
 jobs:
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+
   determine-changes:
     name: Determine Changed Microservices
+    needs: ci
     runs-on: ubuntu-latest
     outputs:
       services: ${{ steps.filter.outputs.services }}
@@ -61,7 +69,7 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
             if [ "${{ inputs.service }}" == "all" ]; then
-              SERVICES='["auth-service","payment-service","merchant-service","billing-service","admin-service","dashboard-service","reporting-service","dispute-service","ledger-service","risk-service","provider-service","settlement-service","reconciliation-service","notification-service","transaction-service","webhook-service"]'
+              SERVICES='["auth-service","payment-service","merchant-service","billing-service","admin-service","dashboard-service","reporting-service","dispute-service","ledger-service","risk-service","provider-service","settlement-service","reconciliation-service","notification-service","transaction-service","webhook-service","pricing-service","fx-service","routing-service"]'
             else
               SERVICES='["${{ inputs.service }}"]'
             fi
@@ -81,12 +89,12 @@ jobs:
           # If shared libraries or core infrastructure changed, rebuild all services
           if echo "$CHANGED_FILES" | grep -qE '^packages/|^infra/scripts/'; then
             echo "Shared packages or scripts changed. Rebuilding all services."
-            SERVICES='["auth-service","payment-service","merchant-service","billing-service","admin-service","dashboard-service","reporting-service","dispute-service","ledger-service","risk-service","provider-service","settlement-service","reconciliation-service","notification-service","transaction-service","webhook-service"]'
+            SERVICES='["auth-service","payment-service","merchant-service","billing-service","admin-service","dashboard-service","reporting-service","dispute-service","ledger-service","risk-service","provider-service","settlement-service","reconciliation-service","notification-service","transaction-service","webhook-service","pricing-service","fx-service","routing-service"]'
             echo "services=$SERVICES" >> $GITHUB_OUTPUT
             exit 0
           fi
 
-          ALL_SERVICES=("auth-service" "payment-service" "merchant-service" "billing-service" "admin-service" "dashboard-service" "reporting-service" "dispute-service" "ledger-service" "risk-service" "provider-service" "settlement-service" "reconciliation-service" "notification-service" "transaction-service" "webhook-service")
+          ALL_SERVICES=("auth-service" "payment-service" "merchant-service" "billing-service" "admin-service" "dashboard-service" "reporting-service" "dispute-service" "ledger-service" "risk-service" "provider-service" "settlement-service" "reconciliation-service" "notification-service" "transaction-service" "webhook-service" "pricing-service" "fx-service" "routing-service")
           MATCHED=()
           for svc in "${ALL_SERVICES[@]}"; do
             if echo "$CHANGED_FILES" | grep -q "^services/$svc/"; then

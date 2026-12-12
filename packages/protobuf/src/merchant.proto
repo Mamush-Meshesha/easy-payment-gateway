@@ -86,6 +86,10 @@ message GetMerchantResponse {
   string id = 1;
   string legal_name = 2;
   string status = 3;
+  string display_name = 4; // the name customers see at checkout
+  bool live_enabled = 5; // business verified (KYC), so LIVE payments are allowed
+  string country = 6;    // ISO 3166-1 alpha-2 of the business (e.g. for VAT)
+  int32 kyc_tier = 7;    // how deeply it was verified, 1 to 3; 0 = not verified
 }
 
 message ValidateApiKeyRequest {
@@ -127,9 +131,12 @@ message GetPayoutDestinationRequest {
 }
 
 message GetPayoutDestinationResponse {
-  string destination_token = 1; // Tokenized reference instead of raw bank details
-  string destination_bank = 2;
-  string provider_id = 3;
+  string destination_token = 1; // account: payee MSISDN (mobile money), account number or IBAN (bank)
+  string destination_bank = 2;  // bank code; empty for mobile money
+  string provider_id = 3;       // provider code that pays out, e.g. "mpesa"
+  string method = 4;            // MOBILE_MONEY | BANK
+  string country = 5;           // ISO 3166-1 alpha-2 of the payout account
+  string account_name = 6;
 }
 
 message ApproveMerchantRequest {

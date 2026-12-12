@@ -5,6 +5,7 @@ import { metricsMiddleware, metricsEndpoint } from '@payment-gateway/shared-obse
 import helmet from 'helmet';
 import cors from 'cors';
 import authRoutes from './routes/auth.routes';
+import teamRoutes from './routes/team.routes';
 import { errorHandler } from './middlewares/errorHandler.middleware';
 import { logger } from './utils/logger';
 import { MerchantConsumer } from './events/merchant.consumer';
@@ -26,6 +27,7 @@ app.get('/api/v1/auth/health', (req, res) => res.json({ status: 'ok' }));
 
 // Routes
 app.use('/api/v1/auth', authRoutes);
+app.use('/api/v1/auth', teamRoutes);
 
 // Error Handling
 app.use(errorHandler);

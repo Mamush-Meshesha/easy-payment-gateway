@@ -36,7 +36,7 @@ func (e *DefaultRuleEvaluator) Evaluate(req *domain.CheckRiskRequest, rules []do
 	}
 
 	if req.Currency != "" {
-		ctx["currency"] = req.Currency
+		ctx["currency"] = domain.NormalizeFieldValue("currency", req.Currency)
 	}
 	if req.CustomerID != "" {
 		ctx["customer_id"] = req.CustomerID
@@ -45,7 +45,7 @@ func (e *DefaultRuleEvaluator) Evaluate(req *domain.CheckRiskRequest, rules []do
 		ctx["ip_address"] = req.IPAddress
 	}
 	if req.PaymentMethod != "" {
-		ctx["payment_method"] = req.PaymentMethod
+		ctx["payment_method"] = domain.NormalizeFieldValue("payment_method", req.PaymentMethod)
 	}
 
 	var strictestAction domain.RiskAction = domain.ActionAllow
@@ -55,8 +55,11 @@ func (e *DefaultRuleEvaluator) Evaluate(req *domain.CheckRiskRequest, rules []do
 	for _, rule := range activeRules {
 		matched, err := e.evaluateCondition(ctx, rule.Condition)
 		if err != nil {
-			// Log error but continue evaluating (or fail closed depending on strictness)
-			continue
+			// Fail closed: a rule that cannot be evaluated blocks the payment.
+			// REVIEW is not enough, because payments only stop on BLOCK.
+			// The rule and its error go back to the caller to be recorded.
+			r := rule
+			return domain.ActionBlock, &r, &domain.RuleEvaluationError{RuleID: rule.ID, RuleName: rule.Name, Err: err}
 		}
 
 		if matched {
@@ -103,19 +106,27 @@ func (e *DefaultRuleEvaluator) evaluateCondition(ctx map[string]interface{}, con
 		}
 		return true, nil
 	case "OR":
+		// A branch error is not "no match": report it unless another branch matched.
+		var firstErr error
 		for _, c := range cond.Conditions {
 			res, err := e.evaluateCondition(ctx, c)
 			if err == nil && res {
 				return true, nil
 			}
+			if err != nil && firstErr == nil {
+				firstErr = err
+			}
 		}
-		return false, nil
+		return false, firstErr
 	case "NOT":
 		if len(cond.Conditions) != 1 {
 			return false, fmt.Errorf("NOT operator expects exactly 1 condition")
 		}
 		res, err := e.evaluateCondition(ctx, cond.Conditions[0])
-		return !res, err
+		if err != nil {
+			return false, err
+		}
+		return !res, nil
 	}
 
 	// Leaf operators

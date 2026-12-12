@@ -64,10 +64,15 @@ func (s *RiskServiceImpl) GetActiveRules(ctx context.Context) ([]domain.RiskRule
 	return rules, nil
 }
 
+// CreateRule stores a validated rule; the caller sets CreatedBy.
 func (s *RiskServiceImpl) CreateRule(ctx context.Context, rule *domain.RiskRule) error {
-	if rule.ID == uuid.Nil {
-		rule.ID = uuid.New()
+	if err := domain.ValidateRule(rule); err != nil {
+		return err
 	}
+	rule.ID = uuid.New()
+	rule.IsActive = true
+	rule.Version = 1
+	rule.UpdatedBy = rule.CreatedBy
 	if err := s.repo.CreateRule(ctx, rule); err != nil {
 		return err
 	}
@@ -97,6 +102,7 @@ func (s *RiskServiceImpl) CheckRisk(ctx context.Context, req *domain.CheckRiskRe
 				ID:          decisionID,
 				PaymentID:   req.PaymentID,
 				MerchantID:  req.MerchantID,
+				Environment: req.Environment,
 				ActionTaken: domain.ActionBlock,
 				Reason:      "Velocity limit exceeded",
 				Amount:      req.Amount,
@@ -115,10 +121,6 @@ func (s *RiskServiceImpl) CheckRisk(ctx context.Context, req *domain.CheckRiskRe
 	}
 
 	action, triggeredRule, err := s.evaluator.Evaluate(req, rules)
-	if err != nil {
-		// Evaluator errs mean some rules were malformed, but we still have an action
-		log.Printf("Rule evaluation encountered errors: %v", err)
-	}
 
 	response.Action = action
 	if triggeredRule != nil {
@@ -126,6 +128,12 @@ func (s *RiskServiceImpl) CheckRisk(ctx context.Context, req *domain.CheckRiskRe
 		response.Reason = triggeredRule.Name
 	} else {
 		response.Reason = "Default ALLOW"
+	}
+	if err != nil {
+		// The evaluator already failed closed (BLOCK); keep the error as the
+		// recorded reason so the broken rule can be found and fixed.
+		log.Printf("payment %s: %v", req.PaymentID, err)
+		response.Reason = err.Error()
 	}
 
 	// Note: We no longer call asyncAudit here. The gRPC layer will call RecordDecision after ML evaluation.
@@ -144,6 +152,20 @@ func (s *RiskServiceImpl) RecordDecision(ctx context.Context, decision *domain.R
 	return nil
 }
 
-func (s *RiskServiceImpl) GetAnalytics(ctx context.Context) (interface{}, error) {
-	return s.repo.GetAnalytics(ctx)
+func (s *RiskServiceImpl) ListRules(ctx context.Context) ([]domain.RiskRule, error) {
+	return s.repo.ListRules(ctx)
+}
+
+// SetRuleActive switches a rule on or off; payments use the change at once.
+func (s *RiskServiceImpl) SetRuleActive(ctx context.Context, id uuid.UUID, active bool, actor string) (*domain.RiskRule, error) {
+	rule, err := s.repo.SetRuleActive(ctx, id, active, actor)
+	if err != nil {
+		return nil, err
+	}
+	s.reloadRules(ctx)
+	return rule, nil
+}
+
+func (s *RiskServiceImpl) ListDecisions(ctx context.Context, q domain.DecisionQuery) (*domain.DecisionPage, error) {
+	return s.repo.ListDecisions(ctx, q)
 }

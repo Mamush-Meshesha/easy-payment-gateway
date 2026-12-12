@@ -48,7 +48,7 @@ func TestRecordJournalEntry_Integration(t *testing.T) {
 			},
 			{
 				ID:        uuid.New(),
-				AccountID: uuid.MustParse("22222222-2222-2222-2222-222222222222"), // Mock Merchant Payable
+				AccountID: uuid.MustParse("33333333-3333-3333-3333-333333333333"), // Platform Revenue (system account, per currency)
 				Direction: domain.DirectionCredit,
 				Amount:    100,
 				CreatedAt: time.Now(),
@@ -72,4 +72,32 @@ func TestRecordJournalEntry_Integration(t *testing.T) {
 	assert.NotNil(t, savedEntry)
 	assert.Equal(t, entryID, savedEntry.ID)
 	assert.Len(t, savedEntry.Lines, 2)
+}
+
+// An unknown account ID is rejected, never silently created.
+func TestRecordJournalEntry_UnknownAccountRejected_Integration(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		dsn = "host=localhost user=postgres password=postgres dbname=payment_gateway port=5433 sslmode=disable"
+	}
+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
+	if err != nil {
+		t.Skipf("Skipping integration test due to missing database connection: %v", err)
+	}
+	repo := NewLedgerRepository(db)
+
+	unknown := uuid.New()
+	entry := &domain.JournalEntry{
+		ID: uuid.New(), ReferenceType: "PAYMENT", ReferenceID: "TEST-UNKNOWN-" + unknown.String(),
+		Environment: "LIVE", Currency: "ETB",
+		Lines: []domain.JournalLine{
+			{ID: uuid.New(), AccountID: uuid.MustParse("11111111-1111-1111-1111-111111111111"), Direction: domain.DirectionDebit, Amount: 100, CreatedAt: time.Now()},
+			{ID: uuid.New(), AccountID: unknown, Direction: domain.DirectionCredit, Amount: 100, CreatedAt: time.Now()},
+		},
+	}
+	assert.ErrorIs(t, repo.RecordJournalEntry(context.Background(), entry, nil), domain.ErrAccountNotFound)
+
+	var count int64
+	db.Model(&domain.Account{}).Where("id = ?", unknown).Count(&count)
+	assert.Zero(t, count, "unknown account must not be created")
 }

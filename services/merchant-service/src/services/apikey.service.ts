@@ -1,6 +1,8 @@
+import { KycService } from './kyc.service';
 import { prisma } from '../dal/prisma';
 import crypto from 'crypto';
 import { GenerateApiKeyDto } from '../dtos/merchant.dto';
+import { NotFoundError } from './errors';
 
 export class ApiKeyService {
   /**
@@ -20,6 +22,7 @@ export class ApiKeyService {
     if (environment === 'LIVE' && merchant.status !== 'ACTIVE') {
       throw new Error("Cannot create LIVE keys until business is fully verified and active.");
     }
+    await KycService.requireVerifiedForLive(merchantId, environment);
 
     // 1. Generate 256 bits of cryptographically secure randomness
     const secretBytes = crypto.randomBytes(32).toString('hex');
@@ -46,7 +49,7 @@ export class ApiKeyService {
         keyPrefix,
         keyLast4,
         keyHash,
-        rawKey, // Added for reveal feature
+        // The raw key is never stored: only its hash. It is shown once, below.
         name
       }
     });
@@ -63,13 +66,14 @@ export class ApiKeyService {
   }
 
   static async revokeKey(keyId: string, merchantId: string) {
-    return await prisma.apiKey.updateMany({
-      where: { id: keyId, merchantId },
+    const { count } = await prisma.apiKey.updateMany({
+      where: { id: keyId, merchantId, status: 'ACTIVE' },
       data: {
         status: 'REVOKED',
         revokedAt: new Date()
       }
     });
+    if (count === 0) throw new NotFoundError('API key not found');
   }
 
   static async listKeys(merchantId: string) {
@@ -82,7 +86,6 @@ export class ApiKeyService {
         keyType: true,
         keyPrefix: true,
         keyLast4: true,
-        rawKey: true, // Added for reveal feature
         createdAt: true,
         lastUsedAt: true,
         status: true,

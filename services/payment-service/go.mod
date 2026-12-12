@@ -30,7 +30,6 @@ require (
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/go-playground/locales v0.14.1 // indirect
 	github.com/go-playground/universal-translator v0.18.1 // indirect
-	github.com/go-playground/validator/v10 v10.30.3 // indirect
 	github.com/goccy/go-json v0.10.6 // indirect
 	github.com/goccy/go-yaml v1.19.2 // indirect
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.30.0 // indirect
@@ -94,13 +93,17 @@ replace payment-gateway/provider-service => ../provider-service
 replace payment-gateway/risk-service => ../risk-service
 
 require (
+	github.com/go-playground/validator/v10 v10.30.3
 	github.com/redis/go-redis/v9 v9.22.0
 	github.com/stretchr/testify v1.12.1
+	payment-gateway/fx-service v0.0.0-00010101000000-000000000000
+	payment-gateway/go-money v0.0.0-00010101000000-000000000000
 	payment-gateway/go-observability v0.0.0-00010101000000-000000000000
 	payment-gateway/ledger-service v0.0.0-00010101000000-000000000000
 	payment-gateway/pricing-service v0.0.0-00010101000000-000000000000
 	payment-gateway/provider-service v0.0.0-00010101000000-000000000000
 	payment-gateway/risk-service v0.0.0-00010101000000-000000000000
+	payment-gateway/routing-service v0.0.0-00010101000000-000000000000
 )
 
 replace payment-gateway/go-observability => ../../packages/go-observability
@@ -108,3 +111,9 @@ replace payment-gateway/go-observability => ../../packages/go-observability
 replace payment-gateway/go-apierrors => ../../packages/go-apierrors
 
 replace payment-gateway/pricing-service => ../../services/pricing-service
+
+replace payment-gateway/go-money => ../../packages/go-money
+
+replace payment-gateway/fx-service => ../fx-service
+
+replace payment-gateway/routing-service => ../routing-service

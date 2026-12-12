@@ -1,289 +1,317 @@
-import toast from 'react-hot-toast';
-import React, { useState, useEffect } from 'react';
-import { useParams, Link } from 'react-router-dom';
-import { ArrowLeft, CreditCard, Loader2, Copy } from 'lucide-react';
-import { apiFetch } from '../../lib/api';
-import { QrCodeDisplay } from '../../components/common/QrCodeDisplay';
-import './DashboardShared.css';
+import { ArrowLeft, Globe, QrCode, Undo2 } from 'lucide-react';
+import { useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { QrCodeDisplay } from '@/components/common/QrCodeDisplay';
+import {
+  CopyableText,
+  DateTime,
+  EmptyState,
+  ErrorState,
+  KeyValueList,
+  Money,
+  PageHeader,
+  PageLoader,
+  Panel,
+  StatusBadge,
+  Timeline,
+  type KeyValueItem,
+} from '@/components/patterns';
+import { useCan } from '@/hooks/useSession';
+import { formatDateTime } from '@/lib/format';
+import { humanizeStatus } from '@/lib/status';
+import { LEG_LABELS, LEG_ORDER, refundableAmount } from '@/lib/payments';
+import { useGetPaymentQuery, type PaymentDetail, type PaymentLeg } from '@/services/api/paymentApi';
+import { useGetRefundsQuery } from '@/services/api/refundApi';
+import { Skeleton } from '@/components/ui/skeleton';
+import { RefundDialog } from './payment/RefundDialog';
 
-const PaymentDetails: React.FC = () => {
-  const { id } = useParams<{ id: string }>();
-  const [payment, setPayment] = useState<any>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [showRefundModal, setShowRefundModal] = useState(false);
-  const [refundAmount, setRefundAmount] = useState('');
-  const [refundReason, setRefundReason] = useState('Customer request');
-  const [refundApiKey, setRefundApiKey] = useState('');
+/** The payer can still pay, so the checkout link is worth showing. */
+const AWAITING_PAYER = new Set(['CREATED', 'INITIATED', 'PENDING', 'REQUIRES_ACTION']);
 
-  useEffect(() => {
-    if (!id || id === 'undefined') {
-      setError('Invalid payment ID');
-      setIsLoading(false);
-      return;
-    }
+const backLink = (
+  <Link to="/dashboard/payments" className="inline-flex items-center gap-1 hover:text-foreground">
+    <ArrowLeft className="size-4" aria-hidden /> Payments
+  </Link>
+);
 
-    const fetchPayment = async () => {
-      try {
-        let data;
-        try {
-          data = await apiFetch(`/api/v1/payments/${id}`);
-        } catch (e: any) {
-          // Fallback to dashboard BFF route if direct payments route fails
-          data = await apiFetch(`/api/v1/dashboard/payments/${id}`);
-        }
-        setPayment(data);
-      } catch (err: any) {
-        setError(err.message || 'Failed to load payment details');
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    fetchPayment();
-  }, [id]);
+export default function PaymentDetails() {
+  const { id = '' } = useParams<{ id: string }>();
+  const { data: payment, error, isLoading, refetch } = useGetPaymentQuery(id, { skip: !id });
+  const can = useCan();
+  const [refundOpen, setRefundOpen] = useState(false);
 
-  if (isLoading) {
-    return (
-      <div style={{ display: 'flex', justifyContent: 'center', padding: '4rem' }}>
-        <Loader2 size={32} className="spin" style={{ color: 'var(--brand-primary)' }} />
-      </div>
-    );
-  }
-
+  if (isLoading) return <PageLoader />;
   if (error || !payment) {
     return (
-      <div>
-        <div style={{ marginBottom: '1.5rem' }}>
-          <Link to="/dashboard/payments" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', color: 'var(--text-secondary)', textDecoration: 'none', fontWeight: 500, fontSize: '0.95rem' }}>
-            <ArrowLeft size={16} /> Back to Payments
-          </Link>
-        </div>
-        <div className="dashboard-card" style={{ textAlign: 'center', padding: '4rem', color: '#ef4444' }}>
-          {error || 'Payment not found'}
-        </div>
-      </div>
+      <>
+        <PageHeader eyebrow={backLink} title="Payment" />
+        <Panel>
+          <ErrorState error={error ?? new Error('Payment not found')} title="Could not load this payment" onRetry={refetch} />
+        </Panel>
+      </>
     );
   }
 
-  const isSuccess = payment.status === 'SUCCEEDED' || payment.status === 'COMPLETED';
-  const isPending = payment.status === 'PENDING' || payment.status === 'CREATED';
-  const refundedAmt = Number(payment.refunded_amount || payment.refundedAmount || 0);
-  const paymentCreatedAt = payment.created_at || payment.createdAt;
-  const paymentUpdatedAt = payment.updated_at || payment.updatedAt;
-  const paymentMethodStr = payment.payment_method || payment.paymentMethod || 'Unknown';
-  const customerOrRef = payment.customer_id || payment.customerId || payment.merchant_reference || payment.merchantReference || 'Not Available';
+  const refundable = refundableAmount(payment);
+  const checkoutUrl = `${window.location.origin}/checkout/${payment.id}`;
 
   return (
-    <div>
-      <div style={{ marginBottom: '1.5rem' }}>
-        <Link to="/dashboard/payments" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', color: 'var(--text-secondary)', textDecoration: 'none', fontWeight: 500, fontSize: '0.95rem' }}>
-          <ArrowLeft size={16} /> Back to Payments
-        </Link>
-      </div>
-
-      <div className="dashboard-page-header">
-        <h1 className="dashboard-page-title" style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-          Payment {id}
-          <span className={`dashboard-status-badge dashboard-status-badge--${isSuccess ? 'success' : isPending ? 'pending' : 'failed'}`} style={{ fontSize: '0.85rem' }}>
-            {payment.status}
+    <>
+      <PageHeader
+        eyebrow={backLink}
+        title={
+          <span className="flex flex-wrap items-center gap-3">
+            <Money amount={payment.amount} currency={payment.currency} />
+            <StatusBadge status={payment.status} />
           </span>
-        </h1>
-        {isSuccess && (
-          <button 
-            className="dashboard-primary-btn" 
-            style={{ background: 'var(--surface-default)', color: 'var(--text-primary)', border: '1px solid var(--border-default)', boxShadow: '0 1px 2px rgba(0,0,0,0.05)' }}
-            onClick={() => {
-              setRefundAmount((Number(payment.amount) / 100).toFixed(2));
-              setShowRefundModal(true);
-            }}
-          >
-            Issue Refund
-          </button>
-        )}
-      </div>
+        }
+        description={
+          <>
+            {payment.merchantReference || 'No reference'} · <DateTime value={payment.createdAt} />
+          </>
+        }
+        actions={
+          can('payments.refund') &&
+          refundable > 0 && (
+            <Button variant="outline" onClick={() => setRefundOpen(true)}>
+              <Undo2 /> Refund
+            </Button>
+          )
+        }
+      />
 
-      <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '2rem' }}>
-        <div className="dashboard-card" style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
-          <div>
-            <h3 style={{ fontSize: '1rem', fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '1rem' }}>Payment Details</h3>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem' }}>
-              <div>
-                <p style={{ margin: '0 0 0.25rem 0', color: 'var(--text-muted)', fontSize: '0.85rem' }}>Amount</p>
-                <p style={{ margin: 0, fontSize: '1.5rem', fontWeight: 600 }}>{payment.currency || 'ETB'} {(Number(payment.amount) / 100).toFixed(2)}</p>
-                {refundedAmt > 0 && (
-                  <p style={{ margin: '0.25rem 0 0 0', fontSize: '0.85rem', color: '#ef4444' }}>
-                    Refunded: {payment.currency || 'ETB'} {(refundedAmt / 100).toFixed(2)}
-                  </p>
-                )}
-              </div>
-              <div>
-                <p style={{ margin: '0 0 0.25rem 0', color: 'var(--text-muted)', fontSize: '0.85rem' }}>Date</p>
-                <p style={{ margin: 0, fontSize: '1rem', fontWeight: 500 }}>{paymentCreatedAt ? new Date(paymentCreatedAt).toLocaleString() : 'N/A'}</p>
-              </div>
-              <div>
-                <p style={{ margin: '0 0 0.25rem 0', color: 'var(--text-muted)', fontSize: '0.85rem' }}>Payment Method</p>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 500 }}>
-                  <div style={{ width: '24px', height: '24px', background: 'rgba(59, 130, 246, 0.1)', color: '#3b82f6', borderRadius: '4px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.75rem', fontWeight: 700 }}>
-                    {(paymentMethodStr || 'U')[0].toUpperCase()}
-                  </div>
-                  {paymentMethodStr}
-                </div>
-              </div>
-              <div>
-                <p style={{ margin: '0 0 0.25rem 0', color: 'var(--text-muted)', fontSize: '0.85rem' }}>Customer / Reference</p>
-                <p style={{ margin: 0, fontSize: '1rem', fontWeight: 500 }}>{customerOrRef}</p>
-              </div>
-            </div>
-          </div>
-          
-          <div style={{ borderTop: '1px solid var(--border-subtle)' }}></div>
+      <div className="grid gap-6 lg:grid-cols-3">
+        <div className="space-y-6 lg:col-span-2">
+          <Panel title="Summary" flush>
+            <KeyValueList className="px-4 sm:px-5" items={summaryItems(payment)} />
+          </Panel>
 
-          <div>
-            <h3 style={{ fontSize: '1rem', fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '1rem' }}>Timeline</h3>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-              <div style={{ display: 'flex', gap: '1rem' }}>
-                <div style={{ width: '12px', height: '12px', borderRadius: '50%', background: isSuccess ? '#10b981' : isPending ? '#fbbf24' : '#ef4444', marginTop: '4px' }}></div>
-                <div>
-                  <p style={{ margin: '0 0 0.25rem 0', fontWeight: 600 }}>Status: {payment.status}</p>
-                  <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-muted)' }}>{paymentUpdatedAt ? new Date(paymentUpdatedAt).toLocaleString() : (paymentCreatedAt ? new Date(paymentCreatedAt).toLocaleString() : 'N/A')}</p>
-                </div>
-              </div>
-            </div>
-          </div>
+          {payment.isCrossBorder && <CrossBorderPanel payment={payment} />}
+
+          <Panel title="Activity">
+            {payment.history.length ? (
+              <Timeline
+                events={[...payment.history].reverse().map((h, i) => ({
+                  id: `${h.at}-${i}`,
+                  title: humanizeStatus(h.status),
+                  status: h.status,
+                  at: h.at,
+                  description: h.reason ?? undefined,
+                }))}
+              />
+            ) : (
+              <EmptyState title="No activity recorded yet" />
+            )}
+          </Panel>
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-          {!isSuccess && (
-            <div className="dashboard-card" style={{ height: 'fit-content', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <h3 style={{ fontSize: '1rem', fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.5px', margin: 0 }}>Scan to Pay</h3>
-                <button
-                  type="button"
-                  className="dashboard-btn-secondary"
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', padding: '0.35rem 0.65rem', fontSize: '0.75rem' }}
-                  onClick={() => {
-                    const url = `${window.location.origin}/checkout/${payment.id || payment.paymentId || payment.payment_id || id}`;
-                    navigator.clipboard.writeText(url);
-                    toast.success('Checkout URL copied');
-                  }}
-                >
-                  <Copy size={13} />
-                  Copy Link
-                </button>
+        <div className="space-y-6">
+          {AWAITING_PAYER.has(payment.status) && (
+            <Panel
+              title="Checkout"
+              description="Share the link or let the payer scan the code."
+              actions={
+                <Button variant="ghost" size="sm" render={<a href={`/qr/${payment.id}`} target="_blank" rel="noopener noreferrer" />}>
+                  <QrCode /> Full screen
+                </Button>
+              }
+            >
+              <div className="space-y-4">
+                <QrCodeDisplay value={checkoutUrl} size={180} compact downloadFileName={`easypay-${payment.id.slice(0, 8)}.png`} />
+                <CopyableText value={checkoutUrl} />
               </div>
-              <QrCodeDisplay
-                value={`${window.location.origin}/checkout/${payment.id || payment.paymentId || payment.payment_id || id}`}
-                size={180}
-                subtitle="Scan with /scan or mobile camera to complete payment."
-                downloadFileName={`easypay-${String(id).slice(0, 8)}.png`}
-              />
-              <a
-                href={`/qr/${payment.id || payment.paymentId || payment.payment_id || id}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="dashboard-btn-secondary"
-                style={{ display: 'block', textAlign: 'center', marginTop: '0.75rem', textDecoration: 'none' }}
-              >
-                Open Fullscreen QR Screen
-              </a>
-            </div>
+            </Panel>
           )}
 
-          <div className="dashboard-card" style={{ height: 'fit-content' }}>
-            <h3 style={{ fontSize: '1rem', fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '1rem' }}>Raw Data</h3>
-            <div style={{ background: 'var(--bg-secondary)', padding: '1rem', borderRadius: '8px', fontFamily: 'monospace', fontSize: '0.85rem', color: 'var(--text-primary)', wordBreak: 'break-all', overflow: 'auto', maxHeight: '400px' }}>
-              {JSON.stringify(payment, null, 2)}
-            </div>
-          </div>
+          <Panel title="Payment ID">
+            <CopyableText value={payment.id} />
+          </Panel>
+
+          {payment.status === 'SUCCEEDED' && <RefundsPanel paymentId={payment.id} />}
         </div>
       </div>
 
-      {showRefundModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/20 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="w-full max-w-md rounded-2xl bg-white shadow-2xl overflow-hidden animate-in zoom-in-95 slide-in-from-bottom-4 duration-300">
-            <div className="px-6 py-5 border-b border-slate-100 flex justify-between items-center bg-white">
-              <h2 className="text-base font-bold text-slate-900">Issue Refund</h2>
-              <button 
-                className="p-1.5 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
-                onClick={() => setShowRefundModal(false)}
-              >
-                ✕
-              </button>
-            </div>
-            
-            <div className="p-6 space-y-4">
-              <div className="space-y-1.5">
-                <label className="block text-[13px] font-semibold text-slate-700">Refund Amount (ETB) <span className="text-rose-500">*</span></label>
-                <input 
-                  type="number"
-                  step="0.01"
-                  className="w-full p-2.5 rounded-lg bg-white border border-slate-200 text-slate-900 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all outline-none shadow-sm"
-                  value={refundAmount} 
-                  onChange={e => setRefundAmount(e.target.value)} 
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="block text-[13px] font-semibold text-slate-700">Reason <span className="text-rose-500">*</span></label>
-                <input 
-                  type="text"
-                  className="w-full p-2.5 rounded-lg bg-white border border-slate-200 text-slate-900 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all outline-none shadow-sm"
-                  value={refundReason} 
-                  onChange={e => setRefundReason(e.target.value)} 
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="block text-[13px] font-semibold text-slate-700">Secret API Key (Authorization) <span className="text-rose-500">*</span></label>
-                <input 
-                  type="password"
-                  className="w-full p-2.5 rounded-lg bg-white border border-slate-200 text-slate-900 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all outline-none shadow-sm font-mono"
-                  value={refundApiKey} 
-                  onChange={e => setRefundApiKey(e.target.value)} 
-                  placeholder="sk_..."
-                />
-              </div>
-            </div>
-            
-            <div className="px-6 py-4 border-t border-slate-100 bg-slate-50 flex justify-end gap-3">
-              <button 
-                type="button" 
-                className="px-4 py-2 text-sm font-semibold text-slate-600 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg shadow-sm transition-all"
-                onClick={() => setShowRefundModal(false)}
-              >
-                Cancel
-              </button>
-              <button 
-                type="button" 
-                className="px-5 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-sm transition-all"
-                onClick={async () => {
-                  if (!refundAmount || !refundReason || !refundApiKey) {
-                    toast.error("Please fill all required fields");
-                    return;
-                  }
-                  try {
-                    await apiFetch(`/api/v1/payments/${payment.payment_id || payment.paymentId || payment.id}/refund`, {
-                      method: 'POST',
-                      headers: { 
-                        'Idempotency-Key': crypto.randomUUID(),
-                        'X-API-Key': refundApiKey.trim()
-                      },
-                      body: JSON.stringify({ amount: Math.round(parseFloat(refundAmount) * 100), reason: refundReason })
-                    });
-                    toast.success('Refund initiated successfully');
-                    setShowRefundModal(false);
-                    setTimeout(() => window.location.reload(), 1000);
-                  } catch (err: any) {
-                    toast.error('Failed to process refund: ' + err.message);
-                  }
-                }}
-              >
-                Process Refund
-              </button>
-            </div>
-          </div>
-        </div>
+      {refundOpen && (
+        <RefundDialog
+          open={refundOpen}
+          onOpenChange={setRefundOpen}
+          paymentId={payment.id}
+          currency={payment.currency}
+          refundable={refundable}
+          crossBorder={payment.isCrossBorder}
+        />
       )}
-    </div>
+    </>
   );
+}
+
+const REFUNDS_SHOWN = 5;
+
+function RefundsPanel({ paymentId }: { paymentId: string }) {
+  const { data, isLoading, error, refetch } = useGetRefundsQuery({ paymentId, limit: REFUNDS_SHOWN });
+  const more = (data?.total ?? 0) > REFUNDS_SHOWN;
+  return (
+    <Panel
+      title="Refunds"
+      actions={
+        more && (
+          <Link to={`/dashboard/refunds?paymentId=${paymentId}`} className="text-xs font-medium text-primary hover:underline">
+            View all
+          </Link>
+        )
+      }
+      flush
+    >
+      {isLoading ? (
+        <div className="p-4"><Skeleton className="h-5 w-2/3" /></div>
+      ) : error ? (
+        <ErrorState error={error} onRetry={refetch} className="py-6" />
+      ) : !data?.data.length ? (
+        <p className="p-4 text-sm text-muted-foreground sm:px-5">No refunds.</p>
+      ) : (
+        <ul className="divide-y">
+          {data.data.map((r) => (
+            <li key={r.id} className="flex items-start justify-between gap-3 px-4 py-3 sm:px-5">
+              <div className="min-w-0">
+                <Money amount={r.amount} currency={r.currency} className="text-sm font-medium" />
+                {r.merchantCurrency && r.merchantAmount !== null && (
+                  <p className="text-xs text-muted-foreground">
+                    Cost you <Money amount={r.merchantAmount} currency={r.merchantCurrency} />
+                  </p>
+                )}
+                <p className="line-clamp-2 text-xs text-muted-foreground">{r.reason || 'No reason given'}</p>
+                <p className="text-xs text-muted-foreground">{formatDateTime(r.createdAt)}</p>
+              </div>
+              <StatusBadge status={r.status} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  );
+}
+
+function summaryItems(p: PaymentDetail): KeyValueItem[] {
+  const items: KeyValueItem[] = [
+    { label: 'Amount', value: <Money amount={p.amount} currency={p.currency} /> },
+    { label: 'Fee', value: <Money amount={p.feeAmount} currency={p.currency} /> },
+  ];
+  if (p.refundedAmount > 0) items.push({ label: 'Refunded', value: <Money amount={-p.refundedAmount} currency={p.currency} signed /> });
+  items.push(
+    { label: 'Method', value: humanizeStatus(p.method) },
+    { label: 'Reference', value: p.merchantReference || '—' },
+    { label: 'Customer', value: p.customerId ? <span className="font-mono text-xs">{p.customerId}</span> : '—' },
+    { label: 'Created', value: formatDateTime(p.createdAt) },
+    { label: 'Last updated', value: formatDateTime(p.updatedAt) },
+  );
+  return items;
+}
+
+/** A settlement that failed before any payout started is just a failed payment. */
+function settlementNote(p: PaymentDetail): string {
+  const payoutFailed = p.legs.some((l) => l.leg === 'PAYOUT' && l.status === 'FAILED');
+  return p.settlementStatus === 'FAILED' && !payoutFailed ? '' : (p.settlementStatus ?? '');
+}
+
+const SETTLEMENT_NOTES: Record<string, React.ReactNode> = {
+  FAILED: (
+    <>
+      <strong className="font-medium">The payout to you failed.</strong> Check your payout destination on the{' '}
+      <Link to="/dashboard/settlements" className="underline underline-offset-2">
+        settlements page
+      </Link>
+      ; we try again as soon as you change it. If it cannot be paid in time, the payer gets the money back.
+    </>
+  ),
+  RETURN_PENDING: 'This payment could not be paid out to you, so it is going back to the payer.',
+  RETURNED: 'This payment could not be paid out to you and was returned to the payer in full.',
+  RETURN_FAILED: 'This payment could not be paid out to you, and its return to the payer needs our support team.',
 };
 
-export default PaymentDetails;
+function CrossBorderPanel({ payment: p }: { payment: PaymentDetail }) {
+  const legs = [...p.legs].sort((a, b) => rank(a.leg) - rank(b.leg));
+  return (
+    <Panel
+      title={
+        <span className="inline-flex items-center gap-2">
+          <Globe className="size-4 text-muted-foreground" aria-hidden /> Cross-border journey
+        </span>
+      }
+      description={p.payerCountry ? `Payer in ${p.payerCountry}` : undefined}
+      actions={p.settlementStatus && <StatusBadge status={p.settlementStatus} />}
+    >
+      <dl className="grid gap-4 pb-5 sm:grid-cols-3">
+        <Figure label="Payer paid">
+          <Money amount={p.amount} currency={p.currency} />
+        </Figure>
+        <Figure label="Exchange rate">
+          {p.fxRate ? (
+            <span className="tabular-nums">
+              1 {p.currency} = {p.fxRate} {p.settlementCurrency}
+            </span>
+          ) : (
+            '—'
+          )}
+        </Figure>
+        <Figure label="You receive">
+          {p.settlementCurrency ? <Money amount={p.settlementAmount} currency={p.settlementCurrency} /> : '—'}
+        </Figure>
+      </dl>
+      {SETTLEMENT_NOTES[settlementNote(p)] && (
+        <div role="status" className="mb-4 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
+          {SETTLEMENT_NOTES[settlementNote(p)]}
+        </div>
+      )}
+      {legs.length ? (
+        <ol className="divide-y rounded-lg border">
+          {legs.map((leg) => (
+            <LegRow key={leg.leg} leg={leg} />
+          ))}
+        </ol>
+      ) : (
+        <p className="text-sm text-muted-foreground">No legs have started yet.</p>
+      )}
+    </Panel>
+  );
+}
+
+function rank(leg: string): number {
+  const i = LEG_ORDER.indexOf(leg);
+  return i === -1 ? LEG_ORDER.length : i;
+}
+
+function Figure({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="space-y-1">
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="text-base font-medium">{children}</dd>
+    </div>
+  );
+}
+
+function LegRow({ leg }: { leg: PaymentLeg }) {
+  return (
+    <li className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0 space-y-0.5">
+        <p className="text-sm font-medium">{LEG_LABELS[leg.leg] ?? humanizeStatus(leg.leg)}</p>
+        <p className="text-xs text-muted-foreground">
+          {leg.providerCode && <Badge variant="outline" className="mr-2 font-mono">{leg.providerCode}</Badge>}
+          {leg.completedAt ? `Completed ${formatDateTime(leg.completedAt)}` : `Started ${formatDateTime(leg.startedAt)}`}
+        </p>
+      </div>
+      <div className="flex items-center gap-3 sm:text-right">
+        <div className="text-sm">
+          <Money amount={leg.amount} currency={leg.currency} />
+          {leg.costAmount > 0 && leg.costCurrency && (
+            <p className="text-xs text-muted-foreground">
+              Cost <Money amount={leg.costAmount} currency={leg.costCurrency} />
+            </p>
+          )}
+        </div>
+        <StatusBadge status={leg.status} />
+      </div>
+    </li>
+  );
+}

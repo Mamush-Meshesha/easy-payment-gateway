@@ -19,4 +19,10 @@ export default defineConfig([
       globals: globals.browser,
     },
   },
+  {
+    // The route table declares lazy pages, and shadcn ui files export their
+    // style variants: neither is a component module that fast refresh reloads.
+    files: ['src/app/router.tsx', 'src/components/ui/**/*.tsx'],
+    rules: { 'react-refresh/only-export-components': 'off' },
+  },
 ])

@@ -18,9 +18,8 @@ import (
 	"payment-gateway/payment-service/internal/repository"
 	"payment-gateway/payment-service/internal/service"
 	pb "payment-gateway/payment-service/proto"
+	"strconv"
 	"time"
-
-	"google.golang.org/grpc"
 
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -53,10 +52,12 @@ func main() {
 	if err := db.AutoMigrate(
 		&domain.Payment{},
 		&domain.PaymentStateHistory{},
+		&domain.PaymentLeg{},
 		&domain.IdempotencyKey{},
 		&domain.OutboxEvent{},
 		&domain.Refund{},
 		&domain.RefundStateHistory{},
+		&domain.Quote{},
 	); err != nil {
 		log.Fatalf("AutoMigrate failed: %v", err)
 	}
@@ -102,8 +103,48 @@ func main() {
 		log.Printf("failed to initialize redis cache, continuing without cache: %v", err)
 	}
 
-	orchestrator := service.NewPaymentOrchestrator(paymentRepo, merchantClient, configCache, riskClient, providerClient, ledgerClient, pricingClient)
-	paymentHandler := http.NewPaymentHandler(orchestrator)
+	// Cross-border payments need fx-service and routing-service. Without both
+	// FX_SERVICE_ADDR and ROUTING_SERVICE_ADDR they are refused (422);
+	// domestic payments are unaffected.
+	var opts []service.Option
+	// Pricing volume tiers count the merchant's succeeded volume over this
+	// many days (default 30).
+	volumeDays, err := strconv.Atoi(getEnv("PRICING_VOLUME_WINDOW_DAYS", "30"))
+	if err != nil || volumeDays < 1 {
+		log.Fatalf("PRICING_VOLUME_WINDOW_DAYS must be a positive whole number of days")
+	}
+	opts = append(opts, service.WithPricingVolumeWindow(time.Duration(volumeDays)*24*time.Hour))
+	quoteTTL, err := time.ParseDuration(getEnv("QUOTE_TTL", "15m"))
+	if err != nil || quoteTTL <= 0 {
+		log.Fatalf("QUOTE_TTL must be a positive duration, e.g. 15m")
+	}
+	quoteRepo := repository.NewQuoteRepository(db)
+	opts = append(opts, service.WithQuotes(quoteRepo, quoteTTL))
+	if fxAddr := os.Getenv("FX_SERVICE_ADDR"); fxAddr != "" {
+		fxClient, err := grpcclient.NewFXClient(fxAddr)
+		if err != nil {
+			log.Fatalf("failed to connect to fx service: %v", err)
+		}
+		opts = append(opts, service.WithFX(fxClient))
+		log.Printf("Cross-border payments enabled (fx-service at %s)", fxAddr)
+	} else {
+		log.Println("FX_SERVICE_ADDR not set: cross-border payments are disabled")
+	}
+	if routingAddr := os.Getenv("ROUTING_SERVICE_ADDR"); routingAddr != "" {
+		routingClient, err := grpcclient.NewRoutingClient(routingAddr)
+		if err != nil {
+			log.Fatalf("failed to connect to routing service: %v", err)
+		}
+		opts = append(opts, service.WithRouting(routingClient))
+		log.Printf("Corridor routing enabled (routing-service at %s)", routingAddr)
+	} else {
+		log.Println("ROUTING_SERVICE_ADDR not set: cross-border payments are disabled")
+	}
+
+	settlementRepo := repository.NewSettlementRepository(db)
+	opts = append(opts, service.WithSettlement(settlementRepo))
+	orchestrator := service.NewPaymentOrchestrator(paymentRepo, merchantClient, configCache, riskClient, providerClient, ledgerClient, pricingClient, opts...)
+	paymentHandler := http.NewPaymentHandler(orchestrator, providerClient) // provider-service verifies callbacks
 
 	// 4. HTTP Router
 	r := router.SetupRouter(paymentHandler)
@@ -115,26 +156,9 @@ func main() {
 		log.Fatalf("failed to listen on gRPC port: %v", err)
 	}
 
-	caCert := os.Getenv("MTLS_CA_CERT")
-	serverCert := os.Getenv("MTLS_SERVER_CERT")
-	serverKey := os.Getenv("MTLS_SERVER_KEY")
-
-	var grpcServer *grpc.Server
-	if caCert != "" && serverCert != "" && serverKey != "" {
-		creds, err := grpcauth.LoadServerTLSCredentials(caCert, serverCert, serverKey)
-		if err == nil {
-			grpcServer = grpc.NewServer(
-				grpc.Creds(creds),
-				grpc.UnaryInterceptor(grpcauth.AuthInterceptor(grpcauth.GlobalPolicy)),
-			)
-		} else {
-			log.Printf("TLS credentials could not be loaded: %v, falling back to insecure", err)
-		}
-	}
-	if grpcServer == nil {
-		grpcServer = grpc.NewServer(
-			grpc.UnaryInterceptor(grpcauth.InsecureInterceptor()),
-		)
+	grpcServer, err := grpcauth.NewServerFromEnv(grpcauth.GlobalPolicy)
+	if err != nil {
+		log.Fatalf("gRPC server: %v", err)
 	}
 
 	readGrpcHandler := grpcserver.NewPaymentReadGrpcServer(paymentRepo)
@@ -142,6 +166,9 @@ func main() {
 
 	writeGrpcHandler := grpcserver.NewPaymentWriteGrpcServer(paymentRepo, orchestrator)
 	pb.RegisterPaymentWriteServiceServer(grpcServer, writeGrpcHandler)
+
+	pb.RegisterPaymentDisputeServiceServer(grpcServer, grpcserver.NewPaymentDisputeGrpcServer(orchestrator))
+	pb.RegisterPaymentSettlementServiceServer(grpcServer, grpcserver.NewPaymentSettlementGrpcServer(settlementRepo))
 
 	go func() {
 		log.Printf("gRPC server listening on port %s", grpcPort)
@@ -164,8 +191,16 @@ func main() {
 	ledgerWorker := workers.NewLedgerRecoveryWorker(db, ledgerClient, pricingClient, orchestrator)
 	go ledgerWorker.Start(context.Background())
 
-	importTime := time.Hour * 24                                              // 24 hours
-	prunerWorker := workers.NewIdempotencyPruner(paymentRepo, importTime, 30) // 30 days retention
+	// Resolves payments whose provider callback never arrived (provider status query).
+	go workers.NewStatusQueryWorker(db, orchestrator).Start(context.Background())
+
+	// Returns payments to their payers when the payout failed for good.
+	go workers.NewQuoteExpiryWorker(quoteRepo).Start(context.Background())
+	go workers.NewRefundWorker(db, orchestrator).Start(context.Background())
+	go workers.NewReturnWorker(settlementRepo, orchestrator).Start(context.Background())
+
+	importTime := time.Hour * 24                                                         // 24 hours
+	prunerWorker := workers.NewIdempotencyPruner(paymentRepo, quoteRepo, importTime, 30) // 30 days retention
 	go prunerWorker.Start(context.Background())
 
 	port := getEnv("PORT", "8084")

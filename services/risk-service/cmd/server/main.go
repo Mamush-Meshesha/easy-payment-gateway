@@ -15,6 +15,7 @@ import (
 	"payment-gateway/risk-service/internal/repository"
 	"payment-gateway/risk-service/internal/service"
 	pb "payment-gateway/risk-service/proto"
+	mlpb "payment-gateway/risk-service/proto/ml"
 
 	"github.com/redis/go-redis/v9"
 	"google.golang.org/grpc"
@@ -64,7 +65,24 @@ func main() {
 	riskService := service.NewRiskService(riskRepo, velocityCache, ruleEvaluator)
 
 	riskHttpHandler := http.NewRiskHandler(riskService)
-	riskGrpcHandler := grpchandler.NewRiskGrpcServer(riskService)
+	// The ML worker is a heuristic stub (services/risk-ml-worker): off unless
+	// RISK_ML_ADDR is set explicitly.
+	var mlClient mlpb.RiskMLServiceClient
+	if addr := os.Getenv("RISK_ML_ADDR"); addr != "" {
+		mlCreds, err := grpcauth.LoadTLSCredentials(os.Getenv("MTLS_CA_CERT"), os.Getenv("MTLS_SERVER_CERT"), os.Getenv("MTLS_SERVER_KEY"))
+		if err != nil {
+			log.Fatalf("ML risk client credentials: %v", err)
+		}
+		conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(mlCreds))
+		if err != nil {
+			log.Fatalf("invalid RISK_ML_ADDR %q: %v", addr, err)
+		}
+		mlClient = mlpb.NewRiskMLServiceClient(conn)
+		log.Printf("ML risk scoring enabled at %s", addr)
+	} else {
+		log.Println("ML risk scoring disabled (RISK_ML_ADDR not set): rules engine only")
+	}
+	riskGrpcHandler := grpchandler.NewRiskGrpcServer(riskService, mlClient)
 
 	grpcPort := os.Getenv("GRPC_PORT")
 	if grpcPort == "" {
@@ -76,24 +94,9 @@ func main() {
 	}
 
 	// mTLS and Interceptor Setup
-	caCert := os.Getenv("MTLS_CA_CERT")
-	serverCert := os.Getenv("MTLS_SERVER_CERT")
-	serverKey := os.Getenv("MTLS_SERVER_KEY")
-
-	var grpcServer *grpc.Server
-	if caCert != "" && serverCert != "" && serverKey != "" {
-		creds, err := grpcauth.LoadServerTLSCredentials(caCert, serverCert, serverKey)
-		if err == nil {
-			grpcServer = grpc.NewServer(
-				grpc.Creds(creds),
-				grpc.UnaryInterceptor(grpcauth.AuthInterceptor(grpcauth.GlobalPolicy)),
-			)
-		} else {
-			log.Printf("TLS credentials could not be loaded: %v, falling back to insecure", err)
-		}
-	}
-	if grpcServer == nil {
-		grpcServer = grpc.NewServer()
+	grpcServer, err := grpcauth.NewServerFromEnv(grpcauth.GlobalPolicy)
+	if err != nil {
+		log.Fatalf("gRPC server: %v", err)
 	}
 
 	pb.RegisterRiskServiceServer(grpcServer, riskGrpcHandler)

@@ -29,6 +29,8 @@ export interface CheckRiskRequest {
   customerId: string;
   ipAddress: string;
   paymentMethod: string;
+  /** TEST or LIVE */
+  environment: string;
 }
 
 export interface CheckRiskResponse {
@@ -46,7 +48,16 @@ export interface CheckRiskResponse {
 }
 
 function createBaseCheckRiskRequest(): CheckRiskRequest {
-  return { paymentId: "", merchantId: "", amount: 0, currency: "", customerId: "", ipAddress: "", paymentMethod: "" };
+  return {
+    paymentId: "",
+    merchantId: "",
+    amount: 0,
+    currency: "",
+    customerId: "",
+    ipAddress: "",
+    paymentMethod: "",
+    environment: "",
+  };
 }
 
 export const CheckRiskRequest: MessageFns<CheckRiskRequest> = {
@@ -71,6 +82,9 @@ export const CheckRiskRequest: MessageFns<CheckRiskRequest> = {
     }
     if (message.paymentMethod !== "") {
       writer.uint32(58).string(message.paymentMethod);
+    }
+    if (message.environment !== "") {
+      writer.uint32(66).string(message.environment);
     }
     return writer;
   },
@@ -144,6 +158,14 @@ export const CheckRiskRequest: MessageFns<CheckRiskRequest> = {
             message.paymentMethod = reader.string();
             continue;
           }
+          case 8: {
+            if (tag !== 66) {
+              break;
+            }
+
+            message.environment = reader.string();
+            continue;
+          }
         }
         if ((tag & 7) === 4 || tag === 0) {
           break;
@@ -185,6 +207,7 @@ export const CheckRiskRequest: MessageFns<CheckRiskRequest> = {
         : isSet(object.payment_method)
         ? globalThis.String(object.payment_method)
         : "",
+      environment: isSet(object.environment) ? globalThis.String(object.environment) : "",
     };
   },
 
@@ -211,6 +234,9 @@ export const CheckRiskRequest: MessageFns<CheckRiskRequest> = {
     if (message.paymentMethod !== "") {
       obj.paymentMethod = message.paymentMethod;
     }
+    if (message.environment !== "") {
+      obj.environment = message.environment;
+    }
     return obj;
   },
 
@@ -226,6 +252,7 @@ export const CheckRiskRequest: MessageFns<CheckRiskRequest> = {
     message.customerId = object.customerId ?? "";
     message.ipAddress = object.ipAddress ?? "";
     message.paymentMethod = object.paymentMethod ?? "";
+    message.environment = object.environment ?? "";
     return message;
   },
 };

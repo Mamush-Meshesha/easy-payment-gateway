@@ -19,21 +19,21 @@ const packageDefinition = protoLoader.loadSync(PROTO_PATH, {
 });
 const protoDescriptor = grpc.loadPackageDefinition(packageDefinition) as any;
 
+// The worker uses its own mTLS identity (spiffe://…/sa/compliance-worker), which
+// merchant-service allows only for ListMerchants and SuspendMerchant.
+// There is no insecure fallback: without its certificate it does not start.
 const certDir = path.resolve(__dirname, '../../../infra/certs');
 const caPath = process.env.MTLS_CA_CERT || path.join(certDir, 'ca.crt');
-const certPath = process.env.MTLS_CLIENT_CERT || path.join(certDir, 'admin-service.crt'); // Spoofing as admin to bypass policy for MVP
-const keyPath = process.env.MTLS_CLIENT_KEY || path.join(certDir, 'admin-service.key');
+const certPath = process.env.MTLS_CLIENT_CERT || path.join(certDir, 'compliance-worker.crt');
+const keyPath = process.env.MTLS_CLIENT_KEY || path.join(certDir, 'compliance-worker.key');
 
-let credentials = grpc.credentials.createInsecure();
-try {
-  if (fs.existsSync(caPath) && fs.existsSync(certPath) && fs.existsSync(keyPath)) {
-    credentials = createClientCredentials(caPath, certPath, keyPath);
-  } else {
-    logger.warn('mTLS certs not found, falling back to insecure credentials.');
+for (const f of [caPath, certPath, keyPath]) {
+  if (!fs.existsSync(f)) {
+    logger.error(`mTLS file not found: ${f}. Refusing to start without the compliance-worker identity.`);
+    process.exit(1);
   }
-} catch (err: any) {
-  logger.warn('Failed to load mTLS certificates, falling back to insecure: ' + err.message);
 }
+const credentials = createClientCredentials(caPath, certPath, keyPath);
 
 const merchantClient = new protoDescriptor.merchant.MerchantService(
   process.env.MERCHANT_SERVICE_ADDR || 'localhost:50052',
@@ -79,8 +79,13 @@ async function runComplianceCheck() {
   }
 }
 
-// Run every minute for local demonstration (would be '0 0 * * *' in prod)
-cron.schedule('* * * * *', () => {
+// Nightly by default; override with COMPLIANCE_CRON (cron syntax).
+const schedule = process.env.COMPLIANCE_CRON || '0 2 * * *';
+if (!cron.validate(schedule)) {
+  logger.error(`Invalid COMPLIANCE_CRON: ${schedule}`);
+  process.exit(1);
+}
+cron.schedule(schedule, () => {
   runComplianceCheck();
 });
 

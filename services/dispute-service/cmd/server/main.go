@@ -50,14 +50,26 @@ func main() {
 		log.Fatalf("Failed to initialize LedgerClient: %v", err)
 	}
 
+	paymentAddr, routingAddr := os.Getenv("PAYMENT_SERVICE_ADDR"), os.Getenv("ROUTING_SERVICE_ADDR")
+	if paymentAddr == "" || routingAddr == "" {
+		log.Fatal("PAYMENT_SERVICE_ADDR and ROUTING_SERVICE_ADDR are required")
+	}
+	paymentClient, err := grpcclient.NewPaymentClient(paymentAddr)
+	if err != nil {
+		log.Fatalf("Failed to initialize PaymentClient: %v", err)
+	}
+	schemeClient, err := grpcclient.NewSchemeClient(routingAddr)
+	if err != nil {
+		log.Fatalf("Failed to initialize SchemeClient: %v", err)
+	}
+
 	repo := repository.NewDisputeRepository(db)
 
 	// 3. Initialize Domain Services / Orchestrators
-	orchestrator := service.NewDisputeOrchestrator(repo, ledgerClient)
+	orchestrator := service.NewDisputeOrchestrator(repo, ledgerClient, paymentClient, schemeClient)
 
 	// 4. Background Workers
-	networkWorker := workers.NewNetworkWorker(orchestrator)
-	go networkWorker.Start(context.Background())
+	go workers.NewDisputeWorker(orchestrator).Start(context.Background())
 
 	handler := disputeHttp.NewDisputeHandler(orchestrator, repo)
 
@@ -70,7 +82,6 @@ func main() {
 	api := r.Group("/api/v1/disputes")
 	{
 		api.GET("", handler.ListDisputes)
-		api.POST("/simulate", handler.SimulateDispute)
 		api.GET("/:id", handler.GetDispute)
 		api.POST("/:id/evidence", handler.AddEvidence)
 		api.POST("/:id/evidence/presigned-url", handler.GetPresignedEvidenceURL)

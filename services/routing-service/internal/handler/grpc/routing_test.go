@@ -16,7 +16,7 @@ import (
 )
 
 func TestRoutingService_DetermineRoute(t *testing.T) {
-	server := routing_grpc.NewRoutingGrpcServer()
+	server := routing_grpc.NewRoutingGrpcServer(nil)
 	ctx := grpcauth.InjectRequestContext(context.Background(), &pbAuth.RequestContext{
 		CallerService: "payment-service",
 	})
@@ -62,40 +62,40 @@ func TestRoutingService_DetermineRoute(t *testing.T) {
 	})
 
 	t.Run("Automated Failover on Provider Outage", func(t *testing.T) {
-		// Normal domestic route goes to telebirr
+		// Normal EthSwitch route goes to cbebirr
 		respNormal, err := server.DetermineRoute(ctx, &pb.DetermineRouteRequest{
-			Bin:        "091122",
+			Bin:        "604901",
 			Currency:   "ETB",
 			Amount:     3000,
 			MerchantId: "merch_failover_test",
 		})
 		require.NoError(t, err)
-		assert.Equal(t, "telebirr", respNormal.ProviderId)
+		assert.Equal(t, "cbebirr", respNormal.ProviderId)
 
-		// Report outage on telebirr
-		server.GetEngine().ReportProviderOutage("telebirr", true)
+		// Report outage on cbebirr
+		server.GetEngine().ReportProviderOutage("cbebirr", true)
 
-		// Subsequent request should failover to cbebirr
+		// Subsequent request should fail over to telebirr
 		respFailover, err := server.DetermineRoute(ctx, &pb.DetermineRouteRequest{
-			Bin:        "091122",
+			Bin:        "604901",
 			Currency:   "ETB",
 			Amount:     3000,
 			MerchantId: "merch_failover_test",
 		})
 		require.NoError(t, err)
-		assert.Equal(t, "cbebirr", respFailover.ProviderId)
+		assert.Equal(t, "telebirr", respFailover.ProviderId)
 		assert.Equal(t, "failover_due_to_primary_outage", respFailover.RouteReason)
 
-		// Restore telebirr
-		server.GetEngine().ReportProviderOutage("telebirr", false)
+		// Restore cbebirr
+		server.GetEngine().ReportProviderOutage("cbebirr", false)
 		respRestored, err := server.DetermineRoute(ctx, &pb.DetermineRouteRequest{
-			Bin:        "091122",
+			Bin:        "604901",
 			Currency:   "ETB",
 			Amount:     3000,
 			MerchantId: "merch_failover_test",
 		})
 		require.NoError(t, err)
-		assert.Equal(t, "telebirr", respRestored.ProviderId)
+		assert.Equal(t, "cbebirr", respRestored.ProviderId)
 	})
 
 	t.Run("Missing BIN returns InvalidArgument", func(t *testing.T) {

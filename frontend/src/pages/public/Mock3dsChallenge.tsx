@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { ShieldCheck, Smartphone, CheckCircle2, XCircle } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
@@ -45,7 +45,7 @@ const Mock3dsChallenge: React.FC = () => {
     <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4 font-sans">
       <div className="bg-white rounded-3xl shadow-2xl p-8 max-w-md w-full relative overflow-hidden">
         {/* Mock Bank Header */}
-        <div className="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-blue-600 to-indigo-600"></div>
+        <div className="absolute top-0 left-0 w-full h-2 bg-linear-to-r from-blue-600 to-indigo-600"></div>
         <div className="flex items-center gap-3 mb-8">
           <div className="w-12 h-12 rounded-full bg-blue-50 flex items-center justify-center text-blue-600 border border-blue-100">
             <ShieldCheck size={24} />
@@ -93,7 +93,7 @@ const Mock3dsChallenge: React.FC = () => {
                 maxLength={6}
                 value={otp}
                 onChange={(e) => setOtp(e.target.value.replace(/[^0-9]/g, ''))}
-                className="w-full text-center text-3xl tracking-[0.5em] font-mono border border-slate-300 rounded-xl p-4 focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none"
+                className="w-full text-center text-3xl tracking-[0.5em] font-mono border border-slate-300 rounded-xl p-4 focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-hidden"
                 placeholder="------"
                 required
               />

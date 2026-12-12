@@ -7,6 +7,7 @@ import cors from 'cors';
 import merchantRoutes from './routes/merchant.routes';
 import { kycRoutes } from './routes/kycRoutes';
 import { adminKycRoutes } from './routes/adminKycRoutes';
+import adminMerchantRoutes from './routes/adminMerchantRoutes';
 import { errorHandler } from './middlewares/errorHandler.middleware';
 import { logger } from './utils/logger';
 import { OutboxPublisher } from './outbox/publisher';
@@ -34,9 +35,10 @@ app.use(apiVersioningMiddleware);
 app.use(apiTransformerMiddleware);
 
 // Routes
-app.use('/api/v1/merchants/kyc', kycRoutes);
+app.use('/api/v1/merchants', kycRoutes);
 app.use('/api/v1/merchants', merchantRoutes);
 app.use('/api/v1/admin/kyc', adminKycRoutes);
+app.use('/api/v1/admin/merchants', adminMerchantRoutes);
 
 // Error Handling
 app.use(errorHandler);

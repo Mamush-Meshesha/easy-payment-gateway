@@ -55,6 +55,14 @@ export interface GetMerchantResponse {
     id: string;
     legalName: string;
     status: string;
+    /** the name customers see at checkout */
+    displayName: string;
+    /** business verified (KYC), so LIVE payments are allowed */
+    liveEnabled: boolean;
+    /** ISO 3166-1 alpha-2 of the business (e.g. for VAT) */
+    country: string;
+    /** how deeply it was verified, 1 to 3; 0 = not verified */
+    kycTier: number;
 }
 export interface ValidateApiKeyRequest {
     apiKey: string;
@@ -91,10 +99,17 @@ export interface GetPayoutDestinationRequest {
     currency: string;
 }
 export interface GetPayoutDestinationResponse {
-    /** Tokenized reference instead of raw bank details */
+    /** account: payee MSISDN (mobile money), account number or IBAN (bank) */
     destinationToken: string;
+    /** bank code; empty for mobile money */
     destinationBank: string;
+    /** provider code that pays out, e.g. "mpesa" */
     providerId: string;
+    /** MOBILE_MONEY | BANK */
+    method: string;
+    /** ISO 3166-1 alpha-2 of the payout account */
+    country: string;
+    accountName: string;
 }
 export interface ApproveMerchantRequest {
     merchantId: string;

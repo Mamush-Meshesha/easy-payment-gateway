@@ -1,5 +1,5 @@
 import { HTTPClient } from '../client';
-import { CreatePaymentOptions, PaymentResponse, RefundPaymentOptions, RefundResponse } from '../types';
+import { CreatePaymentOptions, CreatePaymentResponse, RefundPaymentOptions, RefundResponse } from '../types';
 import * as crypto from 'crypto';
 
 export class Payments {
@@ -13,10 +13,12 @@ export class Payments {
    * Create a new payment.
    * @param data The payment details.
    * @param idempotencyKey An optional UUID v4 to ensure safe retries. If not provided, one will be generated automatically.
+   *   Pass your own key and reuse it when retrying, so a retry never charges twice.
+   * @throws PaymentFailedError when the provider declines the payment.
    */
-  public async create(data: CreatePaymentOptions, idempotencyKey?: string): Promise<PaymentResponse> {
+  public async create(data: CreatePaymentOptions, idempotencyKey?: string): Promise<CreatePaymentResponse> {
     const key = idempotencyKey || crypto.randomUUID();
-    return this.client.request<PaymentResponse>('POST', '/payments', data, {
+    return this.client.request<CreatePaymentResponse>('POST', '/payments', data, {
       'Idempotency-Key': key,
     });
   }

@@ -1,57 +1,56 @@
 import { baseApi } from './baseApi';
 
+/** The merchant's profile. Legal details come from registration and KYC. */
+export interface MerchantProfile {
+  id: string;
+  legalName: string;
+  /** The name customers see at checkout. */
+  displayName: string;
+  status: string;
+  country: string;
+  defaultCurrency: string;
+  createdAt: string;
+}
+
+export interface PaymentMethodSetting {
+  code: string;
+  name: string;
+  kind: 'WALLET' | 'CARD';
+  enabled: boolean;
+}
+
+
+const m = (merchantId: string) => `/merchants/${encodeURIComponent(merchantId)}`;
+
 export const settingsApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
-    getMerchantDetails: builder.query<any, string>({
-      query: (merchantId) => `/merchants/${merchantId}`,
+    getMerchantProfile: builder.query<MerchantProfile, string>({
+      query: (merchantId) => m(merchantId),
       providesTags: ['Merchant'],
     }),
-    getPreferences: builder.query<any, string>({
-      query: (merchantId) => `/merchants/${merchantId}/preferences`,
-      providesTags: ['Merchant'],
-    }),
-    updatePreferences: builder.mutation<any, { merchantId: string; data: any }>({
-      query: ({ merchantId, data }) => ({
-        url: `/merchants/${merchantId}/preferences`,
-        method: 'PUT',
-        body: data,
-      }),
+    updateDisplayName: builder.mutation<MerchantProfile, { merchantId: string; displayName: string }>({
+      query: ({ merchantId, displayName }) => ({ url: m(merchantId), method: 'PATCH', body: { displayName } }),
       invalidatesTags: ['Merchant'],
     }),
-    getPaymentMethods: builder.query<any[], string>({
-      query: (merchantId) => `/merchants/${merchantId}/payment-methods`,
-      providesTags: ['Merchant'],
+    getPaymentMethods: builder.query<PaymentMethodSetting[], string>({
+      query: (merchantId) => `${m(merchantId)}/payment-methods`,
+      providesTags: ['PaymentMethod'],
     }),
-    togglePaymentMethod: builder.mutation<any, { merchantId: string; methodCode: string; isEnabled: boolean }>({
-      query: ({ merchantId, methodCode, isEnabled }) => ({
-        url: `/merchants/${merchantId}/payment-methods/${methodCode}`,
+    setPaymentMethod: builder.mutation<PaymentMethodSetting[], { merchantId: string; code: string; isEnabled: boolean }>({
+      query: ({ merchantId, code, isEnabled }) => ({
+        url: `${m(merchantId)}/payment-methods/${encodeURIComponent(code)}`,
         method: 'PATCH',
         body: { isEnabled },
       }),
-      invalidatesTags: ['Merchant'],
-    }),
-    getGlobalProviders: builder.query<any[], void>({
-      query: () => `/admin/providers`,
-      providesTags: ['Providers'] as any,
-    }),
-    createGlobalProvider: builder.mutation<any, { code: string; name: string }>({
-      query: (data) => ({
-        url: `/admin/providers`,
-        method: 'POST',
-        body: data,
-      }),
-      invalidatesTags: ['Providers'] as any,
+      invalidatesTags: ['PaymentMethod'],
     }),
   }),
   overrideExisting: false,
 });
 
 export const {
-  useGetMerchantDetailsQuery,
-  useGetPreferencesQuery,
-  useUpdatePreferencesMutation,
+  useGetMerchantProfileQuery,
+  useUpdateDisplayNameMutation,
   useGetPaymentMethodsQuery,
-  useTogglePaymentMethodMutation,
-  useGetGlobalProvidersQuery,
-  useCreateGlobalProviderMutation,
+  useSetPaymentMethodMutation,
 } = settingsApi;

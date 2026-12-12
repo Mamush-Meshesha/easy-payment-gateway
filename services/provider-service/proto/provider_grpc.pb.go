@@ -22,6 +22,12 @@ const (
 	ProviderService_GetProviderStatus_FullMethodName = "/provider.ProviderService/GetProviderStatus"
 	ProviderService_InitiatePayment_FullMethodName   = "/provider.ProviderService/InitiatePayment"
 	ProviderService_InitiateRefund_FullMethodName    = "/provider.ProviderService/InitiateRefund"
+	ProviderService_Payout_FullMethodName            = "/provider.ProviderService/Payout"
+	ProviderService_QueryStatus_FullMethodName       = "/provider.ProviderService/QueryStatus"
+	ProviderService_VerifyCallback_FullMethodName    = "/provider.ProviderService/VerifyCallback"
+	ProviderService_RunConformance_FullMethodName    = "/provider.ProviderService/RunConformance"
+	ProviderService_ListProviders_FullMethodName     = "/provider.ProviderService/ListProviders"
+	ProviderService_SetProviderStatus_FullMethodName = "/provider.ProviderService/SetProviderStatus"
 )
 
 // ProviderServiceClient is the client API for ProviderService service.
@@ -31,6 +37,22 @@ type ProviderServiceClient interface {
 	GetProviderStatus(ctx context.Context, in *ProviderStatusRequest, opts ...grpc.CallOption) (*ProviderStatusResponse, error)
 	InitiatePayment(ctx context.Context, in *InitiatePaymentRequest, opts ...grpc.CallOption) (*InitiatePaymentResponse, error)
 	InitiateRefund(ctx context.Context, in *InitiateRefundRequest, opts ...grpc.CallOption) (*InitiateRefundResponse, error)
+	// Payout sends money to a payee's mobile money account.
+	Payout(ctx context.Context, in *PayoutRequest, opts ...grpc.CallOption) (*PayoutResponse, error)
+	// QueryStatus asks the provider for the final state of an earlier operation.
+	QueryStatus(ctx context.Context, in *QueryStatusRequest, opts ...grpc.CallOption) (*QueryStatusResponse, error)
+	// VerifyCallback authenticates a provider's payment callback and reads it. The
+	// caller must still compare the paid amount with its own payment.
+	VerifyCallback(ctx context.Context, in *VerifyCallbackRequest, opts ...grpc.CallOption) (*VerifyCallbackResponse, error)
+	// RunConformance runs the conformance kit for one scheme against the partner
+	// answers kept with this build. It calls no partner and moves no money.
+	// NOT_FOUND when there are no cases for it.
+	RunConformance(ctx context.Context, in *RunConformanceRequest, opts ...grpc.CallOption) (*RunConformanceResponse, error)
+	// The provider catalog with how each provider is served (admin console).
+	ListProviders(ctx context.Context, in *ListProvidersRequest, opts ...grpc.CallOption) (*ListProvidersResponse, error)
+	// Pauses (INACTIVE) or resumes (ACTIVE) a provider. A paused provider takes no
+	// new payments or payouts; refunds and status queries still go through.
+	SetProviderStatus(ctx context.Context, in *SetProviderStatusRequest, opts ...grpc.CallOption) (*ProviderInfo, error)
 }
 
 type providerServiceClient struct {
@@ -71,6 +93,66 @@ func (c *providerServiceClient) InitiateRefund(ctx context.Context, in *Initiate
 	return out, nil
 }
 
+func (c *providerServiceClient) Payout(ctx context.Context, in *PayoutRequest, opts ...grpc.CallOption) (*PayoutResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PayoutResponse)
+	err := c.cc.Invoke(ctx, ProviderService_Payout_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *providerServiceClient) QueryStatus(ctx context.Context, in *QueryStatusRequest, opts ...grpc.CallOption) (*QueryStatusResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(QueryStatusResponse)
+	err := c.cc.Invoke(ctx, ProviderService_QueryStatus_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *providerServiceClient) VerifyCallback(ctx context.Context, in *VerifyCallbackRequest, opts ...grpc.CallOption) (*VerifyCallbackResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(VerifyCallbackResponse)
+	err := c.cc.Invoke(ctx, ProviderService_VerifyCallback_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *providerServiceClient) RunConformance(ctx context.Context, in *RunConformanceRequest, opts ...grpc.CallOption) (*RunConformanceResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RunConformanceResponse)
+	err := c.cc.Invoke(ctx, ProviderService_RunConformance_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *providerServiceClient) ListProviders(ctx context.Context, in *ListProvidersRequest, opts ...grpc.CallOption) (*ListProvidersResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListProvidersResponse)
+	err := c.cc.Invoke(ctx, ProviderService_ListProviders_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *providerServiceClient) SetProviderStatus(ctx context.Context, in *SetProviderStatusRequest, opts ...grpc.CallOption) (*ProviderInfo, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ProviderInfo)
+	err := c.cc.Invoke(ctx, ProviderService_SetProviderStatus_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ProviderServiceServer is the server API for ProviderService service.
 // All implementations must embed UnimplementedProviderServiceServer
 // for forward compatibility.
@@ -78,6 +160,22 @@ type ProviderServiceServer interface {
 	GetProviderStatus(context.Context, *ProviderStatusRequest) (*ProviderStatusResponse, error)
 	InitiatePayment(context.Context, *InitiatePaymentRequest) (*InitiatePaymentResponse, error)
 	InitiateRefund(context.Context, *InitiateRefundRequest) (*InitiateRefundResponse, error)
+	// Payout sends money to a payee's mobile money account.
+	Payout(context.Context, *PayoutRequest) (*PayoutResponse, error)
+	// QueryStatus asks the provider for the final state of an earlier operation.
+	QueryStatus(context.Context, *QueryStatusRequest) (*QueryStatusResponse, error)
+	// VerifyCallback authenticates a provider's payment callback and reads it. The
+	// caller must still compare the paid amount with its own payment.
+	VerifyCallback(context.Context, *VerifyCallbackRequest) (*VerifyCallbackResponse, error)
+	// RunConformance runs the conformance kit for one scheme against the partner
+	// answers kept with this build. It calls no partner and moves no money.
+	// NOT_FOUND when there are no cases for it.
+	RunConformance(context.Context, *RunConformanceRequest) (*RunConformanceResponse, error)
+	// The provider catalog with how each provider is served (admin console).
+	ListProviders(context.Context, *ListProvidersRequest) (*ListProvidersResponse, error)
+	// Pauses (INACTIVE) or resumes (ACTIVE) a provider. A paused provider takes no
+	// new payments or payouts; refunds and status queries still go through.
+	SetProviderStatus(context.Context, *SetProviderStatusRequest) (*ProviderInfo, error)
 	mustEmbedUnimplementedProviderServiceServer()
 }
 
@@ -96,6 +194,24 @@ func (UnimplementedProviderServiceServer) InitiatePayment(context.Context, *Init
 }
 func (UnimplementedProviderServiceServer) InitiateRefund(context.Context, *InitiateRefundRequest) (*InitiateRefundResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method InitiateRefund not implemented")
+}
+func (UnimplementedProviderServiceServer) Payout(context.Context, *PayoutRequest) (*PayoutResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method Payout not implemented")
+}
+func (UnimplementedProviderServiceServer) QueryStatus(context.Context, *QueryStatusRequest) (*QueryStatusResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method QueryStatus not implemented")
+}
+func (UnimplementedProviderServiceServer) VerifyCallback(context.Context, *VerifyCallbackRequest) (*VerifyCallbackResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method VerifyCallback not implemented")
+}
+func (UnimplementedProviderServiceServer) RunConformance(context.Context, *RunConformanceRequest) (*RunConformanceResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method RunConformance not implemented")
+}
+func (UnimplementedProviderServiceServer) ListProviders(context.Context, *ListProvidersRequest) (*ListProvidersResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListProviders not implemented")
+}
+func (UnimplementedProviderServiceServer) SetProviderStatus(context.Context, *SetProviderStatusRequest) (*ProviderInfo, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetProviderStatus not implemented")
 }
 func (UnimplementedProviderServiceServer) mustEmbedUnimplementedProviderServiceServer() {}
 func (UnimplementedProviderServiceServer) testEmbeddedByValue()                         {}
@@ -172,6 +288,114 @@ func _ProviderService_InitiateRefund_Handler(srv interface{}, ctx context.Contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ProviderService_Payout_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PayoutRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ProviderServiceServer).Payout(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ProviderService_Payout_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ProviderServiceServer).Payout(ctx, req.(*PayoutRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ProviderService_QueryStatus_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryStatusRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ProviderServiceServer).QueryStatus(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ProviderService_QueryStatus_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ProviderServiceServer).QueryStatus(ctx, req.(*QueryStatusRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ProviderService_VerifyCallback_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(VerifyCallbackRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ProviderServiceServer).VerifyCallback(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ProviderService_VerifyCallback_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ProviderServiceServer).VerifyCallback(ctx, req.(*VerifyCallbackRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ProviderService_RunConformance_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RunConformanceRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ProviderServiceServer).RunConformance(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ProviderService_RunConformance_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ProviderServiceServer).RunConformance(ctx, req.(*RunConformanceRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ProviderService_ListProviders_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListProvidersRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ProviderServiceServer).ListProviders(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ProviderService_ListProviders_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ProviderServiceServer).ListProviders(ctx, req.(*ListProvidersRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ProviderService_SetProviderStatus_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetProviderStatusRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ProviderServiceServer).SetProviderStatus(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ProviderService_SetProviderStatus_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ProviderServiceServer).SetProviderStatus(ctx, req.(*SetProviderStatusRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // ProviderService_ServiceDesc is the grpc.ServiceDesc for ProviderService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -190,6 +414,30 @@ var ProviderService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "InitiateRefund",
 			Handler:    _ProviderService_InitiateRefund_Handler,
+		},
+		{
+			MethodName: "Payout",
+			Handler:    _ProviderService_Payout_Handler,
+		},
+		{
+			MethodName: "QueryStatus",
+			Handler:    _ProviderService_QueryStatus_Handler,
+		},
+		{
+			MethodName: "VerifyCallback",
+			Handler:    _ProviderService_VerifyCallback_Handler,
+		},
+		{
+			MethodName: "RunConformance",
+			Handler:    _ProviderService_RunConformance_Handler,
+		},
+		{
+			MethodName: "ListProviders",
+			Handler:    _ProviderService_ListProviders_Handler,
+		},
+		{
+			MethodName: "SetProviderStatus",
+			Handler:    _ProviderService_SetProviderStatus_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

@@ -4,10 +4,9 @@ import (
 	"context"
 	"log"
 	"net"
-	"os"
+	"strings"
 
 	"github.com/google/uuid"
-	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/reflection"
 	"google.golang.org/grpc/status"
@@ -26,7 +25,7 @@ func NewSettlementReadGrpcServer(repo domain.PayoutRepository) *SettlementReadGr
 	return &SettlementReadGrpcServer{repo: repo}
 }
 
-// Ensure the interface has GetPayoutsPaginated and CountPayouts before implementing GetSettlements!
+// GetSettlements lists the merchant's payouts in the request's environment, newest first.
 func (s *SettlementReadGrpcServer) GetSettlements(ctx context.Context, req *pb.GetSettlementsRequest) (*pb.GetSettlementsResponse, error) {
 	if err := grpcauth.RequireMerchant(ctx, req.MerchantId); err != nil {
 		return nil, status.Error(codes.PermissionDenied, "unauthorized access to merchant data")
@@ -43,14 +42,15 @@ func (s *SettlementReadGrpcServer) GetSettlements(ctx context.Context, req *pb.G
 	}
 	offset := int(req.Offset)
 
-	payouts, err := s.repo.GetPayoutsPaginated(ctx, merchantID, limit, offset)
-	if err != nil {
-		return nil, status.Error(codes.Internal, "failed to get settlements")
+	// Payouts are listed for the caller's environment only; TEST and LIVE never mix.
+	reqCtx, _ := grpcauth.GetRequestContext(ctx)
+	if reqCtx == nil || (reqCtx.Environment != "TEST" && reqCtx.Environment != "LIVE") {
+		return nil, status.Error(codes.InvalidArgument, "environment must be TEST or LIVE")
 	}
 
-	total, err := s.repo.CountPayouts(ctx, merchantID)
+	payouts, total, err := s.repo.ListMerchantPayouts(ctx, merchantID, reqCtx.Environment, limit, offset)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "failed to count settlements")
+		return nil, status.Error(codes.Internal, "failed to get settlements")
 	}
 
 	var pbSettlements []*pb.Settlement
@@ -61,7 +61,7 @@ func (s *SettlementReadGrpcServer) GetSettlements(ctx context.Context, req *pb.G
 			Amount:             p.Amount,
 			Currency:           p.Currency,
 			Status:             string(p.Status),
-			DestinationAccount: p.DestinationToken,
+			DestinationAccount: maskAccount(p.DestinationToken),
 			CreatedAt:          p.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
 			UpdatedAt:          p.UpdatedAt.Format("2006-01-02T15:04:05Z07:00"),
 		})
@@ -79,26 +79,9 @@ func StartGrpcServer(repo domain.PayoutRepository, port string) {
 		log.Fatalf("failed to listen: %v", err)
 	}
 
-	caCert := os.Getenv("MTLS_CA_CERT")
-	serverCert := os.Getenv("MTLS_SERVER_CERT")
-	serverKey := os.Getenv("MTLS_SERVER_KEY")
-
-	var s *grpc.Server
-	if caCert != "" && serverCert != "" && serverKey != "" {
-		creds, err := grpcauth.LoadServerTLSCredentials(caCert, serverCert, serverKey)
-		if err == nil {
-			s = grpc.NewServer(
-				grpc.Creds(creds),
-				grpc.UnaryInterceptor(grpcauth.AuthInterceptor(grpcauth.GlobalPolicy)),
-			)
-		} else {
-			log.Printf("TLS credentials could not be loaded: %v, falling back to insecure", err)
-		}
-	}
-	if s == nil {
-		s = grpc.NewServer(
-			grpc.UnaryInterceptor(grpcauth.InsecureInterceptor()),
-		)
+	s, err := grpcauth.NewServerFromEnv(grpcauth.GlobalPolicy)
+	if err != nil {
+		log.Fatalf("gRPC server: %v", err)
 	}
 
 	pb.RegisterSettlementReadServiceServer(s, NewSettlementReadGrpcServer(repo))
@@ -108,4 +91,13 @@ func StartGrpcServer(repo domain.PayoutRepository, port string) {
 	if err := s.Serve(lis); err != nil {
 		log.Fatalf("failed to serve: %v", err)
 	}
+}
+
+// maskAccount keeps the last 4 characters of a destination, enough to recognise it.
+func maskAccount(v string) string {
+	const visible = 4
+	if len(v) <= visible {
+		return strings.Repeat("•", len(v))
+	}
+	return "••••" + v[len(v)-visible:]
 }

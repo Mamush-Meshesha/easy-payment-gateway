@@ -1,4 +1,4 @@
-import { GatewayError, AuthenticationError, IdempotencyError, APIConnectionError, ValidationError } from './errors';
+import { GatewayError, AuthenticationError, IdempotencyError, APIConnectionError, ValidationError, PaymentFailedError } from './errors';
 
 export interface ClientOptions {
   apiKey: string;
@@ -86,6 +86,10 @@ export class HTTPClient {
   }
 
   private handleAPIError(status: number, body: any): never {
+    // A declined payment still has an id and a reason: keep them on the error.
+    if (status === 422 && body.status === 'FAILED' && body.id) {
+      throw new PaymentFailedError(body);
+    }
     const code = body.error || 'unknown_error';
     const message = body.message || 'An unknown error occurred';
     const reference = body.reference;

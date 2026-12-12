@@ -30,6 +30,7 @@ type CheckRiskRequest struct {
 	CustomerId    string                 `protobuf:"bytes,5,opt,name=customer_id,json=customerId,proto3" json:"customer_id,omitempty"`
 	IpAddress     string                 `protobuf:"bytes,6,opt,name=ip_address,json=ipAddress,proto3" json:"ip_address,omitempty"`
 	PaymentMethod string                 `protobuf:"bytes,7,opt,name=payment_method,json=paymentMethod,proto3" json:"payment_method,omitempty"`
+	Environment   string                 `protobuf:"bytes,8,opt,name=environment,proto3" json:"environment,omitempty"` // TEST or LIVE
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -109,6 +110,13 @@ func (x *CheckRiskRequest) GetIpAddress() string {
 func (x *CheckRiskRequest) GetPaymentMethod() string {
 	if x != nil {
 		return x.PaymentMethod
+	}
+	return ""
+}
+
+func (x *CheckRiskRequest) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
 	}
 	return ""
 }
@@ -210,7 +218,7 @@ var File_risk_proto protoreflect.FileDescriptor
 const file_risk_proto_rawDesc = "" +
 	"\n" +
 	"\n" +
-	"risk.proto\x12\x04risk\"\xed\x01\n" +
+	"risk.proto\x12\x04risk\"\x8f\x02\n" +
 	"\x10CheckRiskRequest\x12\x1d\n" +
 	"\n" +
 	"payment_id\x18\x01 \x01(\tR\tpaymentId\x12\x1f\n" +
@@ -222,7 +230,8 @@ const file_risk_proto_rawDesc = "" +
 	"customerId\x12\x1d\n" +
 	"\n" +
 	"ip_address\x18\x06 \x01(\tR\tipAddress\x12%\n" +
-	"\x0epayment_method\x18\a \x01(\tR\rpaymentMethod\"\x81\x02\n" +
+	"\x0epayment_method\x18\a \x01(\tR\rpaymentMethod\x12 \n" +
+	"\venvironment\x18\b \x01(\tR\venvironment\"\x81\x02\n" +
 	"\x11CheckRiskResponse\x12\x1f\n" +
 	"\vdecision_id\x18\x01 \x01(\tR\n" +
 	"decisionId\x12\x16\n" +

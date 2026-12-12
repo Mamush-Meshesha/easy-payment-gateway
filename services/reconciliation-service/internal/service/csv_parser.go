@@ -6,7 +6,7 @@ import (
 	"encoding/csv"
 	"fmt"
 	"io"
-	"math"
+	"payment-gateway/go-money"
 	"payment-gateway/reconciliation-service/internal/domain"
 	"strconv"
 	"strings"
@@ -181,7 +181,7 @@ func (s *CSVStatementSource) Parse(ctx context.Context, reader io.Reader) ([]dom
 		}
 
 		// Parse Amount (supporting decimal birr or integer minor units)
-		amount, err := parseMinorUnits(amountStr)
+		amount, err := parseMinorUnits(amountStr, currency)
 		if err != nil {
 			return nil, fmt.Errorf("invalid amount format for tx %s: %s", providerTxID, amountStr)
 		}
@@ -191,7 +191,7 @@ func (s *CSVStatementSource) Parse(ctx context.Context, reader io.Reader) ([]dom
 		if feeCol != -1 && len(row) > feeCol {
 			feeStr := strings.TrimSpace(row[feeCol])
 			if feeStr != "" {
-				if parsedFee, err := parseMinorUnits(feeStr); err == nil {
+				if parsedFee, err := parseMinorUnits(feeStr, currency); err == nil {
 					fee = parsedFee
 				}
 			}
@@ -202,7 +202,7 @@ func (s *CSVStatementSource) Parse(ctx context.Context, reader io.Reader) ([]dom
 		if netCol != -1 && len(row) > netCol {
 			netStr := strings.TrimSpace(row[netCol])
 			if netStr != "" {
-				if parsedNet, err := parseMinorUnits(netStr); err == nil {
+				if parsedNet, err := parseMinorUnits(netStr, currency); err == nil {
 					netAmount = parsedNet
 				}
 			}
@@ -224,30 +224,27 @@ func (s *CSVStatementSource) Parse(ctx context.Context, reader io.Reader) ([]dom
 	return records, nil
 }
 
-// parseMinorUnits converts decimal string (e.g. "10.50") or integer ("1050") to minor units int64
-func parseMinorUnits(s string) (int64, error) {
+// parseMinorUnits converts a statement amount to minor units of currency.
+// A decimal ("10.50", or "10,50" in European files) is major units and must not
+// have more decimals than the currency allows; a plain integer ("1050") is
+// already minor units. Never goes through float.
+func parseMinorUnits(s, currency string) (int64, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
 		return 0, nil
 	}
-
-	// If contains decimal point
-	if strings.Contains(s, ".") {
-		val, err := strconv.ParseFloat(s, 64)
-		if err != nil {
-			return 0, err
-		}
-		return int64(math.Round(val * 100)), nil
+	if !strings.ContainsAny(s, ".,") {
+		return strconv.ParseInt(s, 10, 64)
 	}
+	return parseDecimalAmount(s, currency)
+}
 
-	// If comma decimal (European style)
-	if strings.Contains(s, ",") && !strings.Contains(s, ".") {
-		val, err := strconv.ParseFloat(strings.Replace(s, ",", ".", 1), 64)
-		if err != nil {
-			return 0, err
-		}
-		return int64(math.Round(val * 100)), nil
+// parseDecimalAmount parses a major-unit amount that may use a comma as the
+// decimal separator (MT940 always does) and may end with it ("100,").
+func parseDecimalAmount(s, currency string) (int64, error) {
+	if strings.Count(s, ",")+strings.Count(s, ".") > 1 {
+		return 0, fmt.Errorf("ambiguous amount %q: thousands separators are not accepted", s)
 	}
-
-	return strconv.ParseInt(s, 10, 64)
+	s = strings.TrimSuffix(strings.Replace(s, ",", ".", 1), ".")
+	return money.ParseMajor(s, currency)
 }

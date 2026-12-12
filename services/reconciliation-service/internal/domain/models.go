@@ -94,6 +94,44 @@ type ReconciliationExceptionAction struct {
 	CreatedAt           time.Time  `gorm:"autoCreateTime"`
 }
 
+// JobSummary is a job with the statement it reconciles (admin console).
+type JobSummary struct {
+	ID               uuid.UUID `json:"id"`
+	Status           JobStatus `json:"status"`
+	TotalRecords     int       `json:"totalRecords"`
+	MatchedRecords   int       `json:"matchedRecords"`
+	ExceptionRecords int       `json:"exceptionRecords"`
+	CreatedAt        time.Time `json:"createdAt"`
+	UpdatedAt        time.Time `json:"updatedAt"`
+	FileName         string    `json:"fileName"`
+	ProviderID       uuid.UUID `json:"providerId"`
+	UploadedAt       time.Time `json:"uploadedAt"`
+}
+
+// ExceptionView is an exception with how it was resolved, if it was.
+type ExceptionView struct {
+	ID                    uuid.UUID       `json:"id"`
+	JobID                 uuid.UUID       `json:"jobId"`
+	ProviderTransactionID string          `json:"providerTransactionId"`
+	InternalPaymentID     *uuid.UUID      `json:"internalPaymentId"`
+	ExceptionType         ExceptionType   `json:"exceptionType"`
+	ProviderAmount        *int64          `json:"providerAmount"`
+	ProviderCurrency      *string         `json:"providerCurrency"`
+	LedgerAmount          *int64          `json:"ledgerAmount"`
+	LedgerCurrency        *string         `json:"ledgerCurrency"`
+	Status                ExceptionStatus `json:"status"`
+	CreatedAt             time.Time       `json:"createdAt"`
+	Resolution            *Resolution     `json:"resolution" gorm:"-"`
+}
+
+// Resolution is who resolved an exception, why, and when.
+type Resolution struct {
+	ResolvedBy string    `json:"resolvedBy"`
+	Reason     string    `json:"reason"`
+	Reference  string    `json:"reference"`
+	At         time.Time `json:"at"`
+}
+
 // ProviderRecord is the normalized struct that the StatementSource yields.
 type ProviderRecord struct {
 	ProviderTransactionID string

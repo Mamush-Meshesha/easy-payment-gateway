@@ -5,12 +5,29 @@ option go_package = "payment-gateway/ledger-service/proto";
 
 service LedgerService {
   rpc RecordJournalEntry (RecordJournalEntryRequest) returns (RecordJournalEntryResponse);
+  // RecordCrossBorderEntry posts a cross-border payment as two entries in one
+  // transaction, each balanced in its own currency, linked through FX_POSITION.
+  rpc RecordCrossBorderEntry (RecordCrossBorderEntryRequest) returns (RecordCrossBorderEntryResponse);
+  // RecordReturn books a cross-border payment going back to its payer after the
+  // payout failed for good. Both steps are idempotent by payment.
+  rpc RecordReturn (RecordReturnRequest) returns (RecordReturnResponse);
+  // ListFxPositions returns the FX_POSITION balance of every currency.
+  rpc ListFxPositions (ListFxPositionsRequest) returns (ListFxPositionsResponse);
+  // RecordFxTrade books a currency exchange that treasury made at a bank. It
+  // brings the positions of both currencies back. Idempotent by trade_id.
+  rpc RecordFxTrade (RecordFxTradeRequest) returns (RecordFxTradeResponse);
   rpc GetLedgerEntriesByReferences (GetLedgerEntriesRequest) returns (GetLedgerEntriesResponse);
   
   // Settlement Financial Operations
   rpc ReserveFunds (ReserveFundsRequest) returns (ReserveFundsResponse);
   rpc ReleaseReservedFunds (ReleaseReservedFundsRequest) returns (ReleaseReservedFundsResponse);
   rpc CompleteSettlement (CompleteSettlementRequest) returns (CompleteSettlementResponse);
+  // GetMerchantStatement sums a merchant's ledger for a period, for settlement
+  // calculations and statements (settlement-service only).
+  rpc GetMerchantStatement (GetMerchantStatementRequest) returns (GetMerchantStatementResponse);
+
+  // Merchant Account Management
+  rpc GetOrCreateMerchantAccount (GetOrCreateMerchantAccountRequest) returns (GetOrCreateMerchantAccountResponse);
 
   // BFF Read APIs — caller MUST provide valid RequestContext with merchant_id
   rpc GetLedgerBalances (GetLedgerBalancesRequest) returns (GetLedgerBalancesResponse);
@@ -31,12 +48,79 @@ message JournalLineRequest {
   string account_id = 1;
   string direction = 2; // "DEBIT" or "CREDIT"
   int64 amount = 3;
+  // Instead of account_id: a platform account group (PROVIDER_RECEIVABLE,
+  // PLATFORM_REVENUE, DISPUTE_HOLD, FX_POSITION, PAYER_RETURN_PAYABLE), resolved to the system
+  // account for the entry's currency and environment.
+  string account_group = 4;
+  bool no_overdraft = 5;   // refuse the entry if the account holds less than amount
 }
+
+message RecordCrossBorderEntryRequest {
+  string payment_id = 1;
+  string merchant_id = 2;
+  string environment = 3;
+  string provider_id = 4;
+  string provider_transaction_id = 5;
+  string source_currency = 6;  // collected from the payer
+  int64 source_amount = 7;     // minor units of source_currency
+  int64 platform_fee = 8;      // minor units of source_currency, kept by the platform
+  string target_currency = 9;  // the merchant's settlement currency
+  int64 target_amount = 10;    // source_amount converted at the locked rate (minor units)
+  string fx_lock_id = 11;
+}
+
+message RecordCrossBorderEntryResponse {
+  bool success = 1;
+  string error = 2;
+  int64 merchant_credit = 3;   // credited to the merchant, minor units of target_currency
+}
+
+message ListFxPositionsRequest {
+  string environment = 1;      // TEST or LIVE
+}
+
+message CurrencyPosition {
+  string currency = 1;
+  int64 balance = 2;           // of the asset account FX_POSITION, minor units: negative = collected and not exchanged yet
+}
+
+message ListFxPositionsResponse {
+  repeated CurrencyPosition positions = 1;
+}
+
+message RecordFxTradeRequest {
+  string trade_id = 1;         // UUID chosen by the caller
+  string environment = 2;
+  string sold_currency = 3;
+  int64 sold_amount = 4;       // minor units
+  string bought_currency = 5;
+  int64 bought_amount = 6;
+  string bank_reference = 7;   // the bank's reference of the deal
+}
+
+// INVALID_ARGUMENT: amounts, currencies or the reference are missing.
+// ALREADY_EXISTS: the trade_id is booked with other amounts.
+message RecordFxTradeResponse {}
+
+message RecordReturnRequest {
+  enum Step {
+    STEP_UNSPECIFIED = 0;
+    OWED = 1;   // take the credit back from the merchant; the platform owes the payer the full amount
+    PAID = 2;   // the provider returned the money to the payer
+  }
+  string payment_id = 1;
+  Step step = 2;
+}
+
+// NOT_FOUND: the payment is not posted as cross-border, or PAID before OWED.
+// FAILED_PRECONDITION: the merchant no longer has the money.
+message RecordReturnResponse {}
 
 message RecordJournalEntryResponse {
   bool success = 1;
   string error = 2;
   string journal_entry_id = 3;
+  bool insufficient_funds = 4;  // a no_overdraft line was not covered; nothing was posted
 }
 
 message GetLedgerEntriesRequest {
@@ -84,6 +168,22 @@ message CompleteSettlementResponse {
   string status = 1;
 }
 
+message GetOrCreateMerchantAccountRequest {
+  string merchant_id = 1;
+  string currency = 2;
+  string environment = 3;
+  string account_group = 4; // e.g. "MERCHANT_PAYABLE", "SETTLEMENT_RESERVE", "DISPUTE_HOLD"
+}
+
+message GetOrCreateMerchantAccountResponse {
+  string account_id = 1;
+  string name = 2;
+  string account_type = 3;
+  string account_group = 4;
+  string currency = 5;
+  int64 balance_minor_units = 6;
+}
+
 message LedgerEntry {
   string journal_entry_id = 1;
   string reference_type = 2;
@@ -93,6 +193,14 @@ message LedgerEntry {
   int64 amount = 6;
   string currency = 7;
   string effective_at = 8;
+  // What the entry did to the requesting merchant's balances; empty when the
+  // request names no merchant. amount above is the entry's total size.
+  repeated BalanceChange changes = 9;
+}
+
+message BalanceChange {
+  string account_group = 1; // MERCHANT_PAYABLE, SETTLEMENT_RESERVE or SETTLED
+  int64 amount = 2;         // signed change in minor units
 }
 
 // BFF Read API Messages
@@ -125,4 +233,30 @@ message GetLedgerEntriesPaginatedResponse {
   repeated LedgerEntry entries = 1;
   string next_cursor = 2; // Empty if no more pages
   bool has_more = 3;
+}
+
+// Statement Messages
+// All amounts are minor units of currency, from journal lines created in
+// [from, to). Available balance = the merchant's MERCHANT_PAYABLE account, and
+// closing_balance = opening_balance + payments_net - refunds - reserved
+//                   + released + other, exactly.
+message GetMerchantStatementRequest {
+  string merchant_id = 1;
+  string environment = 2; // LIVE or TEST
+  string currency = 3;
+  string from = 4;        // RFC 3339, inclusive
+  string to = 5;          // RFC 3339, exclusive
+}
+
+message GetMerchantStatementResponse {
+  int64 opening_balance = 1;  // available balance at from
+  int64 closing_balance = 2;  // available balance at to
+  int64 payments_net = 3;     // credited by payments (after fees)
+  int64 payments_count = 4;
+  int64 fees = 5;             // platform fees charged in this currency on the merchant's payments
+  int64 refunds = 6;          // debited by refunds
+  int64 reserved = 7;         // moved to payouts in progress
+  int64 released = 8;         // returned from failed payouts
+  int64 paid_out = 9;         // payouts completed (from the reserve; informational)
+  int64 other = 10;           // any other movement of the available balance (signed)
 }

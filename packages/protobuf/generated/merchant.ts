@@ -87,6 +87,14 @@ export interface GetMerchantResponse {
   id: string;
   legalName: string;
   status: string;
+  /** the name customers see at checkout */
+  displayName: string;
+  /** business verified (KYC), so LIVE payments are allowed */
+  liveEnabled: boolean;
+  /** ISO 3166-1 alpha-2 of the business (e.g. for VAT) */
+  country: string;
+  /** how deeply it was verified, 1 to 3; 0 = not verified */
+  kycTier: number;
 }
 
 export interface ValidateApiKeyRequest {
@@ -131,10 +139,17 @@ export interface GetPayoutDestinationRequest {
 }
 
 export interface GetPayoutDestinationResponse {
-  /** Tokenized reference instead of raw bank details */
+  /** account: payee MSISDN (mobile money), account number or IBAN (bank) */
   destinationToken: string;
+  /** bank code; empty for mobile money */
   destinationBank: string;
+  /** provider code that pays out, e.g. "mpesa" */
   providerId: string;
+  /** MOBILE_MONEY | BANK */
+  method: string;
+  /** ISO 3166-1 alpha-2 of the payout account */
+  country: string;
+  accountName: string;
 }
 
 export interface ApproveMerchantRequest {
@@ -1237,7 +1252,7 @@ export const GetMerchantRequest: MessageFns<GetMerchantRequest> = {
 };
 
 function createBaseGetMerchantResponse(): GetMerchantResponse {
-  return { id: "", legalName: "", status: "" };
+  return { id: "", legalName: "", status: "", displayName: "", liveEnabled: false, country: "", kycTier: 0 };
 }
 
 export const GetMerchantResponse: MessageFns<GetMerchantResponse> = {
@@ -1250,6 +1265,18 @@ export const GetMerchantResponse: MessageFns<GetMerchantResponse> = {
     }
     if (message.status !== "") {
       writer.uint32(26).string(message.status);
+    }
+    if (message.displayName !== "") {
+      writer.uint32(34).string(message.displayName);
+    }
+    if (message.liveEnabled !== false) {
+      writer.uint32(40).bool(message.liveEnabled);
+    }
+    if (message.country !== "") {
+      writer.uint32(50).string(message.country);
+    }
+    if (message.kycTier !== 0) {
+      writer.uint32(56).int32(message.kycTier);
     }
     return writer;
   },
@@ -1291,6 +1318,38 @@ export const GetMerchantResponse: MessageFns<GetMerchantResponse> = {
             message.status = reader.string();
             continue;
           }
+          case 4: {
+            if (tag !== 34) {
+              break;
+            }
+
+            message.displayName = reader.string();
+            continue;
+          }
+          case 5: {
+            if (tag !== 40) {
+              break;
+            }
+
+            message.liveEnabled = reader.bool();
+            continue;
+          }
+          case 6: {
+            if (tag !== 50) {
+              break;
+            }
+
+            message.country = reader.string();
+            continue;
+          }
+          case 7: {
+            if (tag !== 56) {
+              break;
+            }
+
+            message.kycTier = reader.int32();
+            continue;
+          }
         }
         if ((tag & 7) === 4 || tag === 0) {
           break;
@@ -1312,6 +1371,22 @@ export const GetMerchantResponse: MessageFns<GetMerchantResponse> = {
         ? globalThis.String(object.legal_name)
         : "",
       status: isSet(object.status) ? globalThis.String(object.status) : "",
+      displayName: isSet(object.displayName)
+        ? globalThis.String(object.displayName)
+        : isSet(object.display_name)
+        ? globalThis.String(object.display_name)
+        : "",
+      liveEnabled: isSet(object.liveEnabled)
+        ? globalThis.Boolean(object.liveEnabled)
+        : isSet(object.live_enabled)
+        ? globalThis.Boolean(object.live_enabled)
+        : false,
+      country: isSet(object.country) ? globalThis.String(object.country) : "",
+      kycTier: isSet(object.kycTier)
+        ? globalThis.Number(object.kycTier)
+        : isSet(object.kyc_tier)
+        ? globalThis.Number(object.kyc_tier)
+        : 0,
     };
   },
 
@@ -1326,6 +1401,18 @@ export const GetMerchantResponse: MessageFns<GetMerchantResponse> = {
     if (message.status !== "") {
       obj.status = message.status;
     }
+    if (message.displayName !== "") {
+      obj.displayName = message.displayName;
+    }
+    if (message.liveEnabled !== false) {
+      obj.liveEnabled = message.liveEnabled;
+    }
+    if (message.country !== "") {
+      obj.country = message.country;
+    }
+    if (message.kycTier !== 0) {
+      obj.kycTier = Math.round(message.kycTier);
+    }
     return obj;
   },
 
@@ -1337,6 +1424,10 @@ export const GetMerchantResponse: MessageFns<GetMerchantResponse> = {
     message.id = object.id ?? "";
     message.legalName = object.legalName ?? "";
     message.status = object.status ?? "";
+    message.displayName = object.displayName ?? "";
+    message.liveEnabled = object.liveEnabled ?? false;
+    message.country = object.country ?? "";
+    message.kycTier = object.kycTier ?? 0;
     return message;
   },
 };
@@ -2037,7 +2128,7 @@ export const GetPayoutDestinationRequest: MessageFns<GetPayoutDestinationRequest
 };
 
 function createBaseGetPayoutDestinationResponse(): GetPayoutDestinationResponse {
-  return { destinationToken: "", destinationBank: "", providerId: "" };
+  return { destinationToken: "", destinationBank: "", providerId: "", method: "", country: "", accountName: "" };
 }
 
 export const GetPayoutDestinationResponse: MessageFns<GetPayoutDestinationResponse> = {
@@ -2050,6 +2141,15 @@ export const GetPayoutDestinationResponse: MessageFns<GetPayoutDestinationRespon
     }
     if (message.providerId !== "") {
       writer.uint32(26).string(message.providerId);
+    }
+    if (message.method !== "") {
+      writer.uint32(34).string(message.method);
+    }
+    if (message.country !== "") {
+      writer.uint32(42).string(message.country);
+    }
+    if (message.accountName !== "") {
+      writer.uint32(50).string(message.accountName);
     }
     return writer;
   },
@@ -2091,6 +2191,30 @@ export const GetPayoutDestinationResponse: MessageFns<GetPayoutDestinationRespon
             message.providerId = reader.string();
             continue;
           }
+          case 4: {
+            if (tag !== 34) {
+              break;
+            }
+
+            message.method = reader.string();
+            continue;
+          }
+          case 5: {
+            if (tag !== 42) {
+              break;
+            }
+
+            message.country = reader.string();
+            continue;
+          }
+          case 6: {
+            if (tag !== 50) {
+              break;
+            }
+
+            message.accountName = reader.string();
+            continue;
+          }
         }
         if ((tag & 7) === 4 || tag === 0) {
           break;
@@ -2120,6 +2244,13 @@ export const GetPayoutDestinationResponse: MessageFns<GetPayoutDestinationRespon
         : isSet(object.provider_id)
         ? globalThis.String(object.provider_id)
         : "",
+      method: isSet(object.method) ? globalThis.String(object.method) : "",
+      country: isSet(object.country) ? globalThis.String(object.country) : "",
+      accountName: isSet(object.accountName)
+        ? globalThis.String(object.accountName)
+        : isSet(object.account_name)
+        ? globalThis.String(object.account_name)
+        : "",
     };
   },
 
@@ -2134,6 +2265,15 @@ export const GetPayoutDestinationResponse: MessageFns<GetPayoutDestinationRespon
     if (message.providerId !== "") {
       obj.providerId = message.providerId;
     }
+    if (message.method !== "") {
+      obj.method = message.method;
+    }
+    if (message.country !== "") {
+      obj.country = message.country;
+    }
+    if (message.accountName !== "") {
+      obj.accountName = message.accountName;
+    }
     return obj;
   },
 
@@ -2145,6 +2285,9 @@ export const GetPayoutDestinationResponse: MessageFns<GetPayoutDestinationRespon
     message.destinationToken = object.destinationToken ?? "";
     message.destinationBank = object.destinationBank ?? "";
     message.providerId = object.providerId ?? "";
+    message.method = object.method ?? "";
+    message.country = object.country ?? "";
+    message.accountName = object.accountName ?? "";
     return message;
   },
 };

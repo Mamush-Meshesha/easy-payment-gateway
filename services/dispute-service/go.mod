@@ -69,8 +69,24 @@ replace payment-gateway/provider-service => ../provider-service
 
 replace payment-gateway/risk-service => ../risk-service
 
-require payment-gateway/ledger-service v0.0.0-00010101000000-000000000000
+require (
+	payment-gateway/ledger-service v0.0.0-00010101000000-000000000000
+	payment-gateway/payment-service v0.0.0-00010101000000-000000000000
+	payment-gateway/routing-service v0.0.0-00010101000000-000000000000
+)
 
 replace payment-gateway/go-observability => ../../packages/go-observability
 
 replace payment-gateway/go-apierrors => ../../packages/go-apierrors
+
+replace payment-gateway/go-money => ../../packages/go-money
+
+replace payment-gateway/payment-service => ../payment-service
+
+replace payment-gateway/routing-service => ../routing-service
+
+replace payment-gateway/go-schemes => ../../packages/go-schemes
+
+replace payment-gateway/pricing-service => ../pricing-service
+
+replace payment-gateway/fx-service => ../fx-service

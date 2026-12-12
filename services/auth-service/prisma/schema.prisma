@@ -69,3 +69,20 @@ model ProcessedEvent {
   eventId     String   @id // The original event ID to ensure idempotency
   processedAt DateTime @default(now())
 }
+
+// An invitation to join a merchant's team. The link carries a random token;
+// only its SHA-256 is stored, and it works once, until expiresAt.
+model Invitation {
+  id         String    @id @default(uuid())
+  merchantId String
+  email      String
+  role       String // MERCHANT_ADMIN, MERCHANT_DEV, MERCHANT_MEMBER
+  tokenHash  String    @unique
+  invitedBy  String
+  expiresAt  DateTime
+  acceptedAt DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([merchantId, email])
+}

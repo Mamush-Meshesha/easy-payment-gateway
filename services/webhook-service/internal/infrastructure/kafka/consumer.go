@@ -3,6 +3,7 @@ package kafka
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log"
 	"payment-gateway/webhook-service/internal/domain"
 	"time"
@@ -54,78 +55,75 @@ func (c *PaymentEventConsumer) Start(ctx context.Context) {
 				continue
 			}
 
-			var event domain.PaymentStatusChangedEvent
-			if err := json.Unmarshal(m.Value, &event); err != nil {
-				log.Printf("Failed to unmarshal payment event: %v", err)
+			delivery, err := NewDelivery(m.Key, m.Value, time.Now())
+			if err != nil {
+				log.Printf("Dropped a payment event that cannot be delivered: %v", err)
 				continue
 			}
-
-			paymentID, err := uuid.Parse(event.PaymentID)
-			if err != nil {
-				log.Printf("Invalid payment ID format: %v", err)
-				continue
-			}
-
-			merchantID, err := uuid.Parse(event.MerchantID)
-			if err != nil {
-				log.Printf("Invalid merchant ID format: %v", err)
-				continue
-			}
-
-			// We use the Kafka Offset / eventID ideally.
-			// But since the orchestrator doesn't natively generate a stable eventID in Outbox,
-			// we can hash the message key or use a UUID derived from it.
-			// Let's assume m.Key is a UUID. If not, generate a deterministic UUID.
-			eventID, err := uuid.Parse(string(m.Key))
-			if err != nil {
-				// Fallback to deterministic UUID based on payload to maintain idempotency
-				eventID = uuid.NewSHA1(uuid.NameSpaceOID, m.Value)
-			}
-
-			canonicalPayload := domain.CanonicalDeliveryEnvelope{
-				EventID:           eventID.String(),
-				EventType:         "payment.status.changed",
-				EventVersion:      1,
-				PaymentID:         event.PaymentID,
-				MerchantReference: event.MerchantReference,
-				Status:            event.NewStatus,
-				Amount:            event.Amount,
-				Currency:          event.Currency,
-				OccurredAt:        event.Timestamp,
-			}
-
-			env := event.Environment
-			if env == "" {
-				env = "LIVE"
-			}
-
-			delivery := &domain.Delivery{
-				ID:           eventID,
-				Environment:  env,
-				EventType:    canonicalPayload.EventType,
-				EventVersion: canonicalPayload.EventVersion,
-				PaymentID:    paymentID,
-				MerchantID:   merchantID,
-				URL:          "", // will be fetched by dispatcher
-				Status:       domain.StatePending,
-				CreatedAt:    time.Now(),
-				UpdatedAt:    time.Now(),
-			}
-
-			if err := delivery.SetPayload(canonicalPayload); err != nil {
-				log.Printf("Failed to set canonical payload: %v", err)
-				continue
-			}
-
-			inserted, err := c.repo.IdempotentInsertDelivery(ctx, delivery)
-			if err != nil {
-				log.Printf("Failed to insert delivery for %s: %v", eventID, err)
-			} else if !inserted {
-				// Safely ignored
-				// log.Printf("Delivery %s already exists, idempotent skip", eventID)
-			}
+			c.store(ctx, delivery)
 		}
 	}
+}
+
+const storeRetryEvery = 2 * time.Second
+
+// store saves the delivery. The message is already committed, so it is tried
+// until it works: moving on would lose the merchant's webhook.
+func (c *PaymentEventConsumer) store(ctx context.Context, d *domain.Delivery) {
+	for {
+		_, err := c.repo.IdempotentInsertDelivery(ctx, d) // false: already stored
+		if err == nil || ctx.Err() != nil {
+			return
+		}
+		log.Printf("Failed to insert delivery %s, will retry: %v", d.ID, err)
+		select {
+		case <-ctx.Done():
+		case <-time.After(storeRetryEvery):
+		}
+	}
+}
+
+// NewDelivery builds the webhook for one message of payment-service. The message
+// key is the event's ID; a repeated message gives the same delivery.
+func NewDelivery(key, value []byte, now time.Time) (*domain.Delivery, error) {
+	var event domain.PaymentStatusChangedEvent
+	if err := json.Unmarshal(value, &event); err != nil {
+		return nil, err
+	}
+	if event.EventType == "" {
+		event.EventType = domain.EventStatusChanged
+	}
+	var paymentID uuid.UUID
+	var err error
+	if event.QuoteID == "" { // every other event is about a payment
+		if paymentID, err = uuid.Parse(event.PaymentID); err != nil {
+			return nil, fmt.Errorf("%s: payment id: %w", event.EventType, err)
+		}
+	}
+	merchantID, err := uuid.Parse(event.MerchantID)
+	if err != nil {
+		return nil, fmt.Errorf("%s: merchant id: %w", event.EventType, err)
+	}
+	eventID, err := uuid.Parse(string(key))
+	if err != nil {
+		eventID = uuid.NewSHA1(uuid.NameSpaceOID, value)
+	}
+	env := event.Environment
+	if env == "" {
+		env = "LIVE"
+	}
+	d := &domain.Delivery{
+		ID: eventID, Environment: env, EventType: event.EventType, EventVersion: 1, PaymentID: paymentID, MerchantID: merchantID,
+		URL:    "", // will be fetched by dispatcher
+		Status: domain.StatePending, CreatedAt: now, UpdatedAt: now,
+	}
+	return d, d.SetPayload(domain.CanonicalDeliveryEnvelope{
+		EventID: eventID.String(), EventType: event.EventType, EventVersion: 1,
+		PaymentID: event.PaymentID, QuoteID: event.QuoteID, MerchantReference: event.MerchantReference, Status: event.NewStatus,
+		Amount: event.Amount, Currency: event.Currency, OccurredAt: event.Timestamp,
+		SettlementCurrency: event.SettlementCurrency, SettlementAmount: event.SettlementAmount, FxRate: event.FxRate,
+		SettlementStatus: event.SettlementStatus, MerchantAmount: event.MerchantAmount,
+	})
 }
 
 func getKafkaDialerConsumer() *kafka.Dialer {

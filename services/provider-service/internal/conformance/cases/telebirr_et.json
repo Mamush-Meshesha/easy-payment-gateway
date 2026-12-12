@@ -1,0 +1,110 @@
+{
+  "provider": "telebirr",
+  "scheme": "telebirr_et",
+  "country": "ET",
+  "currency": "ETB",
+  "config": {
+    "PROVIDERS_ENABLED": "telebirr",
+    "TELEBIRR_BASE_URL": "{{base}}",
+    "TELEBIRR_APP_ID": "kit",
+    "TELEBIRR_APP_KEY": "kit",
+    "TELEBIRR_SHORT_CODE": "1",
+    "TELEBIRR_NOTIFY_URL": "https://gateway.example/api/v1/payments/callbacks/telebirr",
+    "TELEBIRR_FABRIC_APP_ID": "kit",
+    "TELEBIRR_APP_SECRET": "kit",
+    "TELEBIRR_PUBLIC_KEY": "{{publicKey}}",
+    "TELEBIRR_PRIVATE_KEY": "{{privateKey}}"
+  },
+  "common": [
+    {
+      "path": "/payment/v1/token",
+      "status": 200,
+      "body": {
+        "token": "Bearer kit"
+      }
+    }
+  ],
+  "cases": {
+    "collect_success": {
+      "recordedAt": "",
+      "amount": 2500,
+      "http": [
+        {
+          "path": "/payment/v1/merchant/preOrder",
+          "status": 200,
+          "money": true,
+          "expect": [
+            "\"total_amount\":\"25.00\""
+          ],
+          "body": {
+            "result": "SUCCESS",
+            "code": "0",
+            "msg": "success",
+            "biz_content": {
+              "merch_order_id": "{{refCompact}}",
+              "prepay_id": "PREPAY1"
+            }
+          }
+        }
+      ],
+      "callback": {
+        "sign": "RSA_BODY",
+        "paidAmount": "25.00",
+        "body": {
+          "outTradeNo": "{{refCompact}}",
+          "tradeNo": "TB1",
+          "tradeStatus": "Completed",
+          "totalAmount": "25.00"
+        }
+      }
+    },
+    "collect_declined": {
+      "recordedAt": "",
+      "amount": 2500,
+      "http": [
+        {
+          "path": "/payment/v1/merchant/preOrder",
+          "status": 200,
+          "money": true,
+          "expect": [],
+          "body": {
+            "result": "SUCCESS",
+            "code": "0",
+            "msg": "success",
+            "biz_content": {
+              "merch_order_id": "{{refCompact}}",
+              "prepay_id": "PREPAY1"
+            }
+          }
+        }
+      ],
+      "callback": {
+        "sign": "RSA_BODY",
+        "paidAmount": "25.00",
+        "body": {
+          "outTradeNo": "{{refCompact}}",
+          "tradeNo": "TB1",
+          "tradeStatus": "Failure",
+          "totalAmount": "25.00"
+        }
+      }
+    },
+    "collect_rejected": {
+      "recordedAt": "",
+      "amount": 2500,
+      "http": [
+        {
+          "path": "/payment/v1/merchant/preOrder",
+          "status": 200,
+          "money": true,
+          "expect": [],
+          "body": {
+            "result": "FAIL",
+            "code": "60200099",
+            "msg": "invalid request"
+          }
+        }
+      ]
+    }
+  }
+}

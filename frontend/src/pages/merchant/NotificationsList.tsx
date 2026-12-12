@@ -1,93 +1,58 @@
-import React, { useState, useEffect } from 'react';
-import { Bell, CheckCircle2, Loader2 } from 'lucide-react';
-import { apiFetch } from '../../lib/api';
-import './DashboardShared.css';
+import type { ColumnDef } from '@tanstack/react-table';
+import { Mail, MessageSquare } from 'lucide-react';
+import { useState } from 'react';
+import { DataTable, DateTime, PageHeader, StatusBadge } from '@/components/patterns';
+import { useGetNotificationsQuery, type NotificationLog } from '@/services/api/notificationApi';
 
-const NotificationsList: React.FC = () => {
-  const [notifications, setNotifications] = useState<any[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState('');
+const PAGE_SIZE = 25;
 
-  useEffect(() => {
-    const fetchNotifications = async () => {
-      try {
-        const res = await apiFetch('/api/v1/dashboard/notifications?limit=50');
-        setNotifications(res.data || []);
-      } catch (err: any) {
-        setError(err.message || 'Failed to fetch notifications');
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    fetchNotifications();
-  }, []);
+const columns: ColumnDef<NotificationLog>[] = [
+  {
+    accessorKey: 'subject',
+    header: 'Message',
+    enableSorting: false,
+    meta: { primary: true },
+    cell: ({ row }) => {
+      const n = row.original;
+      const Icon = n.channel === 'SMS' ? MessageSquare : Mail;
+      return (
+        <span className="flex items-start gap-2">
+          <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-label={n.channel === 'SMS' ? 'SMS' : 'Email'} />
+          <span className="grid gap-0.5">
+            <span className="font-medium">{n.subject || (n.channel === 'SMS' ? 'Text message' : 'Email')}</span>
+            {n.error && <span className="text-xs text-destructive">{n.error}</span>}
+          </span>
+        </span>
+      );
+    },
+  },
+  { accessorKey: 'recipient', header: 'Sent to', enableSorting: false, cell: ({ row }) => <span className="break-all">{row.original.recipient}</span> },
+  { accessorKey: 'status', header: 'Status', enableSorting: false, cell: ({ row }) => <StatusBadge status={row.original.status} /> },
+  {
+    accessorKey: 'createdAt',
+    header: 'Date',
+    enableSorting: false,
+    cell: ({ row }) => <DateTime value={row.original.createdAt} className="text-muted-foreground" />,
+  },
+];
+
+export default function NotificationsList() {
+  const [page, setPage] = useState(1);
+  const { data, isFetching, isLoading, error, refetch } = useGetNotificationsQuery({ limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE });
 
   return (
-    <div>
-      <div className="dashboard-page-header">
-        <h1 className="dashboard-page-title">Notifications</h1>
-        <button className="dashboard-primary-btn" style={{ background: 'var(--bg-secondary)', color: 'var(--text-primary)', boxShadow: 'none' }}>
-          <CheckCircle2 size={18} /> Mark all as read
-        </button>
-      </div>
-
-      <div className="dashboard-card" style={{ padding: 0, overflow: 'hidden' }}>
-        {isLoading ? (
-          <div style={{ textAlign: 'center', padding: '3rem' }}>
-            <Loader2 size={24} style={{ margin: '0 auto', color: 'var(--brand-primary)', animation: 'spin 1s linear infinite' }} />
-          </div>
-        ) : error ? (
-          <div style={{ textAlign: 'center', padding: '3rem', color: '#ef4444' }}>
-            {error}
-          </div>
-        ) : notifications.length === 0 ? (
-          <div className="dashboard-empty-state">
-            <div className="dashboard-empty-icon">
-              <Bell size={32} />
-            </div>
-            <h3 className="dashboard-empty-title">You're all caught up</h3>
-            <p className="dashboard-empty-desc">You don't have any new notifications at the moment.</p>
-          </div>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column' }}>
-            {notifications.map((notif) => (
-              <div 
-                key={notif.id} 
-                style={{ 
-                  padding: '1.5rem', 
-                  borderBottom: '1px solid var(--border-subtle)', 
-                  display: 'flex', 
-                  gap: '1rem',
-                  background: 'transparent'
-                }}
-              >
-                <div style={{ 
-                  width: '40px', 
-                  height: '40px', 
-                  borderRadius: '50%', 
-                  background: notif.type === 'SMS' ? 'rgba(16, 185, 129, 0.1)' : 'rgba(59, 130, 246, 0.1)', 
-                  color: notif.type === 'SMS' ? '#10b981' : '#3b82f6',
-                  display: 'flex', 
-                  alignItems: 'center', 
-                  justifyContent: 'center',
-                  flexShrink: 0
-                }}>
-                  <Bell size={20} />
-                </div>
-                <div>
-                  <h4 style={{ margin: 0, fontSize: '1rem', fontWeight: 600, color: 'var(--text-primary)' }}>{notif.subject || 'System Notification'}</h4>
-                  <p style={{ margin: '0.25rem 0 0.5rem 0', fontSize: '0.95rem', color: 'var(--text-secondary)' }}>
-                    Message sent to {notif.recipient} ({notif.status}) {notif.error_details && ` - ${notif.error_details}`}
-                  </p>
-                  <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{new Date(notif.created_at || notif.createdAt).toLocaleString()}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
+    <>
+      <PageHeader title="Notifications" description="Emails and text messages we sent for your business, newest first." />
+      <DataTable
+        columns={columns}
+        data={data?.data}
+        loading={isLoading || (isFetching && !data)}
+        error={error}
+        onRetry={refetch}
+        getRowId={(n) => n.id}
+        pagination={{ page, pageCount: data?.totalPages, total: data?.total, onPageChange: setPage }}
+        empty={{ title: 'Nothing sent yet', description: 'Payment receipts and alerts we send for you show up here.' }}
+      />
+    </>
   );
-};
-
-export default NotificationsList;
+}

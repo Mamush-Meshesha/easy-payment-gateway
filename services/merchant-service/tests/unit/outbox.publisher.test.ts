@@ -49,6 +49,7 @@ describe('OutboxPublisher', () => {
     const mockEvents = [
       {
         id: 'event-1',
+        aggregateId: '123',
         eventType: 'merchant.created',
         payload: { eventId: 'event-1', merchantId: '123' },
         published: false
@@ -72,7 +73,9 @@ describe('OutboxPublisher', () => {
 
     expect(mockKafkaProducerInstance.publish).toHaveBeenCalledWith(
       'merchant.events',
-      expect.objectContaining({ merchantId: '123', eventId: 'event-1' })
+      expect.objectContaining({ merchantId: '123', eventId: 'event-1' }),
+      undefined,
+      '123' // keyed by merchant, so its events keep their order
     );
 
     expect(prisma.outboxEvent.update).toHaveBeenCalledWith({

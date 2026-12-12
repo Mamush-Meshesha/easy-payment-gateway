@@ -47,6 +47,13 @@ func (r *providerRepositoryImpl) GetProviderByCode(ctx context.Context, code str
 
 func (r *providerRepositoryImpl) ListProviders(ctx context.Context) ([]domain.Provider, error) {
 	var providers []domain.Provider
-	err := r.db.WithContext(ctx).Preload("Capabilities").Find(&providers).Error
+	err := r.db.WithContext(ctx).Preload("Capabilities").Order("code").Find(&providers).Error
 	return providers, err
+}
+
+func (r *providerRepositoryImpl) SetStatus(ctx context.Context, id uuid.UUID, c domain.StatusChange) (bool, error) {
+	res := r.db.WithContext(ctx).Model(&domain.Provider{}).
+		Where("id = ? AND status = ?", id, c.From).
+		Updates(map[string]any{"status": c.To, "status_reason": c.Reason, "status_changed_at": c.At, "status_changed_by": c.ActorID})
+	return res.RowsAffected == 1, res.Error
 }

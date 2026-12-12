@@ -1,425 +1,318 @@
-import React from 'react';
+import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
 import {
-  Shield, Zap, Globe, LayoutDashboard, ArrowRight, Code2,
-  Banknote, ShieldCheck, Lock, Radar, ChevronRight, Terminal, Rocket, Activity
+  ArrowRight,
+  ArrowRightLeft,
+  BadgeCheck,
+  BookOpen,
+  Check,
+  CircleCheck,
+  Database,
+  FlaskConical,
+  Lock,
+  QrCode,
+  Shield,
+  Smartphone,
+  Webhook,
+  type LucideIcon,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { WaveBackground } from '@/components/ui/WaveBackground';
+import { Backdrop, ClosingCta, SectionHeading, Steps } from '@/components/public/MarketingParts';
+import { buttonVariants } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 
-const fadeIn = {
-  hidden: { opacity: 0, y: 20 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.6 } }
-};
+const WALLETS = ['Telebirr', 'M-Pesa', 'CBE Birr'];
 
-const staggerContainer = {
-  hidden: { opacity: 0 },
-  visible: {
-    opacity: 1,
-    transition: {
-      staggerChildren: 0.1
-    }
-  }
-};
+const PROMISES = ['Test keys in minutes', 'No real money until you go live', 'Signed webhooks'];
 
-const LandingPage: React.FC = () => {
+const STEPS = [
+  { title: 'Create an account', body: 'Get test API keys from the dashboard straight away.' },
+  { title: 'Integrate in test mode', body: 'Create payments with the REST API and follow them live in the dashboard.' },
+  { title: 'Verify and go live', body: 'Submit your business documents (KYC). After approval, switch to live keys.' },
+];
+
+const DEV_POINTS = [
+  'One REST call creates a payment; the payer approves it on their phone.',
+  'Idempotency keys make retries safe, so a payer is never charged twice.',
+  'Every status change arrives as a signed webhook you can verify.',
+];
+
+const LEDGER = [
+  { account: 'Payer wallet', debit: '5,000.00', credit: '' },
+  { account: 'Merchant balance', debit: '', credit: '4,855.00' },
+  { account: 'Fees', debit: '', credit: '145.00' },
+];
+
+const SAMPLE = `curl https://<your-gateway>/api/v1/payments \\
+  -H "X-API-Key: sk_test_..." \\
+  -H "Idempotency-Key: order-1001" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "merchantReference": "order-1001",
+    "amount": 500000,
+    "currency": "ETB",
+    "paymentMethod": "TELEBIRR"
+  }'`;
+
+const CTA_SIZE = 'h-12 px-6 text-base';
+
+/* ---------- Hero illustration: the checkout, the wallet prompt and the result ---------- */
+
+function HeroVisual() {
   return (
-    <div className="flex flex-col min-h-screen bg-slate-50 font-sans overflow-x-hidden">
+    <div
+      role="img"
+      aria-label="A checkout for 5,000 Birr paid with Telebirr, the approval prompt on the payer's phone, and the payment marked successful"
+      className="relative mx-auto aspect-[6/5] w-full max-w-lg sm:aspect-5/4 lg:max-w-none"
+    >
+      <div className="absolute top-0 left-0 z-10 w-[82%] rounded-2xl sm:top-[6%] sm:w-[62%] border bg-card p-5 shadow-2xl shadow-primary/10">
+        <div className="flex items-center justify-between">
+          <span className="text-sm font-semibold">Abebe Coffee</span>
+          <span className="rounded-full bg-test-mode/15 px-2 py-0.5 text-xs font-medium">Test</span>
+        </div>
+        <p className="mt-4 text-xs text-muted-foreground">Amount to pay</p>
+        <p className="text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">ETB 5,000.00</p>
+        <div className="mt-4 space-y-2">
+          {WALLETS.map((w, i) => (
+            <div key={w} className={cn('flex items-center justify-between rounded-lg border px-3 py-2 text-sm', i === 0 && 'border-primary bg-primary/5')}>
+              <span className="flex items-center gap-2">
+                <Smartphone className="size-4 text-muted-foreground" />
+                {w}
+              </span>
+              <span className={cn('size-4 rounded-full border', i === 0 && 'border-[5px] border-primary')} />
+            </div>
+          ))}
+        </div>
+        <div className="mt-4 flex h-10 items-center justify-center gap-2 rounded-lg bg-primary text-sm font-medium text-primary-foreground">
+          <Lock className="size-3.5" /> Pay ETB 5,000.00
+        </div>
+      </div>
 
-      {/* 1. HERO SECTION */}
-      <section className="relative min-h-screen flex items-center justify-center pt-20 pb-32 overflow-hidden bg-white">
-        <WaveBackground color="text-emerald-500" opacity={0.5} className="opacity-70" />
-
-        <motion.div
-          className="container mx-auto px-6 relative z-20 flex flex-col items-center text-center max-w-5xl"
-          initial="hidden"
-          animate="visible"
-          variants={staggerContainer}
-        >
-          <motion.div variants={fadeIn} className="mb-8">
-            <Badge variant="secondary" className="px-4 py-1.5 rounded-full bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 transition-colors border-none text-xs font-semibold tracking-wide flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-              THE NEW STANDARD FOR AFRICAN PAYMENTS
-            </Badge>
-          </motion.div>
-
-          <motion.h1 variants={fadeIn} className="text-5xl md:text-7xl font-extrabold tracking-tight text-slate-900 leading-[1.15] mb-8">
-            Powerful financial <br className="hidden md:block" />
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-indigo-600 to-emerald-500">
-              infrastructure for the internet.
+      <div className="absolute top-0 right-0 hidden w-[38%] motion-safe:animate-float sm:block">
+        <div className="rounded-4xl border-4 border-foreground/85 bg-background p-2 shadow-2xl">
+          <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-foreground/20" />
+          <div className="rounded-xl border bg-card p-3 text-center">
+            <span className="mx-auto flex size-9 items-center justify-center rounded-full bg-primary/10 text-primary">
+              <Smartphone className="size-4" />
             </span>
-          </motion.h1>
-
-          <motion.p variants={fadeIn} className="text-xl text-slate-600 mb-10 max-w-2xl leading-relaxed">
-            EasyPay provides the API layer that seamlessly connects businesses to global and local payment networks. Built for developers, optimized for conversion.
-          </motion.p>
-
-          <motion.div variants={fadeIn} className="flex flex-col sm:flex-row gap-4 w-full justify-center mb-16">
-            <Button size="lg" className="bg-slate-900 hover:bg-slate-800 text-white rounded-full px-8 h-14 text-base font-semibold group shadow-xl shadow-slate-900/20">
-              <Link to="/login" className="flex items-center">
-                Start building
-                <ArrowRight className="ml-2 w-4 h-4 group-hover:translate-x-1 transition-transform" />
-              </Link>
-            </Button>
-            <Button size="lg" variant="outline" className="rounded-full px-8 h-14 text-base font-semibold border-slate-200 hover:bg-slate-50 text-slate-700">
-              Contact sales
-            </Button>
-          </motion.div>
-
-          {/* Hero Code Snippet / Terminal Preview */}
-          <motion.div
-            initial={{ opacity: 0, y: 40 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.4, duration: 0.8, ease: "easeOut" }}
-            className="w-full max-w-4xl mx-auto z-30 hidden lg:block text-left"
-          >
-            <Card className="bg-[#0f172a] border-slate-700/50 shadow-2xl shadow-indigo-500/10 overflow-hidden">
-              <div className="flex items-center px-4 py-3 border-b border-slate-800 bg-[#1e293b]">
-                <div className="flex gap-2">
-                  <div className="w-3 h-3 rounded-full bg-rose-500/80"></div>
-                  <div className="w-3 h-3 rounded-full bg-amber-500/80"></div>
-                  <div className="w-3 h-3 rounded-full bg-emerald-500/80"></div>
-                </div>
-                <div className="mx-auto text-xs font-mono text-slate-400 flex items-center gap-2">
-                  <Terminal size={12} /> create-payment.ts
-                </div>
-              </div>
-              <CardContent className="p-6 overflow-x-auto">
-                <pre className="text-sm font-mono leading-relaxed">
-                  <code className="text-slate-300">
-                    <span className="text-purple-400">import</span> {'{'} EasyPay {'}'} <span className="text-purple-400">from</span> <span className="text-emerald-400">'@easypay/node'</span>;<br /><br />
-                    <span className="text-slate-500">{'// Initialize with your secret key'}</span><br />
-                    <span className="text-purple-400">const</span> easypay = <span className="text-purple-400">new</span> <span className="text-amber-300">EasyPay</span>(<span className="text-emerald-400">'sk_test_...'</span>);<br /><br />
-                    <span className="text-purple-400">const</span> <span className="text-blue-400">payment</span> = <span className="text-purple-400">await</span> easypay.payments.<span className="text-blue-300">create</span>({'{'}<br />
-                    &nbsp;&nbsp;amount: <span className="text-orange-400">5000</span>,<br />
-                    &nbsp;&nbsp;currency: <span className="text-emerald-400">'ETB'</span>,<br />
-                    &nbsp;&nbsp;payment_method: <span className="text-emerald-400">'telebirr'</span>,<br />
-                    &nbsp;&nbsp;metadata: {'{'}<br />
-                    &nbsp;&nbsp;&nbsp;&nbsp;order_id: <span className="text-emerald-400">'ord_12345'</span><br />
-                    &nbsp;&nbsp;{'}'}<br />
-                    {'}'});
-                  </code>
-                </pre>
-              </CardContent>
-            </Card>
-          </motion.div>
-        </motion.div>
-      </section>
-
-      {/* Spacer for the overlapping terminal (Removed since it's now in-flow) */}
-      <div className="h-12 bg-slate-50"></div>
-
-      {/* 2. BENTO BOX FEATURES */}
-      <section className="py-24 px-6 bg-slate-50">
-        <div className="container mx-auto max-w-6xl">
-          <div className="text-center mb-16">
-            <h2 className="text-3xl md:text-4xl font-extrabold text-slate-900 tracking-tight mb-4">
-              Engineered for absolute reliability
-            </h2>
-            <p className="text-lg text-slate-600 max-w-2xl mx-auto">
-              We've abstracted the complexity of banking rails into a suite of modular APIs.
-            </p>
+            <p className="mt-2 text-xs font-semibold">Telebirr</p>
+            <p className="mt-1 text-xs leading-snug text-muted-foreground">Approve ETB 5,000 to Abebe Coffee?</p>
+            <div className="mt-3 grid grid-cols-2 gap-1.5 text-xs font-medium">
+              <span className="rounded-md border py-1.5">Decline</span>
+              <span className="rounded-md bg-primary py-1.5 text-primary-foreground">Approve</span>
+            </div>
           </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 auto-rows-[minmax(280px,_auto)]">
-
-            {/* Feature 1 */}
-            <Card className="md:col-span-2 border-slate-200/60 shadow-sm hover:shadow-md transition-shadow group overflow-hidden relative bg-white">
-              <CardContent className="p-8 h-full flex flex-col justify-between z-10 relative">
-                <div>
-                  <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center mb-6 group-hover:scale-110 transition-transform">
-                    <Code2 size={24} />
-                  </div>
-                  <h3 className="text-xl font-bold text-slate-900 mb-3">Developer-centric APIs</h3>
-                  <p className="text-slate-600 leading-relaxed max-w-md">
-                    A unified, beautifully designed API that abstracts away the idiosyncrasies of local banks, mobile money operators, and international card networks.
-                  </p>
-                </div>
-              </CardContent>
-              {/* Decorative background element */}
-              <div className="absolute right-0 top-0 bottom-0 w-1/3 bg-gradient-to-l from-blue-50/50 to-transparent pointer-events-none"></div>
-            </Card>
-
-            {/* Feature 2 */}
-            <Card className="border-slate-200/60 shadow-sm hover:shadow-md transition-shadow group bg-white">
-              <CardContent className="p-8">
-                <div className="w-12 h-12 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center mb-6 group-hover:scale-110 transition-transform">
-                  <Shield size={24} />
-                </div>
-                <h3 className="text-xl font-bold text-slate-900 mb-3">Immutable Core Ledger</h3>
-                <p className="text-slate-600 leading-relaxed">
-                  Every transaction is backed by a double-entry ledger system. Mathematical certainty that your balances are always accurate.
-                </p>
-              </CardContent>
-            </Card>
-
-            {/* Feature 3 */}
-            <Card className="border-slate-200/60 shadow-sm hover:shadow-md transition-shadow group bg-white">
-              <CardContent className="p-8">
-                <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-6 group-hover:scale-110 transition-transform">
-                  <Banknote size={24} />
-                </div>
-                <h3 className="text-xl font-bold text-slate-900 mb-3">Next-day Settlements</h3>
-                <p className="text-slate-600 leading-relaxed">
-                  Automated T+1 settlements directly to your bank account. Stop waiting weeks for your revenue to clear.
-                </p>
-              </CardContent>
-            </Card>
-
-            {/* Feature 4 */}
-            <Card className="md:col-span-2 border-slate-200/60 shadow-sm hover:shadow-md transition-shadow group bg-white overflow-hidden relative">
-              <CardContent className="p-8 h-full flex flex-col md:flex-row items-center justify-between gap-8 z-10 relative">
-                <div className="max-w-md">
-                  <div className="w-12 h-12 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center mb-6 group-hover:scale-110 transition-transform">
-                    <LayoutDashboard size={24} />
-                  </div>
-                  <h3 className="text-xl font-bold text-slate-900 mb-3">Intelligent Dashboard</h3>
-                  <p className="text-slate-600 leading-relaxed">
-                    Real-time visibility into your cash flow, webhooks, API keys, and dispute management, all from a world-class interface.
-                  </p>
-                </div>
-                {/* Mini Dashboard Graphic */}
-                <div className="w-full md:w-48 h-32 bg-slate-50 rounded-xl border border-slate-200 p-4 flex flex-col gap-3 shadow-inner">
-                  <div className="h-2 w-1/3 bg-slate-300 rounded-full"></div>
-                  <div className="flex gap-2 items-end h-full mt-auto">
-                    <motion.div animate={{ height: ['40%', '60%', '40%'] }} transition={{ repeat: Infinity, duration: 2 }} className="w-full bg-blue-500 rounded-t-sm"></motion.div>
-                    <motion.div animate={{ height: ['70%', '50%', '70%'] }} transition={{ repeat: Infinity, duration: 2.5 }} className="w-full bg-blue-500 rounded-t-sm"></motion.div>
-                    <motion.div animate={{ height: ['100%', '80%', '100%'] }} transition={{ repeat: Infinity, duration: 3 }} className="w-full bg-emerald-500 rounded-t-sm"></motion.div>
-                    <motion.div animate={{ height: ['50%', '90%', '50%'] }} transition={{ repeat: Infinity, duration: 2.2 }} className="w-full bg-blue-500 rounded-t-sm"></motion.div>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
+          <div className="mt-2 space-y-1.5 px-1 pb-2">
+            <div className="h-2 w-3/4 rounded-full bg-muted" />
+            <div className="h-2 w-1/2 rounded-full bg-muted" />
           </div>
         </div>
-      </section>
+      </div>
 
-      {/* 3. TRUST SECTION */}
-      <section className="py-24 px-6 bg-white border-y border-slate-100">
-        <div className="container mx-auto max-w-5xl text-center">
-          <h2 className="text-2xl md:text-4xl font-extrabold text-slate-900 tracking-tight leading-tight mb-12 max-w-3xl mx-auto">
-            "EasyPay hasn't just improved our payment success rates—it's fundamentally transformed how we operate our financial backend."
-          </h2>
-
-          <div className="flex items-center justify-center gap-4 mb-20">
-            <img src="https://i.pravatar.cc/100?img=12" alt="Avatar" className="w-14 h-14 rounded-full border-2 border-slate-200 shadow-sm" />
-            <div className="text-left">
-              <div className="font-bold text-slate-900 text-lg">John Due</div>
-              <div className="text-slate-500">CEO at EasyPay</div>
-            </div>
+      <div className="absolute right-0 bottom-0 z-20 w-[88%] rounded-xl sm:right-[4%] sm:bottom-[2%] sm:w-[60%] border bg-card p-3 shadow-xl motion-safe:animate-float motion-safe:[animation-delay:-3.5s]">
+        <div className="flex items-center gap-3">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-success/15 text-success">
+            <CircleCheck className="size-5" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold">Payment successful</p>
+            <p className="truncate text-xs text-muted-foreground">order-1001 · webhook sent</p>
           </div>
-
-          <p className="text-sm font-semibold text-slate-400 uppercase tracking-widest mb-8">Trusted by Pioneers</p>
-          <div className="flex justify-center gap-8 md:gap-16 flex-wrap grayscale opacity-50 hover:grayscale-0 hover:opacity-100 transition-all duration-500">
-            <div className="flex items-center gap-2 text-xl font-extrabold text-slate-800"><Globe className="text-blue-600" /> Awash Bank</div>
-            <div className="flex items-center gap-2 text-xl font-extrabold text-slate-800"><Zap className="text-emerald-500" /> EthioTelecom</div>
-            <div className="flex items-center gap-2 text-xl font-extrabold text-slate-800"><Shield className="text-indigo-600" /> Dashen</div>
-          </div>
+          <span className="text-sm font-semibold tabular-nums">+5,000</span>
         </div>
-      </section>
-
-      {/* 4. SECURITY SECTION */}
-      <section className="py-32 px-6 bg-slate-50 text-slate-900 relative overflow-hidden border-t border-slate-200">
-        {/* Decorative Glow */}
-        <div className="absolute top-1/2 left-1/4 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-emerald-500/10 rounded-full blur-[80px] pointer-events-none"></div>
-
-        <div className="container mx-auto max-w-6xl grid md:grid-cols-2 gap-16 items-center">
-
-          {/* Visual Left Side */}
-          <div className="relative h-80 flex items-center justify-center">
-            <div className="absolute inset-0 border border-emerald-500/20 rounded-full animate-[ping_4s_cubic-bezier(0,0,0.2,1)_infinite]"></div>
-            <div className="absolute inset-10 border border-emerald-500/30 rounded-full animate-[ping_4s_cubic-bezier(0,0,0.2,1)_infinite_1s]"></div>
-            <div className="relative z-10 w-32 h-32 bg-white border border-emerald-200 rounded-full flex items-center justify-center shadow-lg shadow-emerald-500/20">
-              <ShieldCheck size={56} className="text-emerald-500" />
-            </div>
-          </div>
-
-          {/* Content Right Side */}
-          <div className="relative z-20">
-            <div className="text-emerald-600 font-bold uppercase tracking-widest text-xs mb-4">
-              Fort Knox Security
-            </div>
-            <h2 className="text-3xl md:text-4xl font-extrabold tracking-tight mb-6 text-slate-900">
-              Military-grade compliance, by default.
-            </h2>
-            <p className="text-slate-600 text-lg leading-relaxed mb-10">
-              We've abstracted away the heavy lifting of compliance and security. From PCI DSS to continuous AI fraud monitoring, your transactions are protected at the lowest hardware levels.
-            </p>
-
-            <div className="space-y-6">
-              <div className="flex gap-4">
-                <Lock className="text-emerald-500 shrink-0 mt-1" size={24} />
-                <div>
-                  <h4 className="font-bold text-slate-900 mb-1">End-to-End Encryption</h4>
-                  <p className="text-slate-600 text-sm leading-relaxed">AES-256 encryption at rest and TLS 1.3 in transit. Card data never touches your servers.</p>
-                </div>
-              </div>
-
-              <div className="flex gap-4">
-                <Radar className="text-emerald-500 shrink-0 mt-1" size={24} />
-                <div>
-                  <h4 className="font-bold text-slate-900 mb-1">Real-time Velocity Checks</h4>
-                  <p className="text-slate-600 text-sm leading-relaxed">Our risk engine analyzes behavioral patterns in milliseconds to block automated fraud rings.</p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 5. CTA SECTION - Enterprise Edition */}
-      <section className="relative py-32 bg-slate-50 text-slate-900 overflow-hidden border-t border-slate-200">
-        {/* Architectural Grid Background (Light Mode) */}
-        <div className="absolute inset-0 bg-[linear-gradient(rgba(15,23,42,0.03)_1px,transparent_1px),linear-gradient(90deg,rgba(15,23,42,0.03)_1px,transparent_1px)] bg-[size:64px_64px] pointer-events-none"></div>
-
-        {/* Core Glow (Subtle) */}
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[500px] bg-indigo-500/10 blur-[100px] rounded-full pointer-events-none"></div>
-
-        <div className="container mx-auto max-w-7xl px-6 relative z-10">
-          <div className="grid lg:grid-cols-2 gap-16 items-center">
-
-            {/* Left Column: Copy */}
-            <div>
-              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-indigo-100 border border-indigo-200 text-indigo-700 text-xs font-bold tracking-widest uppercase mb-8 shadow-sm">
-                <Rocket size={14} /> Built for Scale
-              </div>
-              <h2 className="text-5xl md:text-6xl font-extrabold tracking-tight mb-8 leading-[1.1] text-slate-900">
-                Ready to scale <br />
-                <span className="text-transparent bg-clip-text bg-gradient-to-r from-indigo-600 to-purple-500">
-                  your business?
-                </span>
-              </h2>
-              <p className="text-xl text-slate-600 mb-10 max-w-lg leading-relaxed">
-                Join thousands of businesses building the future of commerce in Africa. Go live in minutes with our developer-friendly APIs.
-              </p>
-
-              <div className="flex flex-col sm:flex-row gap-4">
-                <Button size="lg" className="bg-slate-900 hover:bg-slate-800 text-white rounded-full px-10 h-16 font-extrabold text-lg shadow-xl shadow-slate-900/10 group">
-                  <Link to="/login" className="flex items-center">
-                    Create free account
-                    <ArrowRight className="ml-2 w-5 h-5 group-hover:translate-x-1 transition-transform" />
-                  </Link>
-                </Button>
-                <Button size="lg" variant="outline" className="border-slate-300 text-slate-700 bg-white hover:bg-slate-50 rounded-full px-10 h-16 font-bold text-lg shadow-sm">
-                  Contact sales
-                </Button>
-              </div>
-            </div>
-
-            {/* Right Column: Abstract Graphic (Keep Dark Terminal vibe) */}
-            <div className="hidden lg:flex justify-center relative">
-              <div className="absolute inset-0 bg-gradient-to-r from-slate-50 via-transparent to-transparent z-10"></div>
-
-              {/* Stacked Code/API Blocks */}
-              <div className="relative w-full max-w-md">
-                <motion.div
-                  initial={{ y: 20, opacity: 0 }}
-                  whileInView={{ y: 0, opacity: 1 }}
-                  transition={{ duration: 0.6 }}
-                  className="bg-[#0f172a] rounded-2xl border border-slate-700 p-6 shadow-2xl relative z-20 translate-x-8"
-                >
-                  <div className="text-xs font-mono text-slate-400 mb-4 border-b border-slate-700 pb-2 flex justify-between">
-                    <span>GET /v1/balance</span>
-                    <span className="text-emerald-400">200 OK</span>
-                  </div>
-                  <div className="font-mono text-sm text-slate-300 space-y-1">
-                    <span className="text-blue-400">"available"</span>: [<br />
-                    &nbsp;&nbsp;{'{'} <span className="text-blue-400">"amount"</span>: <span className="text-orange-400">4500000</span>, <span className="text-blue-400">"currency"</span>: <span className="text-emerald-400">"ETB"</span> {'}'}<br />
-                    ]
-                  </div>
-                </motion.div>
-
-                <motion.div
-                  initial={{ y: 20, opacity: 0 }}
-                  whileInView={{ y: 0, opacity: 1 }}
-                  transition={{ duration: 0.6, delay: 0.2 }}
-                  className="bg-[#1e293b] rounded-2xl border border-slate-600 p-6 shadow-2xl relative z-10 -mt-10 -translate-x-8 opacity-90 flex flex-col gap-3"
-                >
-                  <div className="flex justify-between items-center bg-slate-800 rounded-xl p-3 border border-slate-700">
-                    <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-full bg-indigo-500/20 text-indigo-400 flex items-center justify-center"><Activity size={16} /></div>
-                      <span className="text-slate-300 text-sm font-semibold">System Status: 100% Uptime</span>
-                    </div>
-                  </div>
-                </motion.div>
-              </div>
-            </div>
-
-          </div>
-        </div>
-      </section>
-
-      {/* 6. FOOTER */}
-      <footer className="bg-[#040914] text-white pt-24 pb-12 px-6 border-t border-slate-800/50 overflow-hidden relative">
-        <div className="absolute bottom-0 right-0 text-[30rem] font-black text-white/[0.02] leading-none pointer-events-none select-none translate-y-1/4">
-          E
-        </div>
-
-        <div className="container mx-auto max-w-6xl relative z-10">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-12 mb-16">
-
-            <div className="lg:col-span-2 pr-8">
-              <div className="flex items-center gap-2 font-extrabold text-2xl mb-6">
-                <div className="w-10 h-10 bg-gradient-to-br from-emerald-400 to-emerald-600 rounded-xl flex items-center justify-center shadow-lg shadow-emerald-500/20">
-                  <span className="text-white text-xl leading-none">E</span>
-                </div>
-                EasyPay
-              </div>
-              <p className="text-slate-400 leading-relaxed mb-8">
-                The financial infrastructure built for Africa's most ambitious businesses. Accept payments, manage risk, and scale globally.
-              </p>
-              <div className="flex items-center bg-slate-900 border border-slate-800 rounded-lg p-1 max-w-sm">
-                <input type="email" placeholder="Email address" className="bg-transparent border-none text-sm text-white px-4 py-2 outline-none w-full" />
-                <Button size="sm" className="bg-emerald-500 hover:bg-emerald-600 text-white rounded-md">Subscribe</Button>
-              </div>
-            </div>
-
-            <div>
-              <h4 className="font-bold text-sm tracking-wider uppercase mb-6 text-slate-300">Products</h4>
-              <ul className="space-y-3 text-slate-500 text-sm">
-                <li><a href="#" className="hover:text-emerald-400 transition-colors">Checkout</a></li>
-                <li><a href="#" className="hover:text-emerald-400 transition-colors">Payment Links</a></li>
-                <li><a href="#" className="hover:text-emerald-400 transition-colors">QR Payments</a></li>
-                <li><a href="#" className="hover:text-emerald-400 transition-colors">Radar Fraud</a></li>
-              </ul>
-            </div>
-
-            <div>
-              <h4 className="font-bold text-sm tracking-wider uppercase mb-6 text-slate-300">Developers</h4>
-              <ul className="space-y-3 text-slate-500 text-sm">
-                <li><a href="#" className="hover:text-emerald-400 transition-colors">Documentation</a></li>
-                <li><a href="#" className="hover:text-emerald-400 transition-colors">API Reference</a></li>
-                <li><a href="#" className="hover:text-emerald-400 transition-colors">System Status</a></li>
-                <li><a href="#" className="hover:text-emerald-400 transition-colors">Open Source</a></li>
-              </ul>
-            </div>
-
-            <div>
-              <h4 className="font-bold text-sm tracking-wider uppercase mb-6 text-slate-300">Company</h4>
-              <ul className="space-y-3 text-slate-500 text-sm">
-                <li><a href="#" className="hover:text-emerald-400 transition-colors">About</a></li>
-                <li><a href="#" className="hover:text-emerald-400 transition-colors">Customers</a></li>
-                <li><a href="#" className="hover:text-emerald-400 transition-colors">Careers</a></li>
-                <li><a href="#" className="hover:text-emerald-400 transition-colors">Contact</a></li>
-              </ul>
-            </div>
-          </div>
-
-          <div className="pt-8 border-t border-slate-800/50 flex flex-col md:flex-row justify-between items-center gap-4 text-xs text-slate-500">
-            <div>&copy; {new Date().getFullYear()} EasyPay. All rights reserved.</div>
-            <div className="flex gap-6">
-              <a href="#" className="hover:text-white transition-colors">Privacy Policy</a>
-              <a href="#" className="hover:text-white transition-colors">Terms of Service</a>
-            </div>
-          </div>
-        </div>
-      </footer>
+      </div>
     </div>
   );
-};
+}
 
-export default LandingPage;
+/* ---------- Feature bento ---------- */
+
+function Tile({ icon: Icon, title, body, className, children }: { icon: LucideIcon; title: string; body: string; className?: string; children?: ReactNode }) {
+  return (
+    <div className={cn('flex flex-col overflow-hidden rounded-2xl border bg-card p-6 transition-shadow hover:shadow-lg hover:shadow-primary/5', className)}>
+      <span className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/15">
+        <Icon className="size-5" aria-hidden />
+      </span>
+      <h3 className="mt-5 text-lg font-semibold tracking-tight">{title}</h3>
+      <p className="mt-1.5 text-sm text-muted-foreground">{body}</p>
+      {children && (
+        <div aria-hidden className="mt-6 flex flex-1 flex-col justify-end">
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Features() {
+  return (
+    <section className="mx-auto w-full max-w-7xl px-4 py-20 sm:px-6 lg:py-28">
+      <SectionHeading eyebrow="Platform" title="Everything a payment stack needs, already built" lead="The parts you would otherwise spend months building, in one account." />
+      <div className="mt-12 grid gap-4 md:grid-cols-2 lg:grid-cols-6">
+        <Tile icon={Smartphone} title="Online payments" body="Create a payment from your server. The payer approves the wallet prompt on their phone." className="lg:col-span-4">
+          <div className="grid gap-2 sm:grid-cols-3">
+            {WALLETS.map((w) => (
+              <div key={w} className="flex items-center gap-2 rounded-lg border bg-background px-3 py-2.5 text-sm font-medium">
+                <span className="size-2 rounded-full bg-success" /> {w}
+              </div>
+            ))}
+          </div>
+        </Tile>
+        <Tile icon={QrCode} title="QR payments" body="Print one permanent QR code. Customers scan it, type the amount and pay." className="lg:col-span-2">
+          <div className="flex justify-center">
+            <span className="rounded-xl border bg-background p-3">
+              <QrCode className="size-20" strokeWidth={1.25} />
+            </span>
+          </div>
+        </Tile>
+        <Tile icon={Database} title="Double-entry ledger" body="Every payment, fee and refund is posted to a ledger, so balances always add up." className="lg:col-span-3">
+          <div className="overflow-hidden rounded-lg border bg-background text-xs">
+            <div className="grid grid-cols-[1fr_auto_auto] gap-x-4 border-b bg-muted/50 px-3 py-2 font-medium text-muted-foreground">
+              <span>Account</span>
+              <span className="w-16 text-right">Debit</span>
+              <span className="w-16 text-right">Credit</span>
+            </div>
+            {LEDGER.map((r) => (
+              <div key={r.account} className="grid grid-cols-[1fr_auto_auto] gap-x-4 border-b px-3 py-2 tabular-nums last:border-0">
+                <span>{r.account}</span>
+                <span className="w-16 text-right">{r.debit}</span>
+                <span className="w-16 text-right">{r.credit}</span>
+              </div>
+            ))}
+          </div>
+        </Tile>
+        <Tile icon={ArrowRightLeft} title="Cross-border" body="Collect in the payer’s currency and settle in yours, at a rate locked when the payment is created." className="lg:col-span-3">
+          <div className="flex items-center justify-between gap-3 rounded-lg border bg-background p-4">
+            <div>
+              <p className="text-xs text-muted-foreground">Payer pays</p>
+              <p className="font-semibold tabular-nums">KES 1,000</p>
+            </div>
+            <span className="flex items-center gap-1 rounded-full bg-accent px-2.5 py-1 text-xs font-medium text-accent-foreground">
+              <Lock className="size-3" /> Rate locked
+            </span>
+            <div className="text-right">
+              <p className="text-xs text-muted-foreground">You settle in</p>
+              <p className="font-semibold">ETB</p>
+            </div>
+          </div>
+        </Tile>
+        <Tile icon={Shield} title="Risk rules" body="Payments are checked against your rules and limits before they reach a provider." className="lg:col-span-2" />
+        <Tile icon={Webhook} title="Signed webhooks" body="Get an event when a payment changes, signed so you can verify it came from us." className="lg:col-span-2" />
+        <Tile icon={FlaskConical} title="Test mode" body="Build against test keys and sandbox providers. No real money moves until you go live." className="md:col-span-2" />
+      </div>
+    </section>
+  );
+}
+
+/* ---------- Developers ---------- */
+
+function Developers() {
+  return (
+    <section className="border-y bg-muted/40">
+      <div className="mx-auto grid max-w-7xl gap-12 px-4 py-20 sm:px-6 lg:grid-cols-2 lg:items-center lg:py-28">
+        <div>
+          <SectionHeading eyebrow="For developers" title="Your first payment in one request" lead="A small, predictable REST API, with test keys from day one." />
+          <ul className="mt-8 space-y-4">
+            {DEV_POINTS.map((p) => (
+              <li key={p} className="flex gap-3">
+                <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                  <Check className="size-3" aria-hidden />
+                </span>
+                <span className="text-muted-foreground">{p}</span>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-8 flex flex-wrap gap-3">
+            <Link to="/docs/quickstart" className={cn(buttonVariants(), 'h-11 px-5')}>
+              <BookOpen aria-hidden /> Quickstart
+            </Link>
+            <Link to="/docs/api" className={cn(buttonVariants({ variant: 'outline' }), 'h-11 bg-background px-5')}>
+              API reference <ArrowRight aria-hidden />
+            </Link>
+          </div>
+        </div>
+        <figure className="min-w-0 overflow-hidden rounded-2xl border bg-card shadow-2xl shadow-primary/10">
+          <figcaption className="flex items-center gap-3 border-b px-4 py-3">
+            <span className="flex gap-1.5" aria-hidden>
+              <span className="size-3 rounded-full bg-destructive/70" />
+              <span className="size-3 rounded-full bg-warning/80" />
+              <span className="size-3 rounded-full bg-success/70" />
+            </span>
+            <span className="text-xs font-medium text-muted-foreground">Create a payment</span>
+          </figcaption>
+          <pre className="overflow-x-auto p-5 font-mono text-xs leading-relaxed sm:text-sm">
+            <code>{SAMPLE}</code>
+          </pre>
+          <div className="flex items-center gap-2 border-t bg-muted/40 px-5 py-3 font-mono text-xs">
+            <span className="rounded bg-success px-1.5 py-0.5 font-semibold text-success-foreground">201</span>
+            <span className="text-muted-foreground">{'{ "status": "PENDING", … }'}</span>
+          </div>
+        </figure>
+      </div>
+    </section>
+  );
+}
+
+/* ---------- Page ---------- */
+
+export default function LandingPage() {
+  return (
+    <>
+      <section className="relative isolate overflow-hidden border-b">
+        <Backdrop />
+        <div className="mx-auto grid max-w-7xl gap-14 px-4 pt-16 pb-20 sm:px-6 lg:grid-cols-[1.05fr_1fr] lg:items-center lg:pt-24 lg:pb-28">
+          <div>
+            <Link
+              to="/docs/sandbox"
+              className="inline-flex items-center gap-2 rounded-full border bg-background/70 py-1 pr-3 pl-1 text-sm backdrop-blur transition-colors hover:bg-muted"
+            >
+              <span className="rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground">Sandbox</span>
+              Try every payment flow with test keys
+              <ArrowRight className="size-3.5" aria-hidden />
+            </Link>
+            <h1 className="mt-6 text-5xl font-semibold tracking-tighter text-balance sm:text-6xl lg:text-7xl">
+              Payments for Ethiopia, <span className="bg-linear-to-r from-primary to-chart-4 bg-clip-text text-transparent">made simple.</span>
+            </h1>
+            <p className="mt-6 max-w-xl text-lg text-muted-foreground sm:text-xl">
+              Accept {WALLETS.join(', ')} and more with one API, or in person with a QR code. Track every payment, refund and payout in one dashboard.
+            </p>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <Link to="/login?mode=signup" className={cn(buttonVariants(), CTA_SIZE, 'shadow-lg shadow-primary/25')}>
+                Get started <ArrowRight aria-hidden />
+              </Link>
+              <Link to="/docs/quickstart" className={cn(buttonVariants({ variant: 'outline' }), CTA_SIZE, 'bg-background/70 backdrop-blur')}>
+                <BookOpen aria-hidden /> Read the docs
+              </Link>
+            </div>
+            <ul className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground">
+              {PROMISES.map((p) => (
+                <li key={p} className="flex items-center gap-1.5">
+                  <BadgeCheck className="size-4 text-primary" aria-hidden /> {p}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <HeroVisual />
+        </div>
+      </section>
+
+      <section aria-label="Supported payment methods" className="border-b">
+        <div className="mx-auto flex max-w-7xl flex-col items-center gap-6 px-4 py-10 sm:flex-row sm:justify-between sm:px-6">
+          <p className="text-sm font-medium text-muted-foreground">Take payments the way Ethiopians pay</p>
+          <ul className="flex flex-wrap items-center justify-center gap-x-10 gap-y-3">
+            {[...WALLETS, 'QR code'].map((w) => (
+              <li key={w} className="text-xl font-semibold tracking-tight text-muted-foreground">
+                {w}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
+      <Features />
+      <Developers />
+
+      <Steps eyebrow="Get started" title="Live in three steps" steps={STEPS} />
+      <ClosingCta />
+    </>
+  );
+}

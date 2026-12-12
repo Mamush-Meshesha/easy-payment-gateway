@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
-import { logger } from '../utils/logger';
+import { replyGrpcError } from '../utils/grpc-errors';
 import { buildRequestContext } from '../context/request-context.builder';
+import { resolveTenantOrReply } from '../context/tenant';
 import * as grpc from '@grpc/grpc-js';
 import * as protoLoader from '@grpc/proto-loader';
 import path from 'path';
@@ -38,16 +39,30 @@ const ledgerClient = new ledgerProtoDesc.ledger.LedgerService(
   credentials
 );
 
+const MAX_PAGE_SIZE = 100;
+const DEFAULT_PAGE_SIZE = 25;
+
+/** A payout row as the dashboard shows it; proto-loader keeps snake_case and int64 as strings. */
+function toPayout(p: any) {
+  return {
+    id: p.id,
+    amount: Number(p.amount) || 0,
+    currency: p.currency,
+    status: p.status,
+    destination: p.destination_account || null,
+    createdAt: p.created_at,
+    updatedAt: p.updated_at,
+  };
+}
+
 export class SettlementReadController {
   async getSettlements(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const user = (req as any).user;
-      let merchantId = user?.roles?.find((r: any) => r.merchantId)?.merchantId;
-      const isSuperAdmin = user?.roles?.some((r: any) => r.role === 'SUPER_ADMIN');
-      if (!merchantId && !isSuperAdmin) {
-        res.status(403).json({ error: 'Forbidden: merchant context required' });
-        return;
-      }
+      const tenant = resolveTenantOrReply(req, res);
+      if (!tenant) return;
+      let merchantId = tenant.merchantId;
+      const isSuperAdmin = tenant.isSuperAdmin;
       if (isSuperAdmin && !merchantId) {
         if (req.query.merchantId) {
           merchantId = req.query.merchantId as string;
@@ -63,35 +78,20 @@ export class SettlementReadController {
         }
       }
 
-      const limit = parseInt(req.query.limit as string) || 50;
-      const offset = parseInt(req.query.offset as string) || 0;
+      const limit = Math.min(Math.max(parseInt(req.query.limit as string, 10) || DEFAULT_PAGE_SIZE, 1), MAX_PAGE_SIZE);
+      const page = Math.max(parseInt(req.query.page as string, 10) || 1, 1);
+      const metadata = buildRequestContext(user, tenant.environment, merchantId);
 
-      const environment = (req.headers['x-environment'] as string)?.toUpperCase() || 'LIVE';
-      const metadata = buildRequestContext(user, environment);
-
-      client.GetSettlements({ merchant_id: merchantId, limit, offset }, metadata, (err: any, response: any) => {
-        try {
-          if (err) {
-            logger.error('gRPC GetSettlements error', { error: err.message });
-            res.status(500).json({ error: 'Internal Server Error' });
-            return;
-          }
-          
-          const data = response?.settlements || [];
-          const total = response?.total || 0;
-          const page = Math.floor(offset / limit) + 1;
-          const totalPages = Math.ceil(total / limit);
-
-          res.json({
-            data,
-            total,
-            page,
-            limit,
-            totalPages
-          });
-        } catch (callbackErr) {
-          next(callbackErr);
-        }
+      client.GetSettlements({ merchant_id: merchantId, limit, offset: (page - 1) * limit }, metadata, (err: any, response: any) => {
+        if (err) return replyGrpcError(res, err, 'payouts');
+        const total = Number(response?.total) || 0;
+        res.json({
+          data: (response?.settlements || []).map(toPayout),
+          total,
+          page,
+          limit,
+          totalPages: Math.ceil(total / limit),
+        });
       });
     } catch (err) {
       next(err);
@@ -101,45 +101,47 @@ export class SettlementReadController {
   async getSettlementBalance(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const user = (req as any).user;
-      let merchantId = user?.roles?.find((r: any) => r.merchantId)?.merchantId;
-      const isSuperAdmin = user?.roles?.some((r: any) => r.role === 'SUPER_ADMIN');
-      if (!merchantId && !isSuperAdmin) {
-        res.status(403).json({ error: 'Forbidden: merchant context required' });
-        return;
-      }
+      const tenant = resolveTenantOrReply(req, res);
+      if (!tenant) return;
+      let merchantId = tenant.merchantId;
+      const isSuperAdmin = tenant.isSuperAdmin;
       if (isSuperAdmin && !merchantId) {
         merchantId = '';
       }
 
-      const environment = (req.headers['x-environment'] as string)?.toUpperCase() || 'LIVE';
-      const metadata = buildRequestContext(user, environment);
+      const environment = tenant.environment;
+      const metadata = buildRequestContext(user, environment, merchantId);
 
       ledgerClient.GetLedgerBalances({ merchant_id: merchantId }, metadata, (err: any, response: any) => {
         try {
-          if (err) {
-            logger.error('gRPC GetLedgerBalances error', { error: err.message });
-            res.status(500).json({ error: 'Internal Server Error' });
-            return;
-          }
+          if (err) return replyGrpcError(res, err, 'balances');
 
           let availableBalance = 0;
           let pendingSettlement = 0;
-          let currency = 'USD'; // default
+          let currency = 'ETB';
 
           const balances = response?.balances || [];
           for (const b of balances) {
-            if (b.accountType === 'AVAILABLE') {
-              availableBalance = parseInt(b.balanceMinorUnits) || 0;
-              currency = b.currency;
-            } else if (b.accountType === 'RESERVED') {
-              pendingSettlement = parseInt(b.balanceMinorUnits) || 0;
+            // proto-loader runs with keepCase, so fields are snake_case.
+            if (b.account_group === 'MERCHANT_PAYABLE') {
+              availableBalance = parseInt(b.balance_minor_units) || 0;
+              if (b.currency) currency = b.currency;
+            } else if (b.account_group === 'SETTLEMENT_RESERVE') {
+              pendingSettlement = parseInt(b.balance_minor_units) || 0;
+              if (b.currency) currency = b.currency;
             }
           }
 
           res.json({
             availableBalance,
             pendingSettlement,
-            currency
+            currency,
+            balances: balances.map((b: any) => ({
+              accountId: b.account_id,
+              accountGroup: b.account_group,
+              currency: b.currency,
+              balanceMinorUnits: parseInt(b.balance_minor_units) || 0
+            }))
           });
         } catch (callbackErr) {
           next(callbackErr);

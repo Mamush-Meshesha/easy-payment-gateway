@@ -31,6 +31,10 @@ export class PaymentProjectionConsumer {
     await this.consumer.start<PaymentStatusChangedEvent>(
       async (msg: TracedMessagePayload<PaymentStatusChangedEvent>) => {
         const event = msg.payload;
+        // Events with their own type (payout steps, quotes) do not change the payment's status.
+        if ((event as { eventType?: string }).eventType) {
+          return;
+        }
         const eventDate = event.timestamp ? new Date(event.timestamp) : new Date();
 
         await prisma.paymentProjection.upsert({

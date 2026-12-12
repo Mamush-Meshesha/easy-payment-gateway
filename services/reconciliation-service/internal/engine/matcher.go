@@ -35,12 +35,14 @@ func (e *ReconciliationEngine) Run(ctx context.Context, jobID uuid.UUID, provide
 	providerMap := make(map[string]domain.ProviderRecord)
 
 	// Deduplicate provider records within the file itself
+	duplicates := 0
 	for _, rec := range records {
 		if _, exists := providerMap[rec.ProviderTransactionID]; exists {
 			// Duplicate Provider Record inside the statement file!
 			if err := e.recordException(ctx, jobID, rec.ProviderTransactionID, nil, domain.ExceptionDuplicateProviderRec, &rec.Amount, &rec.Currency, nil, nil); err != nil {
 				return e.failJob(ctx, job, fmt.Errorf("failed to record duplicate provider exception: %w", err))
 			}
+			duplicates++
 			continue
 		}
 		providerMap[rec.ProviderTransactionID] = rec
@@ -69,7 +71,7 @@ func (e *ReconciliationEngine) Run(ctx context.Context, jobID uuid.UUID, provide
 	}
 
 	matchedCount := 0
-	exceptionCount := 0
+	exceptionCount := duplicates
 
 	// Phase 3: Provider -> Internal Matching
 	for pTxID, pRec := range providerMap {

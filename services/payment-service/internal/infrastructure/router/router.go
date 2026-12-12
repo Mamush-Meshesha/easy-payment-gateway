@@ -8,10 +8,25 @@ import (
 
 	handlerhttp "payment-gateway/payment-service/internal/handler/http"
 
+	money "payment-gateway/go-money"
+
 	"github.com/gin-gonic/gin"
+	"github.com/gin-gonic/gin/binding"
+	"github.com/go-playground/validator/v10"
 )
 
+// registerValidators adds the `currency` binding tag: an ISO 4217 code that the
+// gateway can convert (packages/go-money). Unknown codes are rejected with 400.
+func registerValidators() {
+	if v, ok := binding.Validator.Engine().(*validator.Validate); ok {
+		_ = v.RegisterValidation("currency", func(fl validator.FieldLevel) bool {
+			return money.IsSupported(fl.Field().String())
+		})
+	}
+}
+
 func SetupRouter(paymentHandler *handlerhttp.PaymentHandler, linkHandlers ...*handlerhttp.PaymentLinkHandler) *gin.Engine {
+	registerValidators()
 	r := gin.Default()
 
 	// ── Health ──────────────────────────────────────────────────────────────
@@ -49,20 +64,33 @@ func SetupRouter(paymentHandler *handlerhttp.PaymentHandler, linkHandlers ...*ha
 		api.GET("/payments/:id", paymentHandler.HandleGetPayment)
 		api.POST("/payments/:id/refund", paymentHandler.HandleRefundPayment)
 
+		// ── Wallet & Ledger Balance API ──
+		api.GET("/wallet/balance", paymentHandler.HandleGetWalletBalance)
+		api.GET("/wallet/transactions", paymentHandler.HandleGetWalletTransactions)
+		api.GET("/balance", paymentHandler.HandleGetWalletBalance)
+
+		// ── Cross-border ──
+		api.POST("/quotes", paymentHandler.HandleCreateQuote)
+		api.GET("/fx/quote", paymentHandler.HandleFXQuote)
+
 		// ── Inbound Telecom Callbacks & Simulation ──
 		callbacks := api.Group("/payments/callbacks")
 		{
 			callbacks.GET("/health", paymentHandler.HandleCallbackHealth)
-			callbacks.POST("/telebirr", paymentHandler.HandleTelebirrCallback)
-			callbacks.POST("/cbebirr", paymentHandler.HandleCbebirrCallback)
-			callbacks.POST("/mpesa", paymentHandler.HandleMpesaCallback)
-			callbacks.POST("/simulate", paymentHandler.HandleSimulateCallback)
+			callbacks.POST("/:provider", paymentHandler.HandleProviderCallback)
+			// Test-only: resolves TEST payments without a provider. Off unless
+			// explicitly enabled, so a missing setting can never expose it.
+			if os.Getenv("ENABLE_CALLBACK_SIMULATOR") == "true" {
+				callbacks.POST("/simulate", paymentHandler.HandleSimulateCallback)
+			}
 		}
 
 		checkout := api.Group("/checkout")
 		{
 			checkout.GET("/payments/:id", paymentHandler.HandleGetPublicPayment)
 			checkout.POST("/payments/:id/process", paymentHandler.HandleProcessPublicPayment)
+			checkout.GET("/merchants/:merchantId", paymentHandler.HandleGetPublicMerchant)
+			checkout.POST("/merchants/:merchantId/payments", paymentHandler.HandleCreatePublicMerchantPayment)
 		}
 
 		// ── Payment Links & QR Codes ──

@@ -21,9 +21,9 @@ type WebhookRepository interface {
 	// UnlockStaleDeliveries releases locks for deliveries stuck in DELIVERING for > timeout.
 	UnlockStaleDeliveries(ctx context.Context, timeoutMinutes int) (int64, error)
 
-	GetDeliveriesByMerchantID(ctx context.Context, merchantID uuid.UUID, limit int, offset int) ([]Delivery, error)
-	CountDeliveriesByMerchantID(ctx context.Context, merchantID uuid.UUID) (int64, error)
-	ReplayDelivery(ctx context.Context, deliveryID uuid.UUID, merchantID uuid.UUID) error
+	GetDeliveriesByMerchantID(ctx context.Context, merchantID uuid.UUID, environment string, limit int, offset int) ([]Delivery, error)
+	CountDeliveriesByMerchantID(ctx context.Context, merchantID uuid.UUID, environment string) (int64, error)
+	ReplayDelivery(ctx context.Context, deliveryID uuid.UUID, merchantID uuid.UUID, environment string) error
 }
 
 type WebhookConfig struct {

@@ -32,6 +32,10 @@ export class PaymentNotificationConsumer {
       async (msg: TracedMessagePayload<PaymentStatusChangedEvent>) => {
         const event = msg.payload;
 
+        // Events about the payout carry their own type; only status changes are mailed here.
+        if ((event as { eventType?: string }).eventType) {
+          return;
+        }
         if (event.status !== 'SUCCEEDED' && event.status !== 'FAILED') {
           return;
         }

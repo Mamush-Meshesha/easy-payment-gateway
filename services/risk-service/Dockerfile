@@ -9,7 +9,7 @@ COPY services/risk-service/go.mod services/risk-service/
 # COPY services/risk-service/go.sum services/risk-service/
 
 WORKDIR /app/services/risk-service
-RUN go mod download || true
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build go mod download || true
 
 WORKDIR /app
 # Copy the rest of the monorepo (respecting .dockerignore)
@@ -17,7 +17,7 @@ COPY . .
 
 # Build the Go binary
 WORKDIR /app/services/risk-service
-RUN go mod tidy && go build -o app ./cmd/server
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build go mod tidy && go build -o app ./cmd/server
 
 # Final runtime image
 FROM alpine:latest

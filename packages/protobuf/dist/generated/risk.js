@@ -11,7 +11,16 @@ const wire_1 = require("@bufbuild/protobuf/wire");
 const grpc_js_1 = require("@grpc/grpc-js");
 exports.protobufPackage = "risk";
 function createBaseCheckRiskRequest() {
-    return { paymentId: "", merchantId: "", amount: 0, currency: "", customerId: "", ipAddress: "", paymentMethod: "" };
+    return {
+        paymentId: "",
+        merchantId: "",
+        amount: 0,
+        currency: "",
+        customerId: "",
+        ipAddress: "",
+        paymentMethod: "",
+        environment: "",
+    };
 }
 exports.CheckRiskRequest = {
     encode(message, writer = new wire_1.BinaryWriter()) {
@@ -35,6 +44,9 @@ exports.CheckRiskRequest = {
         }
         if (message.paymentMethod !== "") {
             writer.uint32(58).string(message.paymentMethod);
+        }
+        if (message.environment !== "") {
+            writer.uint32(66).string(message.environment);
         }
         return writer;
     },
@@ -100,6 +112,13 @@ exports.CheckRiskRequest = {
                         message.paymentMethod = reader.string();
                         continue;
                     }
+                    case 8: {
+                        if (tag !== 66) {
+                            break;
+                        }
+                        message.environment = reader.string();
+                        continue;
+                    }
                 }
                 if ((tag & 7) === 4 || tag === 0) {
                     break;
@@ -141,6 +160,7 @@ exports.CheckRiskRequest = {
                 : isSet(object.payment_method)
                     ? globalThis.String(object.payment_method)
                     : "",
+            environment: isSet(object.environment) ? globalThis.String(object.environment) : "",
         };
     },
     toJSON(message) {
@@ -166,6 +186,9 @@ exports.CheckRiskRequest = {
         if (message.paymentMethod !== "") {
             obj.paymentMethod = message.paymentMethod;
         }
+        if (message.environment !== "") {
+            obj.environment = message.environment;
+        }
         return obj;
     },
     create(base) {
@@ -180,6 +203,7 @@ exports.CheckRiskRequest = {
         message.customerId = object.customerId ?? "";
         message.ipAddress = object.ipAddress ?? "";
         message.paymentMethod = object.paymentMethod ?? "";
+        message.environment = object.environment ?? "";
         return message;
     },
 };
