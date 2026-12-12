@@ -256,14 +256,30 @@ export interface SettlementInstruction {
   to: { country: string; currency: string; amount: number };
   /** HOLD: no bank is set up for it yet. */
   route: 'PAPSS' | 'BANK' | 'HOLD';
-  status: 'OPEN' | 'CONFIRMED' | 'REJECTED';
+  status: 'OPEN' | 'SENT' | 'CONFIRMED' | 'REJECTED';
   payments: number;
+  sentAt: string | null;
+  /** ISO 20022 status of the bank: ACSP, ACSC, RJCT, … */
+  bankStatus: string | null;
+  /** Why a bank refused it, also after it went to the next route. */
+  bankReason: string | null;
   reference: string | null;
   soldAmount: number | null;
   boughtAmount: number | null;
   resolvedBy: string | null;
   resolvedAt: string | null;
   createdAt: string;
+}
+
+/** The platform's bank account in a country: instructions take money from one and bring it to the other. */
+export interface SettlementAccount {
+  environment: 'TEST' | 'LIVE';
+  country: string;
+  currency: string;
+  name: string;
+  bic: string;
+  account: string;
+  updatedBy: string | null;
 }
 
 /** A currency exchange made at a bank. Amounts are minor units; `id` makes a repeated request harmless. */
@@ -535,6 +551,15 @@ export const adminApi = baseApi.injectEndpoints({
       transformResponse: (r: { data: SettlementInstruction[] }) => r.data,
       providesTags: ['Liquidity'],
     }),
+    getSettlementAccounts: builder.query<SettlementAccount[], string>({
+      query: (environment) => ({ url: '/admin/liquidity/accounts', params: { environment } }),
+      transformResponse: (r: { data: SettlementAccount[] }) => r.data,
+      providesTags: ['Liquidity'],
+    }),
+    saveSettlementAccount: builder.mutation<SettlementAccount, Omit<SettlementAccount, 'updatedBy'>>({
+      query: (body) => ({ url: '/admin/liquidity/accounts', method: 'PUT', body }),
+      invalidatesTags: ['Liquidity'],
+    }),
     resolveInstruction: builder.mutation<SettlementInstruction, { id: string; outcome: 'CONFIRMED' | 'REJECTED'; reference: string; soldAmount?: number; boughtAmount?: number }>({
       query: ({ id, ...body }) => ({ url: `/admin/liquidity/instructions/${id}/resolve`, method: 'POST', body }),
       invalidatesTags: ['Liquidity', 'FxPosition'],
@@ -694,6 +719,8 @@ export const {
   useRecordPoolBalanceMutation,
   useGetSettlementInstructionsQuery,
   useResolveInstructionMutation,
+  useGetSettlementAccountsQuery,
+  useSaveSettlementAccountMutation,
   useSetPositionLimitMutation,
   useRecordFxTradeMutation,
   useSetCorridorSpreadMutation,

@@ -11,6 +11,7 @@ require (
 	gorm.io/driver/sqlite v1.6.0
 	gorm.io/gorm v1.31.2
 	payment-gateway/go-grpc-auth v0.0.0-00010101000000-000000000000
+	payment-gateway/go-iso20022 v0.0.0-00010101000000-000000000000
 	payment-gateway/go-money v0.0.0-00010101000000-000000000000
 	payment-gateway/ledger-service v0.0.0-00010101000000-000000000000
 	payment-gateway/payment-service v0.0.0-00010101000000-000000000000
@@ -47,6 +48,8 @@ require (
 replace payment-gateway/go-grpc-auth => ../../packages/go-grpc-auth
 
 replace payment-gateway/go-money => ../../packages/go-money
+
+replace payment-gateway/go-iso20022 => ../../packages/go-iso20022
 
 replace payment-gateway/go-schemes => ../../packages/go-schemes
 

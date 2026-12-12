@@ -20,6 +20,9 @@ import {
   useRecordPoolBalanceMutation,
   useResolveInstructionMutation,
   useSaveLiquidityPoolMutation,
+  useGetSettlementAccountsQuery,
+  useSaveSettlementAccountMutation,
+  type SettlementAccount,
   type LiquidityPool,
   type LiquidityWaiting,
   type SettlementInstruction,
@@ -34,7 +37,18 @@ const POOL_STATE: Record<LiquidityPool['state'], { label: string; tone: Tone }> 
 };
 
 const ROUTE: Record<SettlementInstruction['route'], string> = { PAPSS: 'PAPSS', BANK: 'Correspondent bank', HOLD: 'No bank set up' };
-const INSTRUCTION_TONE: Record<SettlementInstruction['status'], Tone> = { OPEN: 'warning', CONFIRMED: 'success', REJECTED: 'danger' };
+const INSTRUCTION_TONE: Record<SettlementInstruction['status'], Tone> = { OPEN: 'warning', SENT: 'info', CONFIRMED: 'success', REJECTED: 'danger' };
+
+/** What the bank's ISO 20022 codes mean to treasury. */
+const BANK_STATUS: Record<string, string> = {
+  ACTC: 'checked by the bank',
+  ACCP: 'accepted by the bank',
+  ACWC: 'accepted with a change',
+  ACSP: 'being settled',
+  ACSC: 'settled, cost not reported yet',
+  PDNG: 'pending at the bank',
+  RJCT: 'refused by a bank',
+};
 
 /** Money in each country to pay merchants out of, and the movements between countries that keep it there. */
 export default function Liquidity() {
@@ -44,6 +58,8 @@ export default function Liquidity() {
   const [editing, setEditing] = useState<LiquidityPool | 'new' | null>(null);
   const [balanceOf, setBalanceOf] = useState<LiquidityPool | null>(null);
   const [resolving, setResolving] = useState<SettlementInstruction | null>(null);
+  const accounts = useGetSettlementAccountsQuery(environment);
+  const [accountEdit, setAccountEdit] = useState<SettlementAccount | 'new' | null>(null);
 
   const poolColumns = useMemo<ColumnDef<LiquidityPool>[]>(
     () => [
@@ -162,6 +178,12 @@ export default function Liquidity() {
           <span className="grid justify-items-start gap-1">
             <StatusBadge status={row.original.status} tone={INSTRUCTION_TONE[row.original.status]} />
             {row.original.reference && <span className="text-xs text-muted-foreground">{row.original.reference}</span>}
+            {row.original.bankStatus && row.original.status !== 'CONFIRMED' && (
+              <span className="max-w-64 text-xs whitespace-normal text-muted-foreground">
+                {BANK_STATUS[row.original.bankStatus] ?? row.original.bankStatus}
+                {row.original.bankReason && `: ${row.original.bankReason}`}
+              </span>
+            )}
           </span>
         ),
       },
@@ -171,11 +193,50 @@ export default function Liquidity() {
         header: '',
         enableSorting: false,
         cell: ({ row }) =>
-          row.original.status === 'OPEN' && (
+          (row.original.status === 'OPEN' || row.original.status === 'SENT') && (
             <Button variant="outline" size="sm" onClick={() => setResolving(row.original)}>
               Record outcome
             </Button>
           ),
+      },
+    ],
+    [],
+  );
+
+  const accountColumns = useMemo<ColumnDef<SettlementAccount>[]>(
+    () => [
+      {
+        id: 'place',
+        header: 'Account in',
+        meta: { primary: true },
+        accessorFn: (x) => x.country + x.currency,
+        cell: ({ row }) => (
+          <span className="font-medium">
+            {row.original.country} · {row.original.currency}
+          </span>
+        ),
+      },
+      { accessorKey: 'name', header: 'Holder', meta: { hideOnMobile: true } },
+      {
+        id: 'number',
+        header: 'Bank and account',
+        enableSorting: false,
+        cell: ({ row }) => (
+          <span className="grid font-mono text-xs">
+            <span>{row.original.bic}</span>
+            <span>{row.original.account}</span>
+          </span>
+        ),
+      },
+      {
+        id: 'actions',
+        header: '',
+        enableSorting: false,
+        cell: ({ row }) => (
+          <Button variant="outline" size="sm" onClick={() => setAccountEdit(row.original)}>
+            Edit
+          </Button>
+        ),
       },
     ],
     [],
@@ -230,6 +291,34 @@ export default function Liquidity() {
         />
       </Panel>
 
+      <Panel
+        title="Bank accounts"
+        description={
+          isTest
+            ? 'Your own accounts that instructions move money between. Test instructions go to a simulated bank and need none.'
+            : 'Your own accounts that instructions move money between. Without one on each side an instruction waits for you.'
+        }
+        actions={
+          <Button variant="outline" onClick={() => setAccountEdit('new')}>
+            Add an account
+          </Button>
+        }
+        className="mt-6"
+        flush
+      >
+        <DataTable
+          columns={accountColumns}
+          data={accounts.data}
+          loading={accounts.isLoading}
+          error={accounts.error}
+          onRetry={accounts.refetch}
+          getRowId={(x) => x.country + x.currency}
+          empty={{ title: 'No accounts yet', description: 'Add one for each country and currency you collect or pay out in.' }}
+          className="rounded-none border-0"
+        />
+      </Panel>
+
+      {accountEdit && <AccountDialog account={accountEdit === 'new' ? null : accountEdit} environment={environment} onClose={() => setAccountEdit(null)} />}
       {editing && <PoolDialog pool={editing === 'new' ? null : editing} environment={environment} onClose={() => setEditing(null)} />}
       {balanceOf && <BalanceDialog pool={balanceOf} onClose={() => setBalanceOf(null)} />}
       {resolving && <OutcomeDialog instruction={resolving} onClose={() => setResolving(null)} />}
@@ -352,6 +441,62 @@ function PoolDialog({ pool, environment, onClose }: { pool: LiquidityPool | null
   );
 }
 
+function AccountDialog({ account, environment, onClose }: { account: SettlementAccount | null; environment: 'TEST' | 'LIVE'; onClose: () => void }) {
+  const [save, { isLoading }] = useSaveSettlementAccountMutation();
+  const [f, setF] = useState({ country: account?.country ?? '', currency: account?.currency ?? '', name: account?.name ?? '', bic: account?.bic ?? '', account: account?.account ?? '' });
+  const set = (k: keyof typeof f, v: string) => setF((x) => ({ ...x, [k]: v }));
+  const ready = /^[A-Z]{2}$/.test(f.country) && !!f.currency && !!f.name.trim() && /^[A-Z0-9]{8}([A-Z0-9]{3})?$/.test(f.bic) && !!f.account.trim();
+  const submit = async () => {
+    try {
+      await save({ environment, country: f.country, currency: f.currency, name: f.name.trim(), bic: f.bic, account: f.account.trim() }).unwrap();
+      toast.success(`Account in ${f.country} saved.`);
+      onClose();
+    } catch (err) {
+      toast.error(describeError(err).message);
+    }
+  };
+  return (
+    <Dialog open onOpenChange={(o) => !o && !isLoading && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{account ? `Account in ${account.country} (${account.currency})` : 'Add a bank account'}</DialogTitle>
+          <DialogDescription>Money is sent to and taken from this account. Check it against a letter from the bank: a wrong number sends money to somebody else.</DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-1.5">
+            <Label htmlFor="la-country">Country</Label>
+            <Input id="la-country" value={f.country} maxLength={2} disabled={account !== null} onChange={(e) => set('country', e.target.value.toUpperCase())} placeholder="KE" />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="la-currency">Currency</Label>
+            <CurrencySelect id="la-currency" value={f.currency} onChange={(v) => set('currency', v)} disabled={account !== null} />
+          </div>
+          <div className="grid gap-1.5 sm:col-span-2">
+            <Label htmlFor="la-name">Account holder</Label>
+            <Input id="la-name" value={f.name} maxLength={140} onChange={(e) => set('name', e.target.value)} />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="la-bic">BIC of the bank</Label>
+            <Input id="la-bic" value={f.bic} maxLength={11} onChange={(e) => set('bic', e.target.value.toUpperCase())} placeholder="8 or 11 characters" />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="la-account">IBAN or account number</Label>
+            <Input id="la-account" value={f.account} maxLength={34} onChange={(e) => set('account', e.target.value)} />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={isLoading}>
+            Cancel
+          </Button>
+          <Button onClick={submit} disabled={!ready || isLoading}>
+            {isLoading ? 'Saving…' : 'Save account'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function BalanceDialog({ pool, onClose }: { pool: LiquidityPool; onClose: () => void }) {
   const [record, { isLoading }] = useRecordPoolBalanceMutation();
   const [balance, setBalance] = useState('');
@@ -415,7 +560,8 @@ function OutcomeDialog({ instruction: i, onClose }: { instruction: SettlementIns
         <DialogHeader>
           <DialogTitle>What did the bank do?</DialogTitle>
           <DialogDescription>
-            Enter what was really executed. Confirming books the exchange in the ledger and cannot be undone. Rejecting puts the payments into the next cycle.
+            Enter what was really executed. Confirming books the exchange in the ledger and cannot be undone.{' '}
+            {i.status === 'SENT' ? 'The bank has this instruction, so only the bank can refuse it.' : 'Rejecting puts the payments into the next cycle.'}
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -432,12 +578,12 @@ function OutcomeDialog({ instruction: i, onClose }: { instruction: SettlementIns
             <Input id="li-bought" inputMode="decimal" value={bought} onChange={(e) => setBought(e.target.value)} />
           </div>
           <div className="grid gap-1.5 sm:col-span-2">
-            <Label htmlFor="li-ref">The bank’s reference, or why it was rejected</Label>
+            <Label htmlFor="li-ref">{i.status === 'SENT' ? 'The bank’s reference' : 'The bank’s reference, or why it was rejected'}</Label>
             <Input id="li-ref" value={reference} maxLength={200} onChange={(e) => setReference(e.target.value)} />
           </div>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={() => submit('REJECTED')} disabled={!reference.trim() || isLoading}>
+          <Button variant="outline" onClick={() => submit('REJECTED')} disabled={!reference.trim() || isLoading || i.status === 'SENT'}>
             Rejected
           </Button>
           <Button onClick={() => submit('CONFIRMED')} disabled={!executed || isLoading}>

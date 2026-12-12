@@ -5,13 +5,16 @@ const pool = {
 const instruction = {
   id: 'i1', environment: 'LIVE', from_country: 'KE', from_currency: 'KES', from_amount: '2100', to_country: 'ET', to_currency: 'ETB', to_amount: '2400', route: 'HOLD',
   status: 'OPEN', payments: '3', reference: '', sold_amount: '0', bought_amount: '0', resolved_by: '', resolved_at: '', created_at: '2026-12-12T00:00:00Z',
+  sent_at: '', bank_status: 'RJCT', bank_reason: 'AC01',
 };
+const account = { environment: 'LIVE', country: 'KE', currency: 'KES', name: 'EasyPay', bic: 'KCBLKENX', account: '111', actor_id: 'admin-1' };
 const answers: Record<string, object> = {
   ListPools: { pools: [pool], waiting: [{ country: 'ET', currency: 'ETB', amount: '70', payments: '2', oldest: '2026-12-12T00:00:00Z' }] },
   SavePool: pool, RecordBalance: pool, ListInstructions: { instructions: [instruction] }, ResolveInstruction: { ...instruction, status: 'CONFIRMED' },
+  ListBankAccounts: { accounts: [account] }, SaveBankAccount: account,
 };
 jest.mock('../src/services/network.clients', () => ({
-  liquidityClient: Object.fromEntries(['ListPools', 'SavePool', 'RecordBalance', 'ListInstructions', 'ResolveInstruction'].map((m) => [m, jest.fn((_req: any, cb: any) => cb(null, answers[m]))])),
+  liquidityClient: Object.fromEntries(['ListPools', 'SavePool', 'RecordBalance', 'ListInstructions', 'ResolveInstruction', 'ListBankAccounts', 'SaveBankAccount'].map((m) => [m, jest.fn((_req: any, cb: any) => cb(null, answers[m]))])),
 }));
 
 import request from 'supertest';
@@ -32,7 +35,7 @@ describe('Liquidity: pools and instructions', () => {
     expect(pools.body.pools[0]).toMatchObject({ id: 'p1', maxBalance: null, available: 350, state: 'OK', reportsBalance: false });
     expect(pools.body.waiting).toEqual([{ country: 'ET', currency: 'ETB', amount: 70, payments: 2, oldest: '2026-12-12T00:00:00Z' }]);
     const list = await as(admin, request(app).get(`${api}/instructions?environment=LIVE&status=OPEN`));
-    expect(list.body.data[0]).toMatchObject({ from: { country: 'KE', currency: 'KES', amount: 2100 }, to: { amount: 2400 }, route: 'HOLD', reference: null });
+    expect(list.body.data[0]).toMatchObject({ from: { country: 'KE', currency: 'KES', amount: 2100 }, to: { amount: 2400 }, route: 'HOLD', reference: null, sentAt: null, bankStatus: 'RJCT', bankReason: 'AC01' });
     expect((await as(admin, request(app).get(`${api}/pools`))).status).toBe(400);
   });
 
@@ -44,6 +47,16 @@ describe('Liquidity: pools and instructions', () => {
     const done = await as(admin, request(app).post(`${api}/instructions/i1/resolve`)).send({ outcome: 'CONFIRMED', reference: 'B1', soldAmount: 2100, boughtAmount: 2390 });
     expect(done.status).toBe(200);
     expect(client().ResolveInstruction.mock.calls[0][0]).toEqual({ id: 'i1', outcome: 'CONFIRMED', reference: 'B1', sold_amount: '2100', bought_amount: '2390', actor_id: 'admin-1' });
+  });
+
+  it('keeps the bank accounts', async () => {
+    const list = await as(admin, request(app).get(`${api}/accounts?environment=LIVE`));
+    expect(list.body.data).toEqual([{ environment: 'LIVE', country: 'KE', currency: 'KES', name: 'EasyPay', bic: 'KCBLKENX', account: '111', updatedBy: 'admin-1' }]);
+    const { actor_id: _, ...input } = account;
+    expect((await as(admin, request(app).put(`${api}/accounts`)).send(input)).status).toBe(200);
+    expect(client().SaveBankAccount.mock.calls[0][0]).toEqual(account);
+    expect((await as(admin, request(app).put(`${api}/accounts`)).send({ ...input, bic: ' ' })).status).toBe(400);
+    expect((await as(merchant, request(app).put(`${api}/accounts`)).send(input)).status).toBe(403);
   });
 
   it('refuses bad input and everybody but a super admin', async () => {

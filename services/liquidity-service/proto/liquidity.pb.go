@@ -432,7 +432,7 @@ type Instruction struct {
 	ToCurrency    string                 `protobuf:"bytes,7,opt,name=to_currency,json=toCurrency,proto3" json:"to_currency,omitempty"`
 	ToAmount      int64                  `protobuf:"varint,8,opt,name=to_amount,json=toAmount,proto3" json:"to_amount,omitempty"`
 	Route         string                 `protobuf:"bytes,9,opt,name=route,proto3" json:"route,omitempty"`         // PAPSS, BANK or HOLD (no channel is set up)
-	Status        string                 `protobuf:"bytes,10,opt,name=status,proto3" json:"status,omitempty"`      // OPEN, CONFIRMED or REJECTED
+	Status        string                 `protobuf:"bytes,10,opt,name=status,proto3" json:"status,omitempty"`      // OPEN, SENT (the bank has it), CONFIRMED or REJECTED
 	Payments      int64                  `protobuf:"varint,11,opt,name=payments,proto3" json:"payments,omitempty"` // how many it settles
 	Reference     string                 `protobuf:"bytes,12,opt,name=reference,proto3" json:"reference,omitempty"`
 	SoldAmount    int64                  `protobuf:"varint,13,opt,name=sold_amount,json=soldAmount,proto3" json:"sold_amount,omitempty"` // as executed, when CONFIRMED
@@ -440,6 +440,9 @@ type Instruction struct {
 	ResolvedBy    string                 `protobuf:"bytes,15,opt,name=resolved_by,json=resolvedBy,proto3" json:"resolved_by,omitempty"`
 	ResolvedAt    string                 `protobuf:"bytes,16,opt,name=resolved_at,json=resolvedAt,proto3" json:"resolved_at,omitempty"`
 	CreatedAt     string                 `protobuf:"bytes,17,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	SentAt        string                 `protobuf:"bytes,18,opt,name=sent_at,json=sentAt,proto3" json:"sent_at,omitempty"`             // when the bank got it
+	BankStatus    string                 `protobuf:"bytes,19,opt,name=bank_status,json=bankStatus,proto3" json:"bank_status,omitempty"` // ISO 20022 status code, e.g. ACSP, ACSC or RJCT
+	BankReason    string                 `protobuf:"bytes,20,opt,name=bank_reason,json=bankReason,proto3" json:"bank_reason,omitempty"` // why a bank refused it, also after it went to the next route
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -593,6 +596,207 @@ func (x *Instruction) GetCreatedAt() string {
 	return ""
 }
 
+func (x *Instruction) GetSentAt() string {
+	if x != nil {
+		return x.SentAt
+	}
+	return ""
+}
+
+func (x *Instruction) GetBankStatus() string {
+	if x != nil {
+		return x.BankStatus
+	}
+	return ""
+}
+
+func (x *Instruction) GetBankReason() string {
+	if x != nil {
+		return x.BankReason
+	}
+	return ""
+}
+
+type BankAccount struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Environment   string                 `protobuf:"bytes,1,opt,name=environment,proto3" json:"environment,omitempty"`
+	Country       string                 `protobuf:"bytes,2,opt,name=country,proto3" json:"country,omitempty"` // ISO 3166-1 alpha-2
+	Currency      string                 `protobuf:"bytes,3,opt,name=currency,proto3" json:"currency,omitempty"`
+	Name          string                 `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"` // the account holder
+	Bic           string                 `protobuf:"bytes,5,opt,name=bic,proto3" json:"bic,omitempty"`
+	Account       string                 `protobuf:"bytes,6,opt,name=account,proto3" json:"account,omitempty"`                // IBAN or the bank's own number
+	ActorId       string                 `protobuf:"bytes,7,opt,name=actor_id,json=actorId,proto3" json:"actor_id,omitempty"` // who changes it (input), who last did (output)
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BankAccount) Reset() {
+	*x = BankAccount{}
+	mi := &file_liquidity_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BankAccount) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BankAccount) ProtoMessage() {}
+
+func (x *BankAccount) ProtoReflect() protoreflect.Message {
+	mi := &file_liquidity_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BankAccount.ProtoReflect.Descriptor instead.
+func (*BankAccount) Descriptor() ([]byte, []int) {
+	return file_liquidity_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *BankAccount) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+func (x *BankAccount) GetCountry() string {
+	if x != nil {
+		return x.Country
+	}
+	return ""
+}
+
+func (x *BankAccount) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *BankAccount) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *BankAccount) GetBic() string {
+	if x != nil {
+		return x.Bic
+	}
+	return ""
+}
+
+func (x *BankAccount) GetAccount() string {
+	if x != nil {
+		return x.Account
+	}
+	return ""
+}
+
+func (x *BankAccount) GetActorId() string {
+	if x != nil {
+		return x.ActorId
+	}
+	return ""
+}
+
+type ListBankAccountsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Environment   string                 `protobuf:"bytes,1,opt,name=environment,proto3" json:"environment,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListBankAccountsRequest) Reset() {
+	*x = ListBankAccountsRequest{}
+	mi := &file_liquidity_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListBankAccountsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListBankAccountsRequest) ProtoMessage() {}
+
+func (x *ListBankAccountsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_liquidity_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListBankAccountsRequest.ProtoReflect.Descriptor instead.
+func (*ListBankAccountsRequest) Descriptor() ([]byte, []int) {
+	return file_liquidity_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *ListBankAccountsRequest) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+type ListBankAccountsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Accounts      []*BankAccount         `protobuf:"bytes,1,rep,name=accounts,proto3" json:"accounts,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListBankAccountsResponse) Reset() {
+	*x = ListBankAccountsResponse{}
+	mi := &file_liquidity_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListBankAccountsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListBankAccountsResponse) ProtoMessage() {}
+
+func (x *ListBankAccountsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_liquidity_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListBankAccountsResponse.ProtoReflect.Descriptor instead.
+func (*ListBankAccountsResponse) Descriptor() ([]byte, []int) {
+	return file_liquidity_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *ListBankAccountsResponse) GetAccounts() []*BankAccount {
+	if x != nil {
+		return x.Accounts
+	}
+	return nil
+}
+
 type ListInstructionsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Environment   string                 `protobuf:"bytes,1,opt,name=environment,proto3" json:"environment,omitempty"`
@@ -604,7 +808,7 @@ type ListInstructionsRequest struct {
 
 func (x *ListInstructionsRequest) Reset() {
 	*x = ListInstructionsRequest{}
-	mi := &file_liquidity_proto_msgTypes[6]
+	mi := &file_liquidity_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -616,7 +820,7 @@ func (x *ListInstructionsRequest) String() string {
 func (*ListInstructionsRequest) ProtoMessage() {}
 
 func (x *ListInstructionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_liquidity_proto_msgTypes[6]
+	mi := &file_liquidity_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -629,7 +833,7 @@ func (x *ListInstructionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListInstructionsRequest.ProtoReflect.Descriptor instead.
 func (*ListInstructionsRequest) Descriptor() ([]byte, []int) {
-	return file_liquidity_proto_rawDescGZIP(), []int{6}
+	return file_liquidity_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ListInstructionsRequest) GetEnvironment() string {
@@ -662,7 +866,7 @@ type ListInstructionsResponse struct {
 
 func (x *ListInstructionsResponse) Reset() {
 	*x = ListInstructionsResponse{}
-	mi := &file_liquidity_proto_msgTypes[7]
+	mi := &file_liquidity_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -674,7 +878,7 @@ func (x *ListInstructionsResponse) String() string {
 func (*ListInstructionsResponse) ProtoMessage() {}
 
 func (x *ListInstructionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_liquidity_proto_msgTypes[7]
+	mi := &file_liquidity_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -687,7 +891,7 @@ func (x *ListInstructionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListInstructionsResponse.ProtoReflect.Descriptor instead.
 func (*ListInstructionsResponse) Descriptor() ([]byte, []int) {
-	return file_liquidity_proto_rawDescGZIP(), []int{7}
+	return file_liquidity_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ListInstructionsResponse) GetInstructions() []*Instruction {
@@ -711,7 +915,7 @@ type ResolveInstructionRequest struct {
 
 func (x *ResolveInstructionRequest) Reset() {
 	*x = ResolveInstructionRequest{}
-	mi := &file_liquidity_proto_msgTypes[8]
+	mi := &file_liquidity_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -723,7 +927,7 @@ func (x *ResolveInstructionRequest) String() string {
 func (*ResolveInstructionRequest) ProtoMessage() {}
 
 func (x *ResolveInstructionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_liquidity_proto_msgTypes[8]
+	mi := &file_liquidity_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -736,7 +940,7 @@ func (x *ResolveInstructionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveInstructionRequest.ProtoReflect.Descriptor instead.
 func (*ResolveInstructionRequest) Descriptor() ([]byte, []int) {
-	return file_liquidity_proto_rawDescGZIP(), []int{8}
+	return file_liquidity_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *ResolveInstructionRequest) GetId() string {
@@ -821,7 +1025,7 @@ const file_liquidity_proto_rawDesc = "" +
 	"\x14RecordBalanceRequest\x12\x17\n" +
 	"\apool_id\x18\x01 \x01(\tR\x06poolId\x12\x18\n" +
 	"\abalance\x18\x02 \x01(\x03R\abalance\x12\x19\n" +
-	"\bactor_id\x18\x03 \x01(\tR\aactorId\"\x94\x04\n" +
+	"\bactor_id\x18\x03 \x01(\tR\aactorId\"\xef\x04\n" +
 	"\vInstruction\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12 \n" +
 	"\venvironment\x18\x02 \x01(\tR\venvironment\x12!\n" +
@@ -847,7 +1051,24 @@ const file_liquidity_proto_rawDesc = "" +
 	"\vresolved_at\x18\x10 \x01(\tR\n" +
 	"resolvedAt\x12\x1d\n" +
 	"\n" +
-	"created_at\x18\x11 \x01(\tR\tcreatedAt\"i\n" +
+	"created_at\x18\x11 \x01(\tR\tcreatedAt\x12\x17\n" +
+	"\asent_at\x18\x12 \x01(\tR\x06sentAt\x12\x1f\n" +
+	"\vbank_status\x18\x13 \x01(\tR\n" +
+	"bankStatus\x12\x1f\n" +
+	"\vbank_reason\x18\x14 \x01(\tR\n" +
+	"bankReason\"\xc0\x01\n" +
+	"\vBankAccount\x12 \n" +
+	"\venvironment\x18\x01 \x01(\tR\venvironment\x12\x18\n" +
+	"\acountry\x18\x02 \x01(\tR\acountry\x12\x1a\n" +
+	"\bcurrency\x18\x03 \x01(\tR\bcurrency\x12\x12\n" +
+	"\x04name\x18\x04 \x01(\tR\x04name\x12\x10\n" +
+	"\x03bic\x18\x05 \x01(\tR\x03bic\x12\x18\n" +
+	"\aaccount\x18\x06 \x01(\tR\aaccount\x12\x19\n" +
+	"\bactor_id\x18\a \x01(\tR\aactorId\";\n" +
+	"\x17ListBankAccountsRequest\x12 \n" +
+	"\venvironment\x18\x01 \x01(\tR\venvironment\"N\n" +
+	"\x18ListBankAccountsResponse\x122\n" +
+	"\baccounts\x18\x01 \x03(\v2\x16.liquidity.BankAccountR\baccounts\"i\n" +
 	"\x17ListInstructionsRequest\x12 \n" +
 	"\venvironment\x18\x01 \x01(\tR\venvironment\x12\x16\n" +
 	"\x06status\x18\x02 \x01(\tR\x06status\x12\x14\n" +
@@ -861,11 +1082,13 @@ const file_liquidity_proto_rawDesc = "" +
 	"\vsold_amount\x18\x04 \x01(\x03R\n" +
 	"soldAmount\x12#\n" +
 	"\rbought_amount\x18\x05 \x01(\x03R\fboughtAmount\x12\x19\n" +
-	"\bactor_id\x18\x06 \x01(\tR\aactorId2\xfc\x02\n" +
+	"\bactor_id\x18\x06 \x01(\tR\aactorId2\x9c\x04\n" +
 	"\x10LiquidityService\x12F\n" +
 	"\tListPools\x12\x1b.liquidity.ListPoolsRequest\x1a\x1c.liquidity.ListPoolsResponse\x12,\n" +
 	"\bSavePool\x12\x0f.liquidity.Pool\x1a\x0f.liquidity.Pool\x12A\n" +
 	"\rRecordBalance\x12\x1f.liquidity.RecordBalanceRequest\x1a\x0f.liquidity.Pool\x12[\n" +
+	"\x10ListBankAccounts\x12\".liquidity.ListBankAccountsRequest\x1a#.liquidity.ListBankAccountsResponse\x12A\n" +
+	"\x0fSaveBankAccount\x12\x16.liquidity.BankAccount\x1a\x16.liquidity.BankAccount\x12[\n" +
 	"\x10ListInstructions\x12\".liquidity.ListInstructionsRequest\x1a#.liquidity.ListInstructionsResponse\x12R\n" +
 	"\x12ResolveInstruction\x12$.liquidity.ResolveInstructionRequest\x1a\x16.liquidity.InstructionB)Z'payment-gateway/liquidity-service/protob\x06proto3"
 
@@ -881,7 +1104,7 @@ func file_liquidity_proto_rawDescGZIP() []byte {
 	return file_liquidity_proto_rawDescData
 }
 
-var file_liquidity_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_liquidity_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_liquidity_proto_goTypes = []any{
 	(*ListPoolsRequest)(nil),          // 0: liquidity.ListPoolsRequest
 	(*Pool)(nil),                      // 1: liquidity.Pool
@@ -889,29 +1112,37 @@ var file_liquidity_proto_goTypes = []any{
 	(*ListPoolsResponse)(nil),         // 3: liquidity.ListPoolsResponse
 	(*RecordBalanceRequest)(nil),      // 4: liquidity.RecordBalanceRequest
 	(*Instruction)(nil),               // 5: liquidity.Instruction
-	(*ListInstructionsRequest)(nil),   // 6: liquidity.ListInstructionsRequest
-	(*ListInstructionsResponse)(nil),  // 7: liquidity.ListInstructionsResponse
-	(*ResolveInstructionRequest)(nil), // 8: liquidity.ResolveInstructionRequest
+	(*BankAccount)(nil),               // 6: liquidity.BankAccount
+	(*ListBankAccountsRequest)(nil),   // 7: liquidity.ListBankAccountsRequest
+	(*ListBankAccountsResponse)(nil),  // 8: liquidity.ListBankAccountsResponse
+	(*ListInstructionsRequest)(nil),   // 9: liquidity.ListInstructionsRequest
+	(*ListInstructionsResponse)(nil),  // 10: liquidity.ListInstructionsResponse
+	(*ResolveInstructionRequest)(nil), // 11: liquidity.ResolveInstructionRequest
 }
 var file_liquidity_proto_depIdxs = []int32{
-	1, // 0: liquidity.ListPoolsResponse.pools:type_name -> liquidity.Pool
-	2, // 1: liquidity.ListPoolsResponse.waiting:type_name -> liquidity.Waiting
-	5, // 2: liquidity.ListInstructionsResponse.instructions:type_name -> liquidity.Instruction
-	0, // 3: liquidity.LiquidityService.ListPools:input_type -> liquidity.ListPoolsRequest
-	1, // 4: liquidity.LiquidityService.SavePool:input_type -> liquidity.Pool
-	4, // 5: liquidity.LiquidityService.RecordBalance:input_type -> liquidity.RecordBalanceRequest
-	6, // 6: liquidity.LiquidityService.ListInstructions:input_type -> liquidity.ListInstructionsRequest
-	8, // 7: liquidity.LiquidityService.ResolveInstruction:input_type -> liquidity.ResolveInstructionRequest
-	3, // 8: liquidity.LiquidityService.ListPools:output_type -> liquidity.ListPoolsResponse
-	1, // 9: liquidity.LiquidityService.SavePool:output_type -> liquidity.Pool
-	1, // 10: liquidity.LiquidityService.RecordBalance:output_type -> liquidity.Pool
-	7, // 11: liquidity.LiquidityService.ListInstructions:output_type -> liquidity.ListInstructionsResponse
-	5, // 12: liquidity.LiquidityService.ResolveInstruction:output_type -> liquidity.Instruction
-	8, // [8:13] is the sub-list for method output_type
-	3, // [3:8] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	1,  // 0: liquidity.ListPoolsResponse.pools:type_name -> liquidity.Pool
+	2,  // 1: liquidity.ListPoolsResponse.waiting:type_name -> liquidity.Waiting
+	6,  // 2: liquidity.ListBankAccountsResponse.accounts:type_name -> liquidity.BankAccount
+	5,  // 3: liquidity.ListInstructionsResponse.instructions:type_name -> liquidity.Instruction
+	0,  // 4: liquidity.LiquidityService.ListPools:input_type -> liquidity.ListPoolsRequest
+	1,  // 5: liquidity.LiquidityService.SavePool:input_type -> liquidity.Pool
+	4,  // 6: liquidity.LiquidityService.RecordBalance:input_type -> liquidity.RecordBalanceRequest
+	7,  // 7: liquidity.LiquidityService.ListBankAccounts:input_type -> liquidity.ListBankAccountsRequest
+	6,  // 8: liquidity.LiquidityService.SaveBankAccount:input_type -> liquidity.BankAccount
+	9,  // 9: liquidity.LiquidityService.ListInstructions:input_type -> liquidity.ListInstructionsRequest
+	11, // 10: liquidity.LiquidityService.ResolveInstruction:input_type -> liquidity.ResolveInstructionRequest
+	3,  // 11: liquidity.LiquidityService.ListPools:output_type -> liquidity.ListPoolsResponse
+	1,  // 12: liquidity.LiquidityService.SavePool:output_type -> liquidity.Pool
+	1,  // 13: liquidity.LiquidityService.RecordBalance:output_type -> liquidity.Pool
+	8,  // 14: liquidity.LiquidityService.ListBankAccounts:output_type -> liquidity.ListBankAccountsResponse
+	6,  // 15: liquidity.LiquidityService.SaveBankAccount:output_type -> liquidity.BankAccount
+	10, // 16: liquidity.LiquidityService.ListInstructions:output_type -> liquidity.ListInstructionsResponse
+	5,  // 17: liquidity.LiquidityService.ResolveInstruction:output_type -> liquidity.Instruction
+	11, // [11:18] is the sub-list for method output_type
+	4,  // [4:11] is the sub-list for method input_type
+	4,  // [4:4] is the sub-list for extension type_name
+	4,  // [4:4] is the sub-list for extension extendee
+	0,  // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_liquidity_proto_init() }
@@ -925,7 +1156,7 @@ func file_liquidity_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_liquidity_proto_rawDesc), len(file_liquidity_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   9,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

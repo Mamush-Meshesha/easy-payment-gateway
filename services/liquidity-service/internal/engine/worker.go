@@ -13,6 +13,7 @@ func (e *Engine) Start(ctx context.Context) {
 	go every(ctx, e.cfg.BalanceEvery, true, e.RefreshBalances)
 	go every(ctx, e.cfg.CoverEvery, true, e.RunCover)
 	go every(ctx, e.cfg.NetEvery, false, e.RunNetting)
+	go every(ctx, e.cfg.SendEvery, true, e.RunBanks)
 }
 
 func every(ctx context.Context, interval time.Duration, now bool, run func(context.Context)) {

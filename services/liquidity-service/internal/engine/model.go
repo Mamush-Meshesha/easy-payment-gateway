@@ -28,6 +28,7 @@ var (
 	ErrPoolNotFound    = errors.New("pool not found")
 	ErrReportsBalance  = errors.New("this partner reports its balance itself")
 	ErrNotFound        = errors.New("instruction not found")
+	ErrWithBank        = errors.New("the bank has this instruction; it can be rejected only after the bank refused it")
 	ErrAlreadyResolved = errors.New("the instruction was resolved before")
 	// ErrNoBalance: the partner's API does not offer its balance.
 	ErrNoBalance = errors.New("the partner does not report its balance")
@@ -95,7 +96,8 @@ type Payment struct {
 func (Payment) TableName() string { return "liquidity_payments" }
 
 const (
-	StatusOpen      = "OPEN"
+	StatusOpen      = "OPEN" // not sent: waits for its channel, or for treasury
+	StatusSent      = "SENT" // the bank has it; BankStatus says how far it is
 	StatusConfirmed = "CONFIRMED"
 	StatusRejected  = "REJECTED"
 
@@ -118,6 +120,12 @@ type Instruction struct {
 	Status       string    `gorm:"size:10;not null;index:idx_lq_instr"`
 	Payments     int64     `gorm:"not null"`
 
+	// The message the bank got. A new route gets a new one.
+	MessageID  string `gorm:"size:35;not null;default:'';index"`
+	SentAt     *time.Time
+	BankStatus string `gorm:"size:10;not null;default:''"` // ISO 20022 code, e.g. ACSP, ACSC, RJCT
+	BankReason string `gorm:"size:500;not null;default:''"`
+
 	Reference    string `gorm:"size:200;not null"`
 	SoldAmount   int64  `gorm:"not null"` // as executed
 	BoughtAmount int64  `gorm:"not null"`
@@ -127,6 +135,66 @@ type Instruction struct {
 }
 
 func (Instruction) TableName() string { return "liquidity_instructions" }
+
+// BankAccount is the platform's account in a country: money leaves it for an
+// instruction, or arrives on it.
+type BankAccount struct {
+	Environment string `gorm:"size:4;primaryKey"`
+	Country     string `gorm:"size:2;primaryKey"`
+	Currency    string `gorm:"size:3;primaryKey"`
+	Name        string `gorm:"size:140;not null"` // the account holder
+	BIC         string `gorm:"size:11;not null"`
+	Account     string `gorm:"size:34;not null"` // IBAN or the bank's own number
+	UpdatedBy   string `gorm:"size:64;not null"`
+	UpdatedAt   time.Time
+}
+
+func (BankAccount) TableName() string { return "liquidity_bank_accounts" }
+
+const (
+	Out = "OUT"
+	In  = "IN"
+)
+
+// Message is a file exchanged with a bank, kept as it was sent or received.
+type Message struct {
+	ID            uuid.UUID  `gorm:"type:uuid;primaryKey"`
+	Environment   string     `gorm:"size:4;not null;uniqueIndex:idx_lq_message"`
+	Route         string     `gorm:"size:10;not null;uniqueIndex:idx_lq_message"`
+	Direction     string     `gorm:"size:3;not null;uniqueIndex:idx_lq_message"`
+	Name          string     `gorm:"size:200;not null;uniqueIndex:idx_lq_message"`
+	Kind          string     `gorm:"size:20;not null"` // pacs.009.001.08, pacs.002, …; empty = not readable
+	InstructionID *uuid.UUID `gorm:"type:uuid;index"`
+	Payload       string     `gorm:"type:text;not null"`
+	Note          string     `gorm:"size:500;not null"` // why it changed nothing
+	DoneAt        *time.Time `gorm:"index"`             // delivered, or worked in
+	CreatedAt     time.Time
+}
+
+func (Message) TableName() string { return "liquidity_messages" }
+
+// File is one message on its way to or from a bank.
+type File struct {
+	Name string
+	Data []byte
+}
+
+// Channel exchanges files with one bank.
+type Channel interface {
+	// Send delivers a file. The same name again is the same file: it must not be
+	// carried out twice.
+	Send(ctx context.Context, f File) error
+	// Receive returns the files waiting for us; Done takes one away.
+	Receive(ctx context.Context) ([]File, error)
+	Done(ctx context.Context, name string) error
+}
+
+// Bank is a channel set up for a route.
+type Bank struct {
+	Channel        Channel
+	Kind           string // iso20022.CustomerTransfer or BankTransfer, as the bank wants it
+	ClearingSystem string // e.g. PAPSS
+}
 
 // Due is a payment that waits for money (payment-service).
 type Due struct {

@@ -14,9 +14,13 @@ service LiquidityService {
   // Records the balance of a partner that does not report it (from its statement).
   // FAILED_PRECONDITION: this partner reports it itself.
   rpc RecordBalance (RecordBalanceRequest) returns (Pool);
+  // The platform's bank accounts: money leaves one and arrives on the other.
+  rpc ListBankAccounts (ListBankAccountsRequest) returns (ListBankAccountsResponse);
+  rpc SaveBankAccount (BankAccount) returns (BankAccount);
   rpc ListInstructions (ListInstructionsRequest) returns (ListInstructionsResponse);
   // CONFIRMED books the exchange in the ledger. REJECTED puts its payments into
   // the next netting cycle. ALREADY_EXISTS: it was resolved before.
+  // FAILED_PRECONDITION: the bank has it, so it cannot be rejected here.
   rpc ResolveInstruction (ResolveInstructionRequest) returns (Instruction);
 }
 
@@ -76,7 +80,7 @@ message Instruction {
   string to_currency = 7;
   int64 to_amount = 8;
   string route = 9;              // PAPSS, BANK or HOLD (no channel is set up)
-  string status = 10;            // OPEN, CONFIRMED or REJECTED
+  string status = 10;            // OPEN, SENT (the bank has it), CONFIRMED or REJECTED
   int64 payments = 11;           // how many it settles
   string reference = 12;
   int64 sold_amount = 13;        // as executed, when CONFIRMED
@@ -84,6 +88,27 @@ message Instruction {
   string resolved_by = 15;
   string resolved_at = 16;
   string created_at = 17;
+  string sent_at = 18;           // when the bank got it
+  string bank_status = 19;       // ISO 20022 status code, e.g. ACSP, ACSC or RJCT
+  string bank_reason = 20;       // why a bank refused it, also after it went to the next route
+}
+
+message BankAccount {
+  string environment = 1;
+  string country = 2;            // ISO 3166-1 alpha-2
+  string currency = 3;
+  string name = 4;               // the account holder
+  string bic = 5;
+  string account = 6;            // IBAN or the bank's own number
+  string actor_id = 7;           // who changes it (input), who last did (output)
+}
+
+message ListBankAccountsRequest {
+  string environment = 1;
+}
+
+message ListBankAccountsResponse {
+  repeated BankAccount accounts = 1;
 }
 
 message ListInstructionsRequest {

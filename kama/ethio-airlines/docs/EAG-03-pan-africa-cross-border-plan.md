@@ -47,7 +47,7 @@ Work goes strictly in this order. A step is ticked only when its code is in plac
 
 **Phase E: FX (§9)** · [x] E1 rate ingestor · [x] E2 corridor spreads · [x] E3 pivot cross rates · [x] E4 position limits · [x] E5 controlled-FX gating
 
-**Phase F: Settlement (§10)** · [x] F1 liquidity-service + netting · [ ] F2 PAPSS ISO 20022 channel · [ ] F3 bank fallback · [ ] F4 cut-offs/calendars · [ ] F5 1,000-payment sandbox corridor run
+**Phase F: Settlement (§10)** · [x] F1 liquidity-service + netting · [x] F2 PAPSS ISO 20022 channel · [ ] F3 bank fallback · [ ] F4 cut-offs/calendars · [ ] F5 1,000-payment sandbox corridor run
 
 **Phase G: Pricing and cost (§11)** · [ ] corridor prices · [ ] cost model · [ ] actual cost per leg · [ ] revenue share · [ ] tax
 
@@ -437,6 +437,16 @@ New webhook events: `payment.collected`, `payment.fx_booked`, `payment.settled`,
 - Inbound **pacs.002** status (ACCP/ACSC/RJCT) → leg update.
 - **camt.054** (debit/credit notification) and **camt.053** (statement) → reconciliation.
 - Transport: the bank's API or SFTP file exchange, behind an interface. Message builder and parser tested against the ISO 20022 schemas (XSD validation in CI).
+
+**Done (2026-12-12).** `packages/go-iso20022` (messages) and the bank channel in liquidity-service.
+
+- **Out:** one `pacs.009` (default) or `pacs.008` per instruction (`SETTLEMENT_PAPSS_MESSAGE`), for the amount that has to arrive, between the platform's own accounts (entered on Liquidity, per country and currency). The message is stored before it is sent and keeps its name, so a lost connection never sends a second payment.
+- **In:** `pacs.002` moves the instruction on; `camt.054` and `camt.053` give what was really taken and received. Settled and the cost known: the instruction is confirmed by itself and the exchange booked (E4). Refused: it goes to the correspondent bank if one is set up (F3), else to treasury, never to the same bank again. Late answers of a former route are ignored.
+- **Transport:** a folder with `outbox`, `inbox` and `processed` (`SETTLEMENT_PAPSS_DIR`), onto which the bank's SFTP is mounted or synchronised. An SFTP or API client is written against the bank's own document.
+- **TEST** money always goes to a simulated bank that speaks the same messages (amounts ending in 13 are refused), so it can never reach a real one.
+- No end within `SETTLEMENT_ANSWER_WITHIN` (24h): alert. What the bank has cannot be rejected by hand, only confirmed.
+- **Open:** the official schemas could not be downloaded by a program. The check is in the tests and starts by itself when the files are in `packages/go-iso20022/xsd` (see its README); until then the structure is checked by hand-written examples only. Bookings that match no instruction are kept for reconciliation (I1, I2).
+- **Owner:** the PAPSS member bank, its test environment, and its message and file rules.
 
 ### F3. Bank channel (fallback)
 

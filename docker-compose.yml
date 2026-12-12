@@ -451,6 +451,8 @@ services:
       <<: *service-env
       SERVICE_PORT: "50069"
       LIQUIDITY_NET_EVERY: ${LIQUIDITY_NET_EVERY:-1h}
+      SETTLEMENT_PAPSS_DIR: ${SETTLEMENT_PAPSS_DIR:-}
+      SETTLEMENT_PAPSS_MESSAGE: ${SETTLEMENT_PAPSS_MESSAGE:-pacs.009}
       PAYMENT_SERVICE_ADDR: payment-service:50051
     volumes:
       - ./infra/certs/ca.crt:/app/certs/ca.crt:ro

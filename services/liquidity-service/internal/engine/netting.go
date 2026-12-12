@@ -112,7 +112,7 @@ func (e *Engine) net(ctx context.Context, env string) error {
 			case out > 0 && in > 0:
 				i := Instruction{
 					ID: uuid.Must(uuid.NewV7()), Environment: env, FromCountry: from.country, FromCurrency: from.currency, FromAmount: out,
-					ToCountry: to.country, ToCurrency: to.currency, ToAmount: in, Route: e.route(papss, from.country, to.country),
+					ToCountry: to.country, ToCurrency: to.currency, ToAmount: in, Route: e.route(env, papss, from.country, to.country),
 					Status: StatusOpen, Payments: t.payments, CreatedAt: now,
 				}
 				if err := tx.Create(&i).Error; err != nil {
@@ -145,13 +145,15 @@ func mark(tx *gorm.DB, ids []uuid.UUID, set map[string]any) error {
 	return nil
 }
 
-// route picks how the money moves: PAPSS when both countries are live on it and
-// a member bank is set up, else the correspondent bank, else it waits for one.
-func (e *Engine) route(papss map[string]bool, from, to string) string {
-	switch {
-	case e.cfg.PapssBank != "" && papss[from] && papss[to]:
+// route picks how the money moves: PAPSS when its bank is set up and both
+// countries are live on it, else the correspondent bank, else it waits for
+// treasury. TEST money goes to the simulated bank, whatever the countries are.
+func (e *Engine) route(env string, papss map[string]bool, from, to string) string {
+	banks := e.banks[env]
+	if _, ok := banks[RoutePapss]; ok && (env == Test || (papss[from] && papss[to])) {
 		return RoutePapss
-	case e.cfg.CorrespondentBank != "":
+	}
+	if _, ok := banks[RouteBank]; ok {
 		return RouteBank
 	}
 	return RouteHold
@@ -183,9 +185,10 @@ type Resolution struct {
 	Actor        string
 }
 
-// Resolve ends an instruction. Confirmed, the exchange is booked in the ledger,
-// which brings the platform's currency positions back. Rejected, its payments go
-// into the next cycle.
+// Resolve ends an instruction on treasury's word. Confirmed, the exchange is
+// booked in the ledger, which brings the platform's currency positions back.
+// Rejected, its payments go into the next cycle: only for one the bank does not
+// have, or has refused, because else the money could move twice.
 func (e *Engine) Resolve(ctx context.Context, r Resolution) (*Instruction, error) {
 	r.Reference = strings.TrimSpace(r.Reference)
 	switch {
@@ -196,37 +199,24 @@ func (e *Engine) Resolve(ctx context.Context, r Resolution) (*Instruction, error
 	}
 	var i Instruction
 	err := e.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Take(&i, "id = ?", r.ID).Error
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return ErrNotFound
-		}
-		if err != nil {
+		if err := lockInstruction(tx, &i, "id = ?", r.ID); err != nil {
 			return err
 		}
-		if i.Status != StatusOpen {
+		switch {
+		case i.Status != StatusOpen && i.Status != StatusSent:
 			return ErrAlreadyResolved
+		case r.Confirmed:
+			return e.confirm(ctx, tx, &i, r)
+		case i.Status == StatusSent:
+			return ErrWithBank
 		}
 		now := e.now().UTC()
-		i.Reference, i.ResolvedBy, i.ResolvedAt = r.Reference, r.Actor, &now
-		if !r.Confirmed {
-			i.Status = StatusRejected
-			if err := tx.Model(&Payment{}).Where("instruction_id = ?", i.ID).Updates(map[string]any{"netted_at": nil, "instruction_id": nil}).Error; err != nil {
-				return err
-			}
-			if err := tx.Model(&Payment{}).Where("back_instruction_id = ?", i.ID).Updates(map[string]any{"back_netted_at": nil, "back_instruction_id": nil}).Error; err != nil {
-				return err
-			}
-			return tx.Save(&i).Error
+		i.Status, i.Reference, i.ResolvedBy, i.ResolvedAt = StatusRejected, r.Reference, r.Actor, &now
+		if err := tx.Model(&Payment{}).Where("instruction_id = ?", i.ID).Updates(map[string]any{"netted_at": nil, "instruction_id": nil}).Error; err != nil {
+			return err
 		}
-		i.Status, i.SoldAmount, i.BoughtAmount = StatusConfirmed, r.SoldAmount, r.BoughtAmount
-		if i.FromCurrency != i.ToCurrency { // between countries of one currency nothing is exchanged
-			// Booked first, once by the instruction's ID: if saving fails, it is confirmed again.
-			if err := e.ledger.RecordTrade(ctx, Trade{
-				ID: i.ID, Environment: i.Environment, SoldCurrency: i.FromCurrency, SoldAmount: r.SoldAmount,
-				BoughtCurrency: i.ToCurrency, BoughtAmount: r.BoughtAmount, BankReference: r.Reference,
-			}); err != nil {
-				return fmt.Errorf("book the exchange: %w", err)
-			}
+		if err := tx.Model(&Payment{}).Where("back_instruction_id = ?", i.ID).Updates(map[string]any{"back_netted_at": nil, "back_instruction_id": nil}).Error; err != nil {
+			return err
 		}
 		return tx.Save(&i).Error
 	})
@@ -234,4 +224,29 @@ func (e *Engine) Resolve(ctx context.Context, r Resolution) (*Instruction, error
 		return nil, err
 	}
 	return &i, nil
+}
+
+func lockInstruction(tx *gorm.DB, i *Instruction, where string, arg any) error {
+	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where(where, arg).Take(i).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return ErrNotFound
+	}
+	return err
+}
+
+// confirm ends an instruction that was carried out, with what was really exchanged.
+func (e *Engine) confirm(ctx context.Context, tx *gorm.DB, i *Instruction, r Resolution) error {
+	if i.FromCurrency != i.ToCurrency { // between countries of one currency nothing is exchanged
+		// Booked first, once by the instruction's ID: if saving fails, it is confirmed again.
+		if err := e.ledger.RecordTrade(ctx, Trade{
+			ID: i.ID, Environment: i.Environment, SoldCurrency: i.FromCurrency, SoldAmount: r.SoldAmount,
+			BoughtCurrency: i.ToCurrency, BoughtAmount: r.BoughtAmount, BankReference: r.Reference,
+		}); err != nil {
+			return fmt.Errorf("book the exchange: %w", err)
+		}
+	}
+	now := e.now().UTC()
+	i.Status, i.SoldAmount, i.BoughtAmount = StatusConfirmed, r.SoldAmount, r.BoughtAmount
+	i.Reference, i.ResolvedBy, i.ResolvedAt = r.Reference, r.Actor, &now
+	return tx.Save(i).Error
 }

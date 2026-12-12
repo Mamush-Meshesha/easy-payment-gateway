@@ -45,12 +45,39 @@ function toInstruction(i: any) {
     soldAmount: minor(i.sold_amount) || null,
     boughtAmount: minor(i.bought_amount) || null,
     resolvedBy: i.resolved_by || null,
+    sentAt: i.sent_at || null,
+    // ISO 20022 status of the bank (ACSP, ACSC, RJCT, …) and why it refused.
+    bankStatus: i.bank_status || null,
+    bankReason: i.bank_reason || null,
     resolvedAt: i.resolved_at || null,
     createdAt: i.created_at,
   };
 }
 
+function toAccount(a: any) {
+  return { environment: a.environment, country: a.country, currency: a.currency, name: a.name, bic: a.bic, account: a.account, updatedBy: a.actor_id || null };
+}
+
 export class LiquidityController {
+  /** GET /liquidity/accounts?environment=: the platform's bank accounts that instructions move money between. */
+  listAccounts(req: Request, res: Response) {
+    if (!isEnvironment(req.query.environment)) return refuse(res, 'environment must be TEST or LIVE');
+    call(liquidityClient, 'ListBankAccounts', { environment: req.query.environment }, res, (out) => sendMapped(res, () => ({ data: (out.accounts || []).map(toAccount) })));
+  }
+
+  /** PUT /liquidity/accounts  { environment, country, currency, name, bic, account } */
+  saveAccount(req: Request, res: Response) {
+    const b = req.body || {};
+    if (!isEnvironment(b.environment)) return refuse(res, 'environment must be TEST or LIVE');
+    const fields = ['country', 'currency', 'name', 'bic', 'account'];
+    if (fields.some((f) => typeof b[f] !== 'string' || !b[f].trim())) return refuse(res, `${fields.join(', ')} are required`);
+    const msg = { environment: b.environment, country: b.country, currency: b.currency, name: b.name, bic: b.bic, account: b.account, actor_id: actorId(req) };
+    call(liquidityClient, 'SaveBankAccount', msg, res, (out) => {
+      logger.info('Settlement bank account saved', { ...msg, account: undefined });
+      sendMapped(res, () => toAccount(out));
+    });
+  }
+
   /** GET /liquidity/pools?environment=: the pools, and the payments that wait for money. */
   listPools(req: Request, res: Response) {
     if (!isEnvironment(req.query.environment)) return refuse(res, 'environment must be TEST or LIVE');

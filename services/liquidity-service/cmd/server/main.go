@@ -67,6 +67,9 @@ func main() {
 		must(clients.NewPartners(required("PROVIDER_SERVICE_ADDR"))),
 		must(clients.NewLedger(required("LEDGER_SERVICE_ADDR"))),
 	)
+	if err := connectBanks(e, os.Getenv); err != nil {
+		log.Fatalf("invalid bank configuration: %v", err)
+	}
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
 	e.Start(ctx)

@@ -30,10 +30,11 @@ type world struct {
 	papss    map[string]bool
 	trades   []Trade
 	bookErr  error
+	testToo  bool // TEST has the same payments
 }
 
 func (w *world) SettlementsDue(_ context.Context, env string, after uuid.UUID, limit int) ([]Due, error) {
-	if env != Live && w.e.cfg.PapssBank != "both" {
+	if env != Live && !w.testToo {
 		return nil, nil
 	}
 	var out []Due
@@ -200,7 +201,7 @@ func TestCover_PrefersTheCorridorsPartner(t *testing.T) {
 
 func TestCover_TestMoneyNeedsNoPool(t *testing.T) {
 	w := newWorld(t)
-	w.e.cfg.PapssBank = "both" // the fake then has TEST payments too
+	w.testToo = true
 	id := w.pay("there", 1, 100)
 	require.NoError(t, w.e.intake(ctx, Test))
 	require.NoError(t, w.e.coverWaiting(ctx, Test))
@@ -264,14 +265,16 @@ func TestNetting_ReturnedPayments(t *testing.T) {
 
 func TestInstruction_Route(t *testing.T) {
 	w := newWorld(t)
-	route := func() string { return w.e.route(w.papss, "KE", "ET") }
-	require.Equal(t, RouteHold, route())
-	w.e.cfg.CorrespondentBank = "bank"
-	require.Equal(t, RouteBank, route())
-	w.e.cfg.PapssBank, w.papss = "member", map[string]bool{"KE": true}
-	require.Equal(t, RouteBank, route(), "both countries have to be live on PAPSS")
+	route := func(env string) string { return w.e.route(env, w.papss, "KE", "ET") }
+	require.Equal(t, RouteHold, route(Live))
+	w.e.SetBank(Live, RouteBank, Bank{})
+	require.Equal(t, RouteBank, route(Live))
+	w.papss = map[string]bool{"KE": true}
+	w.e.SetBank(Live, RoutePapss, Bank{})
+	require.Equal(t, RouteBank, route(Live), "both countries have to be live on PAPSS")
 	w.papss["ET"] = true
-	require.Equal(t, RoutePapss, route())
+	require.Equal(t, RoutePapss, route(Live))
+	require.Equal(t, RouteHold, route(Test), "a LIVE bank never gets TEST money")
 }
 
 func TestResolve(t *testing.T) {

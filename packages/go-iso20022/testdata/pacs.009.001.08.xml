@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:pacs.009.001.08">
+  <FICdtTrf>
+    <GrpHdr>
+      <MsgId>01a268ea796c7442b59e813b8d555dac</MsgId>
+      <CreDtTm>2026-12-12T09:30:00Z</CreDtTm>
+      <NbOfTxs>1</NbOfTxs>
+      <SttlmInf>
+        <SttlmMtd>CLRG</SttlmMtd>
+        <ClrSys>
+          <Prtry>PAPSS</Prtry>
+        </ClrSys>
+      </SttlmInf>
+    </GrpHdr>
+    <CdtTrfTxInf>
+      <PmtId>
+        <InstrId>01a268ea796c7442b59e813b8d555dad</InstrId>
+        <EndToEndId>01a268ea796c7442b59e813b8d555dad</EndToEndId>
+        <TxId>01a268ea796c7442b59e813b8d555dad</TxId>
+        <UETR>6f1c2a1e-8d4b-4f7a-9c1e-2b5d7a9e0f13</UETR>
+      </PmtId>
+      <IntrBkSttlmAmt Ccy="KES">81977.50</IntrBkSttlmAmt>
+      <IntrBkSttlmDt>2026-12-14</IntrBkSttlmDt>
+      <Dbtr>
+        <FinInstnId>
+          <BICFI>CBETETAA</BICFI>
+        </FinInstnId>
+      </Dbtr>
+      <DbtrAcct>
+        <Id>
+          <Othr>
+            <Id>1000123456789</Id>
+          </Othr>
+        </Id>
+      </DbtrAcct>
+      <CdtrAgt>
+        <FinInstnId>
+          <BICFI>KCBLKENX</BICFI>
+        </FinInstnId>
+      </CdtrAgt>
+      <Cdtr>
+        <FinInstnId>
+          <BICFI>KCBLKENX</BICFI>
+        </FinInstnId>
+      </Cdtr>
+      <CdtrAcct>
+        <Id>
+          <IBAN>KE123456789012345</IBAN>
+        </Id>
+      </CdtrAcct>
+      <RmtInf>
+        <Ustrd>Settlement  EasyPay    Z rich</Ustrd>
+      </RmtInf>
+    </CdtTrfTxInf>
+  </FICdtTrf>
+</Document>

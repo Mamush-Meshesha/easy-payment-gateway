@@ -22,6 +22,8 @@ const (
 	LiquidityService_ListPools_FullMethodName          = "/liquidity.LiquidityService/ListPools"
 	LiquidityService_SavePool_FullMethodName           = "/liquidity.LiquidityService/SavePool"
 	LiquidityService_RecordBalance_FullMethodName      = "/liquidity.LiquidityService/RecordBalance"
+	LiquidityService_ListBankAccounts_FullMethodName   = "/liquidity.LiquidityService/ListBankAccounts"
+	LiquidityService_SaveBankAccount_FullMethodName    = "/liquidity.LiquidityService/SaveBankAccount"
 	LiquidityService_ListInstructions_FullMethodName   = "/liquidity.LiquidityService/ListInstructions"
 	LiquidityService_ResolveInstruction_FullMethodName = "/liquidity.LiquidityService/ResolveInstruction"
 )
@@ -41,9 +43,13 @@ type LiquidityServiceClient interface {
 	// Records the balance of a partner that does not report it (from its statement).
 	// FAILED_PRECONDITION: this partner reports it itself.
 	RecordBalance(ctx context.Context, in *RecordBalanceRequest, opts ...grpc.CallOption) (*Pool, error)
+	// The platform's bank accounts: money leaves one and arrives on the other.
+	ListBankAccounts(ctx context.Context, in *ListBankAccountsRequest, opts ...grpc.CallOption) (*ListBankAccountsResponse, error)
+	SaveBankAccount(ctx context.Context, in *BankAccount, opts ...grpc.CallOption) (*BankAccount, error)
 	ListInstructions(ctx context.Context, in *ListInstructionsRequest, opts ...grpc.CallOption) (*ListInstructionsResponse, error)
 	// CONFIRMED books the exchange in the ledger. REJECTED puts its payments into
 	// the next netting cycle. ALREADY_EXISTS: it was resolved before.
+	// FAILED_PRECONDITION: the bank has it, so it cannot be rejected here.
 	ResolveInstruction(ctx context.Context, in *ResolveInstructionRequest, opts ...grpc.CallOption) (*Instruction, error)
 }
 
@@ -85,6 +91,26 @@ func (c *liquidityServiceClient) RecordBalance(ctx context.Context, in *RecordBa
 	return out, nil
 }
 
+func (c *liquidityServiceClient) ListBankAccounts(ctx context.Context, in *ListBankAccountsRequest, opts ...grpc.CallOption) (*ListBankAccountsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListBankAccountsResponse)
+	err := c.cc.Invoke(ctx, LiquidityService_ListBankAccounts_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *liquidityServiceClient) SaveBankAccount(ctx context.Context, in *BankAccount, opts ...grpc.CallOption) (*BankAccount, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(BankAccount)
+	err := c.cc.Invoke(ctx, LiquidityService_SaveBankAccount_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *liquidityServiceClient) ListInstructions(ctx context.Context, in *ListInstructionsRequest, opts ...grpc.CallOption) (*ListInstructionsResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListInstructionsResponse)
@@ -120,9 +146,13 @@ type LiquidityServiceServer interface {
 	// Records the balance of a partner that does not report it (from its statement).
 	// FAILED_PRECONDITION: this partner reports it itself.
 	RecordBalance(context.Context, *RecordBalanceRequest) (*Pool, error)
+	// The platform's bank accounts: money leaves one and arrives on the other.
+	ListBankAccounts(context.Context, *ListBankAccountsRequest) (*ListBankAccountsResponse, error)
+	SaveBankAccount(context.Context, *BankAccount) (*BankAccount, error)
 	ListInstructions(context.Context, *ListInstructionsRequest) (*ListInstructionsResponse, error)
 	// CONFIRMED books the exchange in the ledger. REJECTED puts its payments into
 	// the next netting cycle. ALREADY_EXISTS: it was resolved before.
+	// FAILED_PRECONDITION: the bank has it, so it cannot be rejected here.
 	ResolveInstruction(context.Context, *ResolveInstructionRequest) (*Instruction, error)
 	mustEmbedUnimplementedLiquidityServiceServer()
 }
@@ -142,6 +172,12 @@ func (UnimplementedLiquidityServiceServer) SavePool(context.Context, *Pool) (*Po
 }
 func (UnimplementedLiquidityServiceServer) RecordBalance(context.Context, *RecordBalanceRequest) (*Pool, error) {
 	return nil, status.Error(codes.Unimplemented, "method RecordBalance not implemented")
+}
+func (UnimplementedLiquidityServiceServer) ListBankAccounts(context.Context, *ListBankAccountsRequest) (*ListBankAccountsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListBankAccounts not implemented")
+}
+func (UnimplementedLiquidityServiceServer) SaveBankAccount(context.Context, *BankAccount) (*BankAccount, error) {
+	return nil, status.Error(codes.Unimplemented, "method SaveBankAccount not implemented")
 }
 func (UnimplementedLiquidityServiceServer) ListInstructions(context.Context, *ListInstructionsRequest) (*ListInstructionsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListInstructions not implemented")
@@ -224,6 +260,42 @@ func _LiquidityService_RecordBalance_Handler(srv interface{}, ctx context.Contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _LiquidityService_ListBankAccounts_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListBankAccountsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(LiquidityServiceServer).ListBankAccounts(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: LiquidityService_ListBankAccounts_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(LiquidityServiceServer).ListBankAccounts(ctx, req.(*ListBankAccountsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _LiquidityService_SaveBankAccount_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(BankAccount)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(LiquidityServiceServer).SaveBankAccount(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: LiquidityService_SaveBankAccount_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(LiquidityServiceServer).SaveBankAccount(ctx, req.(*BankAccount))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _LiquidityService_ListInstructions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListInstructionsRequest)
 	if err := dec(in); err != nil {
@@ -278,6 +350,14 @@ var LiquidityService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RecordBalance",
 			Handler:    _LiquidityService_RecordBalance_Handler,
+		},
+		{
+			MethodName: "ListBankAccounts",
+			Handler:    _LiquidityService_ListBankAccounts_Handler,
+		},
+		{
+			MethodName: "SaveBankAccount",
+			Handler:    _LiquidityService_SaveBankAccount_Handler,
 		},
 		{
 			MethodName: "ListInstructions",

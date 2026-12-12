@@ -89,6 +89,8 @@ var s2sPolicy = map[string][]string{
 	"/liquidity.LiquidityService/ListPools":          {"admin-service"},
 	"/liquidity.LiquidityService/SavePool":           {"admin-service"},
 	"/liquidity.LiquidityService/RecordBalance":      {"admin-service"},
+	"/liquidity.LiquidityService/ListBankAccounts":   {"admin-service"},
+	"/liquidity.LiquidityService/SaveBankAccount":    {"admin-service"},
 	"/liquidity.LiquidityService/ListInstructions":   {"admin-service"},
 	"/liquidity.LiquidityService/ResolveInstruction": {"admin-service"},
 	// FX Service — Treasury and Exchange Rates
