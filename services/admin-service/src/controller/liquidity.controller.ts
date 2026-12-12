@@ -49,6 +49,7 @@ function toInstruction(i: any) {
     // ISO 20022 status of the bank (ACSP, ACSC, RJCT, …) and why it refused.
     bankStatus: i.bank_status || null,
     bankReason: i.bank_reason || null,
+    sendProblem: i.send_problem || null,
     resolvedAt: i.resolved_at || null,
     createdAt: i.created_at,
   };

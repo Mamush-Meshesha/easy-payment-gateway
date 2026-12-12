@@ -23,6 +23,12 @@ const bankActor = "bank"
 // an incoming one before it is taken away.
 func (e *Engine) RunBanks(ctx context.Context) {
 	for _, env := range Environments {
+		if len(e.banks[env]) == 0 {
+			continue
+		}
+		if err := e.adopt(ctx, env); err != nil {
+			log.Printf("[LIQUIDITY] %s: instructions without a bank: %v", env, err)
+		}
 		for route, bank := range e.banks[env] {
 			if err := e.write(ctx, env, route, bank); err != nil {
 				log.Printf("[LIQUIDITY] %s %s: messages: %v", env, route, err)
@@ -36,6 +42,30 @@ func (e *Engine) RunBanks(ctx context.Context) {
 		}
 	}
 	e.alertLate(ctx)
+}
+
+// adopt gives instructions from before a bank was set up their route. One that a
+// bank refused stays with treasury.
+func (e *Engine) adopt(ctx context.Context, env string) error {
+	var held []Instruction
+	if err := e.db.WithContext(ctx).Where("environment = ? AND route = ? AND status = ? AND bank_status = ''", env, RouteHold, StatusOpen).Find(&held).Error; err != nil || len(held) == 0 {
+		return err
+	}
+	papss, err := e.network.PapssLive(ctx)
+	if err != nil {
+		return err
+	}
+	for _, i := range held {
+		route := e.route(env, papss, i.FromCountry, i.ToCountry)
+		if route == RouteHold {
+			continue
+		}
+		if err := e.db.WithContext(ctx).Model(&Instruction{}).Where("id = ? AND route = ? AND status = ? AND bank_status = ''", i.ID, RouteHold, StatusOpen).
+			Update("route", route).Error; err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // write turns the open instructions of a route into messages. From then on the
@@ -81,12 +111,17 @@ func (e *Engine) write(ctx context.Context, env, route string, bank Bank) error 
 			}).Error; err != nil {
 				return err
 			}
-			i.Status, i.MessageID, i.SentAt, i.BankStatus, i.BankReason = StatusSent, t.MessageID, &now, "", ""
+			i.Status, i.MessageID, i.SentAt, i.BankStatus, i.SendProblem = StatusSent, t.MessageID, &now, "", ""
 			return tx.Save(&i).Error
 		})
 		if err != nil {
-			// It stays open, for treasury or the next try.
-			log.Printf("[LIQUIDITY] instruction %s cannot be sent: %v", i.ID, err)
+			// It stays open, for treasury or the next try. Said once per reason.
+			if why := short(err.Error()); why != i.SendProblem {
+				log.Printf("[LIQUIDITY] ALERT %s instruction %s cannot be sent by %s: %s", env, i.ID, route, why)
+				if err := e.db.WithContext(ctx).Model(&Instruction{}).Where("id = ?", i.ID).Update("send_problem", why).Error; err != nil {
+					return err
+				}
+			}
 		}
 	}
 	return nil

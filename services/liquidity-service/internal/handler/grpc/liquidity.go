@@ -103,7 +103,7 @@ func toPBInstruction(i *engine.Instruction) *pb.Instruction {
 		ToCountry: i.ToCountry, ToCurrency: i.ToCurrency, ToAmount: i.ToAmount, Route: i.Route, Status: i.Status, Payments: i.Payments,
 		Reference: i.Reference, SoldAmount: i.SoldAmount, BoughtAmount: i.BoughtAmount, ResolvedBy: i.ResolvedBy,
 		ResolvedAt: when(i.ResolvedAt), CreatedAt: when(&i.CreatedAt),
-		SentAt: when(i.SentAt), BankStatus: i.BankStatus, BankReason: i.BankReason,
+		SentAt: when(i.SentAt), BankStatus: i.BankStatus, BankReason: i.BankReason, SendProblem: i.SendProblem,
 	}
 }
 

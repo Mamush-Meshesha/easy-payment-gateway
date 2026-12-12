@@ -123,8 +123,10 @@ type Instruction struct {
 	// The message the bank got. A new route gets a new one.
 	MessageID  string `gorm:"size:35;not null;default:'';index"`
 	SentAt     *time.Time
-	BankStatus string `gorm:"size:10;not null;default:''"` // ISO 20022 code, e.g. ACSP, ACSC, RJCT
-	BankReason string `gorm:"size:500;not null;default:''"`
+	BankStatus string `gorm:"size:10;not null;default:''"`  // ISO 20022 code, e.g. ACSP, ACSC, RJCT
+	BankReason string `gorm:"size:500;not null;default:''"` // why a bank refused it, also after the next one has it
+	// SendProblem is why it could not be sent, e.g. a missing bank account.
+	SendProblem string `gorm:"size:500;not null;default:''"`
 
 	Reference    string `gorm:"size:200;not null"`
 	SoldAmount   int64  `gorm:"not null"` // as executed

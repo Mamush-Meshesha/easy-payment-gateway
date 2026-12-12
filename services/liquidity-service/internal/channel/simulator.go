@@ -13,7 +13,7 @@ import (
 
 // Simulator is the bank of TEST money. It settles every transfer at once and
 // reports what it took, as the real ones do in pacs.002 and camt.054. A transfer
-// whose amount ends in 13 (e.g. 1,250.13) is refused.
+// whose amount ends in refuses (e.g. 13: 1,250.13) is refused.
 //
 // Its answers are kept in memory: after a restart an instruction without an
 // answer stays with the bank, and treasury ends it.
@@ -22,12 +22,14 @@ type Simulator struct {
 	files []engine.File
 	seen  map[string]bool
 	now   func() time.Time
+	// refuses is the end of the amounts that are refused.
+	refuses string
 	// Cost returns what the debtor's side pays for a transfer, by its end-to-end ID.
 	cost func(ctx context.Context, endToEndID string) (amount, currency string, err error)
 }
 
-func NewSimulator(cost func(ctx context.Context, endToEndID string) (amount, currency string, err error)) *Simulator {
-	return &Simulator{seen: map[string]bool{}, now: time.Now, cost: cost}
+func NewSimulator(cost func(ctx context.Context, endToEndID string) (amount, currency string, err error), refuses string) *Simulator {
+	return &Simulator{refuses: refuses, seen: map[string]bool{}, now: time.Now, cost: cost}
 }
 
 const namespace = "urn:iso:std:iso:20022:tech:xsd:"
@@ -58,7 +60,7 @@ func (s *Simulator) Send(ctx context.Context, f engine.File) error {
 		return nil
 	}
 	code, reason := "ACSC", ""
-	if strings.HasSuffix(strings.ReplaceAll(t.Amount, ".", ""), "13") {
+	if strings.HasSuffix(strings.ReplaceAll(t.Amount, ".", ""), s.refuses) {
 		code, reason = "RJCT", "<StsRsnInf><Rsn><Cd>AM09</Cd></Rsn><AddtlInf>Simulated refusal</AddtlInf></StsRsnInf>"
 	} else {
 		amount, currency, err := s.cost(ctx, t.EndToEndID)

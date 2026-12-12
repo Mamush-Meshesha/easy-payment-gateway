@@ -70,7 +70,7 @@ export interface Instruction {
     toAmount: number;
     /** PAPSS, BANK or HOLD (no channel is set up) */
     route: string;
-    /** OPEN, CONFIRMED or REJECTED */
+    /** OPEN, SENT (the bank has it), CONFIRMED or REJECTED */
     status: string;
     /** how many it settles */
     payments: number;
@@ -81,6 +81,33 @@ export interface Instruction {
     resolvedBy: string;
     resolvedAt: string;
     createdAt: string;
+    /** when the bank got it */
+    sentAt: string;
+    /** ISO 20022 status code, e.g. ACSP, ACSC or RJCT */
+    bankStatus: string;
+    /** why a bank refused it, also after it went to the next route */
+    bankReason: string;
+    /** why it could not be sent yet, e.g. a missing bank account */
+    sendProblem: string;
+}
+export interface BankAccount {
+    environment: string;
+    /** ISO 3166-1 alpha-2 */
+    country: string;
+    currency: string;
+    /** the account holder */
+    name: string;
+    bic: string;
+    /** IBAN or the bank's own number */
+    account: string;
+    /** who changes it (input), who last did (output) */
+    actorId: string;
+}
+export interface ListBankAccountsRequest {
+    environment: string;
+}
+export interface ListBankAccountsResponse {
+    accounts: BankAccount[];
 }
 export interface ListInstructionsRequest {
     environment: string;
@@ -110,6 +137,9 @@ export declare const Waiting: MessageFns<Waiting>;
 export declare const ListPoolsResponse: MessageFns<ListPoolsResponse>;
 export declare const RecordBalanceRequest: MessageFns<RecordBalanceRequest>;
 export declare const Instruction: MessageFns<Instruction>;
+export declare const BankAccount: MessageFns<BankAccount>;
+export declare const ListBankAccountsRequest: MessageFns<ListBankAccountsRequest>;
+export declare const ListBankAccountsResponse: MessageFns<ListBankAccountsResponse>;
 export declare const ListInstructionsRequest: MessageFns<ListInstructionsRequest>;
 export declare const ListInstructionsResponse: MessageFns<ListInstructionsResponse>;
 export declare const ResolveInstructionRequest: MessageFns<ResolveInstructionRequest>;
@@ -155,6 +185,25 @@ export declare const LiquidityServiceService: {
         readonly responseSerialize: (value: Pool) => Buffer;
         readonly responseDeserialize: (value: Buffer) => Pool;
     };
+    /** The platform's bank accounts: money leaves one and arrives on the other. */
+    readonly listBankAccounts: {
+        readonly path: "/liquidity.LiquidityService/ListBankAccounts";
+        readonly requestStream: false;
+        readonly responseStream: false;
+        readonly requestSerialize: (value: ListBankAccountsRequest) => Buffer;
+        readonly requestDeserialize: (value: Buffer) => ListBankAccountsRequest;
+        readonly responseSerialize: (value: ListBankAccountsResponse) => Buffer;
+        readonly responseDeserialize: (value: Buffer) => ListBankAccountsResponse;
+    };
+    readonly saveBankAccount: {
+        readonly path: "/liquidity.LiquidityService/SaveBankAccount";
+        readonly requestStream: false;
+        readonly responseStream: false;
+        readonly requestSerialize: (value: BankAccount) => Buffer;
+        readonly requestDeserialize: (value: Buffer) => BankAccount;
+        readonly responseSerialize: (value: BankAccount) => Buffer;
+        readonly responseDeserialize: (value: Buffer) => BankAccount;
+    };
     readonly listInstructions: {
         readonly path: "/liquidity.LiquidityService/ListInstructions";
         readonly requestStream: false;
@@ -167,6 +216,7 @@ export declare const LiquidityServiceService: {
     /**
      * CONFIRMED books the exchange in the ledger. REJECTED puts its payments into
      * the next netting cycle. ALREADY_EXISTS: it was resolved before.
+     * FAILED_PRECONDITION: the bank has it, so it cannot be rejected here.
      */
     readonly resolveInstruction: {
         readonly path: "/liquidity.LiquidityService/ResolveInstruction";
@@ -190,10 +240,14 @@ export interface LiquidityServiceServer extends UntypedServiceImplementation {
      * FAILED_PRECONDITION: this partner reports it itself.
      */
     recordBalance: handleUnaryCall<RecordBalanceRequest, Pool>;
+    /** The platform's bank accounts: money leaves one and arrives on the other. */
+    listBankAccounts: handleUnaryCall<ListBankAccountsRequest, ListBankAccountsResponse>;
+    saveBankAccount: handleUnaryCall<BankAccount, BankAccount>;
     listInstructions: handleUnaryCall<ListInstructionsRequest, ListInstructionsResponse>;
     /**
      * CONFIRMED books the exchange in the ledger. REJECTED puts its payments into
      * the next netting cycle. ALREADY_EXISTS: it was resolved before.
+     * FAILED_PRECONDITION: the bank has it, so it cannot be rejected here.
      */
     resolveInstruction: handleUnaryCall<ResolveInstructionRequest, Instruction>;
 }
@@ -215,12 +269,20 @@ export interface LiquidityServiceClient extends Client {
     recordBalance(request: RecordBalanceRequest, callback: (error: ServiceError | null, response: Pool) => void): ClientUnaryCall;
     recordBalance(request: RecordBalanceRequest, metadata: Metadata, callback: (error: ServiceError | null, response: Pool) => void): ClientUnaryCall;
     recordBalance(request: RecordBalanceRequest, metadata: Metadata, options: Partial<CallOptions>, callback: (error: ServiceError | null, response: Pool) => void): ClientUnaryCall;
+    /** The platform's bank accounts: money leaves one and arrives on the other. */
+    listBankAccounts(request: ListBankAccountsRequest, callback: (error: ServiceError | null, response: ListBankAccountsResponse) => void): ClientUnaryCall;
+    listBankAccounts(request: ListBankAccountsRequest, metadata: Metadata, callback: (error: ServiceError | null, response: ListBankAccountsResponse) => void): ClientUnaryCall;
+    listBankAccounts(request: ListBankAccountsRequest, metadata: Metadata, options: Partial<CallOptions>, callback: (error: ServiceError | null, response: ListBankAccountsResponse) => void): ClientUnaryCall;
+    saveBankAccount(request: BankAccount, callback: (error: ServiceError | null, response: BankAccount) => void): ClientUnaryCall;
+    saveBankAccount(request: BankAccount, metadata: Metadata, callback: (error: ServiceError | null, response: BankAccount) => void): ClientUnaryCall;
+    saveBankAccount(request: BankAccount, metadata: Metadata, options: Partial<CallOptions>, callback: (error: ServiceError | null, response: BankAccount) => void): ClientUnaryCall;
     listInstructions(request: ListInstructionsRequest, callback: (error: ServiceError | null, response: ListInstructionsResponse) => void): ClientUnaryCall;
     listInstructions(request: ListInstructionsRequest, metadata: Metadata, callback: (error: ServiceError | null, response: ListInstructionsResponse) => void): ClientUnaryCall;
     listInstructions(request: ListInstructionsRequest, metadata: Metadata, options: Partial<CallOptions>, callback: (error: ServiceError | null, response: ListInstructionsResponse) => void): ClientUnaryCall;
     /**
      * CONFIRMED books the exchange in the ledger. REJECTED puts its payments into
      * the next netting cycle. ALREADY_EXISTS: it was resolved before.
+     * FAILED_PRECONDITION: the bank has it, so it cannot be rejected here.
      */
     resolveInstruction(request: ResolveInstructionRequest, callback: (error: ServiceError | null, response: Instruction) => void): ClientUnaryCall;
     resolveInstruction(request: ResolveInstructionRequest, metadata: Metadata, callback: (error: ServiceError | null, response: Instruction) => void): ClientUnaryCall;

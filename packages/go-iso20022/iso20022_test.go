@@ -40,6 +40,13 @@ func TestBuild_Golden(t *testing.T) {
 			t.Errorf("%s differs (go test -update to accept):\n%s", kind, got)
 		}
 		checkSchema(t, kind, got)
+
+		own := transfer(kind) // over the banks' own accounts
+		own.ClearingSystem = ""
+		if got, err = own.Build(); err != nil {
+			t.Fatal(err)
+		}
+		checkSchema(t, kind, got)
 	}
 	for _, f := range []string{"pacs.002.001.10", "camt.054.001.08", "camt.053.001.08"} {
 		data, err := os.ReadFile(filepath.Join("testdata", f+".xml"))

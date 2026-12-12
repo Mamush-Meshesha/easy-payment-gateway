@@ -440,9 +440,10 @@ type Instruction struct {
 	ResolvedBy    string                 `protobuf:"bytes,15,opt,name=resolved_by,json=resolvedBy,proto3" json:"resolved_by,omitempty"`
 	ResolvedAt    string                 `protobuf:"bytes,16,opt,name=resolved_at,json=resolvedAt,proto3" json:"resolved_at,omitempty"`
 	CreatedAt     string                 `protobuf:"bytes,17,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	SentAt        string                 `protobuf:"bytes,18,opt,name=sent_at,json=sentAt,proto3" json:"sent_at,omitempty"`             // when the bank got it
-	BankStatus    string                 `protobuf:"bytes,19,opt,name=bank_status,json=bankStatus,proto3" json:"bank_status,omitempty"` // ISO 20022 status code, e.g. ACSP, ACSC or RJCT
-	BankReason    string                 `protobuf:"bytes,20,opt,name=bank_reason,json=bankReason,proto3" json:"bank_reason,omitempty"` // why a bank refused it, also after it went to the next route
+	SentAt        string                 `protobuf:"bytes,18,opt,name=sent_at,json=sentAt,proto3" json:"sent_at,omitempty"`                // when the bank got it
+	BankStatus    string                 `protobuf:"bytes,19,opt,name=bank_status,json=bankStatus,proto3" json:"bank_status,omitempty"`    // ISO 20022 status code, e.g. ACSP, ACSC or RJCT
+	BankReason    string                 `protobuf:"bytes,20,opt,name=bank_reason,json=bankReason,proto3" json:"bank_reason,omitempty"`    // why a bank refused it, also after it went to the next route
+	SendProblem   string                 `protobuf:"bytes,21,opt,name=send_problem,json=sendProblem,proto3" json:"send_problem,omitempty"` // why it could not be sent yet, e.g. a missing bank account
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -613,6 +614,13 @@ func (x *Instruction) GetBankStatus() string {
 func (x *Instruction) GetBankReason() string {
 	if x != nil {
 		return x.BankReason
+	}
+	return ""
+}
+
+func (x *Instruction) GetSendProblem() string {
+	if x != nil {
+		return x.SendProblem
 	}
 	return ""
 }
@@ -1025,7 +1033,7 @@ const file_liquidity_proto_rawDesc = "" +
 	"\x14RecordBalanceRequest\x12\x17\n" +
 	"\apool_id\x18\x01 \x01(\tR\x06poolId\x12\x18\n" +
 	"\abalance\x18\x02 \x01(\x03R\abalance\x12\x19\n" +
-	"\bactor_id\x18\x03 \x01(\tR\aactorId\"\xef\x04\n" +
+	"\bactor_id\x18\x03 \x01(\tR\aactorId\"\x92\x05\n" +
 	"\vInstruction\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12 \n" +
 	"\venvironment\x18\x02 \x01(\tR\venvironment\x12!\n" +
@@ -1056,7 +1064,8 @@ const file_liquidity_proto_rawDesc = "" +
 	"\vbank_status\x18\x13 \x01(\tR\n" +
 	"bankStatus\x12\x1f\n" +
 	"\vbank_reason\x18\x14 \x01(\tR\n" +
-	"bankReason\"\xc0\x01\n" +
+	"bankReason\x12!\n" +
+	"\fsend_problem\x18\x15 \x01(\tR\vsendProblem\"\xc0\x01\n" +
 	"\vBankAccount\x12 \n" +
 	"\venvironment\x18\x01 \x01(\tR\venvironment\x12\x18\n" +
 	"\acountry\x18\x02 \x01(\tR\acountry\x12\x1a\n" +

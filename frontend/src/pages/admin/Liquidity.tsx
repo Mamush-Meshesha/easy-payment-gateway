@@ -178,9 +178,12 @@ export default function Liquidity() {
           <span className="grid justify-items-start gap-1">
             <StatusBadge status={row.original.status} tone={INSTRUCTION_TONE[row.original.status]} />
             {row.original.reference && <span className="text-xs text-muted-foreground">{row.original.reference}</span>}
-            {row.original.bankStatus && row.original.status !== 'CONFIRMED' && (
+            {row.original.sendProblem && row.original.status === 'OPEN' && (
+              <span className="max-w-64 text-xs whitespace-normal text-destructive">Cannot be sent: {row.original.sendProblem}</span>
+            )}
+            {(row.original.bankStatus || row.original.bankReason) && row.original.status !== 'CONFIRMED' && (
               <span className="max-w-64 text-xs whitespace-normal text-muted-foreground">
-                {BANK_STATUS[row.original.bankStatus] ?? row.original.bankStatus}
+                {row.original.bankStatus ? (BANK_STATUS[row.original.bankStatus] ?? row.original.bankStatus) : 'refused by the first bank'}
                 {row.original.bankReason && `: ${row.original.bankReason}`}
               </span>
             )}

@@ -95,7 +95,7 @@ export interface Instruction {
   toAmount: number;
   /** PAPSS, BANK or HOLD (no channel is set up) */
   route: string;
-  /** OPEN, CONFIRMED or REJECTED */
+  /** OPEN, SENT (the bank has it), CONFIRMED or REJECTED */
   status: string;
   /** how many it settles */
   payments: number;
@@ -106,6 +106,36 @@ export interface Instruction {
   resolvedBy: string;
   resolvedAt: string;
   createdAt: string;
+  /** when the bank got it */
+  sentAt: string;
+  /** ISO 20022 status code, e.g. ACSP, ACSC or RJCT */
+  bankStatus: string;
+  /** why a bank refused it, also after it went to the next route */
+  bankReason: string;
+  /** why it could not be sent yet, e.g. a missing bank account */
+  sendProblem: string;
+}
+
+export interface BankAccount {
+  environment: string;
+  /** ISO 3166-1 alpha-2 */
+  country: string;
+  currency: string;
+  /** the account holder */
+  name: string;
+  bic: string;
+  /** IBAN or the bank's own number */
+  account: string;
+  /** who changes it (input), who last did (output) */
+  actorId: string;
+}
+
+export interface ListBankAccountsRequest {
+  environment: string;
+}
+
+export interface ListBankAccountsResponse {
+  accounts: BankAccount[];
 }
 
 export interface ListInstructionsRequest {
@@ -896,6 +926,10 @@ function createBaseInstruction(): Instruction {
     resolvedBy: "",
     resolvedAt: "",
     createdAt: "",
+    sentAt: "",
+    bankStatus: "",
+    bankReason: "",
+    sendProblem: "",
   };
 }
 
@@ -951,6 +985,18 @@ export const Instruction: MessageFns<Instruction> = {
     }
     if (message.createdAt !== "") {
       writer.uint32(138).string(message.createdAt);
+    }
+    if (message.sentAt !== "") {
+      writer.uint32(146).string(message.sentAt);
+    }
+    if (message.bankStatus !== "") {
+      writer.uint32(154).string(message.bankStatus);
+    }
+    if (message.bankReason !== "") {
+      writer.uint32(162).string(message.bankReason);
+    }
+    if (message.sendProblem !== "") {
+      writer.uint32(170).string(message.sendProblem);
     }
     return writer;
   },
@@ -1104,6 +1150,38 @@ export const Instruction: MessageFns<Instruction> = {
             message.createdAt = reader.string();
             continue;
           }
+          case 18: {
+            if (tag !== 146) {
+              break;
+            }
+
+            message.sentAt = reader.string();
+            continue;
+          }
+          case 19: {
+            if (tag !== 154) {
+              break;
+            }
+
+            message.bankStatus = reader.string();
+            continue;
+          }
+          case 20: {
+            if (tag !== 162) {
+              break;
+            }
+
+            message.bankReason = reader.string();
+            continue;
+          }
+          case 21: {
+            if (tag !== 170) {
+              break;
+            }
+
+            message.sendProblem = reader.string();
+            continue;
+          }
         }
         if ((tag & 7) === 4 || tag === 0) {
           break;
@@ -1179,6 +1257,26 @@ export const Instruction: MessageFns<Instruction> = {
         : isSet(object.created_at)
         ? globalThis.String(object.created_at)
         : "",
+      sentAt: isSet(object.sentAt)
+        ? globalThis.String(object.sentAt)
+        : isSet(object.sent_at)
+        ? globalThis.String(object.sent_at)
+        : "",
+      bankStatus: isSet(object.bankStatus)
+        ? globalThis.String(object.bankStatus)
+        : isSet(object.bank_status)
+        ? globalThis.String(object.bank_status)
+        : "",
+      bankReason: isSet(object.bankReason)
+        ? globalThis.String(object.bankReason)
+        : isSet(object.bank_reason)
+        ? globalThis.String(object.bank_reason)
+        : "",
+      sendProblem: isSet(object.sendProblem)
+        ? globalThis.String(object.sendProblem)
+        : isSet(object.send_problem)
+        ? globalThis.String(object.send_problem)
+        : "",
     };
   },
 
@@ -1235,6 +1333,18 @@ export const Instruction: MessageFns<Instruction> = {
     if (message.createdAt !== "") {
       obj.createdAt = message.createdAt;
     }
+    if (message.sentAt !== "") {
+      obj.sentAt = message.sentAt;
+    }
+    if (message.bankStatus !== "") {
+      obj.bankStatus = message.bankStatus;
+    }
+    if (message.bankReason !== "") {
+      obj.bankReason = message.bankReason;
+    }
+    if (message.sendProblem !== "") {
+      obj.sendProblem = message.sendProblem;
+    }
     return obj;
   },
 
@@ -1260,6 +1370,317 @@ export const Instruction: MessageFns<Instruction> = {
     message.resolvedBy = object.resolvedBy ?? "";
     message.resolvedAt = object.resolvedAt ?? "";
     message.createdAt = object.createdAt ?? "";
+    message.sentAt = object.sentAt ?? "";
+    message.bankStatus = object.bankStatus ?? "";
+    message.bankReason = object.bankReason ?? "";
+    message.sendProblem = object.sendProblem ?? "";
+    return message;
+  },
+};
+
+function createBaseBankAccount(): BankAccount {
+  return { environment: "", country: "", currency: "", name: "", bic: "", account: "", actorId: "" };
+}
+
+export const BankAccount: MessageFns<BankAccount> = {
+  encode(message: BankAccount, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.environment !== "") {
+      writer.uint32(10).string(message.environment);
+    }
+    if (message.country !== "") {
+      writer.uint32(18).string(message.country);
+    }
+    if (message.currency !== "") {
+      writer.uint32(26).string(message.currency);
+    }
+    if (message.name !== "") {
+      writer.uint32(34).string(message.name);
+    }
+    if (message.bic !== "") {
+      writer.uint32(42).string(message.bic);
+    }
+    if (message.account !== "") {
+      writer.uint32(50).string(message.account);
+    }
+    if (message.actorId !== "") {
+      writer.uint32(58).string(message.actorId);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): BankAccount {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseBankAccount();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.environment = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.country = reader.string();
+            continue;
+          }
+          case 3: {
+            if (tag !== 26) {
+              break;
+            }
+
+            message.currency = reader.string();
+            continue;
+          }
+          case 4: {
+            if (tag !== 34) {
+              break;
+            }
+
+            message.name = reader.string();
+            continue;
+          }
+          case 5: {
+            if (tag !== 42) {
+              break;
+            }
+
+            message.bic = reader.string();
+            continue;
+          }
+          case 6: {
+            if (tag !== 50) {
+              break;
+            }
+
+            message.account = reader.string();
+            continue;
+          }
+          case 7: {
+            if (tag !== 58) {
+              break;
+            }
+
+            message.actorId = reader.string();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): BankAccount {
+    return {
+      environment: isSet(object.environment) ? globalThis.String(object.environment) : "",
+      country: isSet(object.country) ? globalThis.String(object.country) : "",
+      currency: isSet(object.currency) ? globalThis.String(object.currency) : "",
+      name: isSet(object.name) ? globalThis.String(object.name) : "",
+      bic: isSet(object.bic) ? globalThis.String(object.bic) : "",
+      account: isSet(object.account) ? globalThis.String(object.account) : "",
+      actorId: isSet(object.actorId)
+        ? globalThis.String(object.actorId)
+        : isSet(object.actor_id)
+        ? globalThis.String(object.actor_id)
+        : "",
+    };
+  },
+
+  toJSON(message: BankAccount): unknown {
+    const obj: any = {};
+    if (message.environment !== "") {
+      obj.environment = message.environment;
+    }
+    if (message.country !== "") {
+      obj.country = message.country;
+    }
+    if (message.currency !== "") {
+      obj.currency = message.currency;
+    }
+    if (message.name !== "") {
+      obj.name = message.name;
+    }
+    if (message.bic !== "") {
+      obj.bic = message.bic;
+    }
+    if (message.account !== "") {
+      obj.account = message.account;
+    }
+    if (message.actorId !== "") {
+      obj.actorId = message.actorId;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<BankAccount>, I>>(base?: I): BankAccount {
+    return BankAccount.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<BankAccount>, I>>(object: I): BankAccount {
+    const message = createBaseBankAccount();
+    message.environment = object.environment ?? "";
+    message.country = object.country ?? "";
+    message.currency = object.currency ?? "";
+    message.name = object.name ?? "";
+    message.bic = object.bic ?? "";
+    message.account = object.account ?? "";
+    message.actorId = object.actorId ?? "";
+    return message;
+  },
+};
+
+function createBaseListBankAccountsRequest(): ListBankAccountsRequest {
+  return { environment: "" };
+}
+
+export const ListBankAccountsRequest: MessageFns<ListBankAccountsRequest> = {
+  encode(message: ListBankAccountsRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.environment !== "") {
+      writer.uint32(10).string(message.environment);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): ListBankAccountsRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseListBankAccountsRequest();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.environment = reader.string();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): ListBankAccountsRequest {
+    return { environment: isSet(object.environment) ? globalThis.String(object.environment) : "" };
+  },
+
+  toJSON(message: ListBankAccountsRequest): unknown {
+    const obj: any = {};
+    if (message.environment !== "") {
+      obj.environment = message.environment;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<ListBankAccountsRequest>, I>>(base?: I): ListBankAccountsRequest {
+    return ListBankAccountsRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<ListBankAccountsRequest>, I>>(object: I): ListBankAccountsRequest {
+    const message = createBaseListBankAccountsRequest();
+    message.environment = object.environment ?? "";
+    return message;
+  },
+};
+
+function createBaseListBankAccountsResponse(): ListBankAccountsResponse {
+  return { accounts: [] };
+}
+
+export const ListBankAccountsResponse: MessageFns<ListBankAccountsResponse> = {
+  encode(message: ListBankAccountsResponse, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    for (const v of message.accounts) {
+      BankAccount.encode(v!, writer.uint32(10).fork()).join();
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): ListBankAccountsResponse {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseListBankAccountsResponse();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.accounts.push(BankAccount.decode(reader, reader.uint32()));
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): ListBankAccountsResponse {
+    return {
+      accounts: globalThis.Array.isArray(object?.accounts)
+        ? object.accounts.map((e: any) => BankAccount.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: ListBankAccountsResponse): unknown {
+    const obj: any = {};
+    if (message.accounts?.length) {
+      obj.accounts = message.accounts.map((e) => BankAccount.toJSON(e));
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<ListBankAccountsResponse>, I>>(base?: I): ListBankAccountsResponse {
+    return ListBankAccountsResponse.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<ListBankAccountsResponse>, I>>(object: I): ListBankAccountsResponse {
+    const message = createBaseListBankAccountsResponse();
+    message.accounts = object.accounts?.map((e) => BankAccount.fromPartial(e)) || [];
     return message;
   },
 };
@@ -1639,6 +2060,27 @@ export const LiquidityServiceService = {
     responseSerialize: (value: Pool): Buffer => Buffer.from(Pool.encode(value).finish()),
     responseDeserialize: (value: Buffer): Pool => Pool.decode(value),
   },
+  /** The platform's bank accounts: money leaves one and arrives on the other. */
+  listBankAccounts: {
+    path: "/liquidity.LiquidityService/ListBankAccounts" as const,
+    requestStream: false as const,
+    responseStream: false as const,
+    requestSerialize: (value: ListBankAccountsRequest): Buffer =>
+      Buffer.from(ListBankAccountsRequest.encode(value).finish()),
+    requestDeserialize: (value: Buffer): ListBankAccountsRequest => ListBankAccountsRequest.decode(value),
+    responseSerialize: (value: ListBankAccountsResponse): Buffer =>
+      Buffer.from(ListBankAccountsResponse.encode(value).finish()),
+    responseDeserialize: (value: Buffer): ListBankAccountsResponse => ListBankAccountsResponse.decode(value),
+  },
+  saveBankAccount: {
+    path: "/liquidity.LiquidityService/SaveBankAccount" as const,
+    requestStream: false as const,
+    responseStream: false as const,
+    requestSerialize: (value: BankAccount): Buffer => Buffer.from(BankAccount.encode(value).finish()),
+    requestDeserialize: (value: Buffer): BankAccount => BankAccount.decode(value),
+    responseSerialize: (value: BankAccount): Buffer => Buffer.from(BankAccount.encode(value).finish()),
+    responseDeserialize: (value: Buffer): BankAccount => BankAccount.decode(value),
+  },
   listInstructions: {
     path: "/liquidity.LiquidityService/ListInstructions" as const,
     requestStream: false as const,
@@ -1653,6 +2095,7 @@ export const LiquidityServiceService = {
   /**
    * CONFIRMED books the exchange in the ledger. REJECTED puts its payments into
    * the next netting cycle. ALREADY_EXISTS: it was resolved before.
+   * FAILED_PRECONDITION: the bank has it, so it cannot be rejected here.
    */
   resolveInstruction: {
     path: "/liquidity.LiquidityService/ResolveInstruction" as const,
@@ -1678,10 +2121,14 @@ export interface LiquidityServiceServer extends UntypedServiceImplementation {
    * FAILED_PRECONDITION: this partner reports it itself.
    */
   recordBalance: handleUnaryCall<RecordBalanceRequest, Pool>;
+  /** The platform's bank accounts: money leaves one and arrives on the other. */
+  listBankAccounts: handleUnaryCall<ListBankAccountsRequest, ListBankAccountsResponse>;
+  saveBankAccount: handleUnaryCall<BankAccount, BankAccount>;
   listInstructions: handleUnaryCall<ListInstructionsRequest, ListInstructionsResponse>;
   /**
    * CONFIRMED books the exchange in the ledger. REJECTED puts its payments into
    * the next netting cycle. ALREADY_EXISTS: it was resolved before.
+   * FAILED_PRECONDITION: the bank has it, so it cannot be rejected here.
    */
   resolveInstruction: handleUnaryCall<ResolveInstructionRequest, Instruction>;
 }
@@ -1737,6 +2184,37 @@ export interface LiquidityServiceClient extends Client {
     options: Partial<CallOptions>,
     callback: (error: ServiceError | null, response: Pool) => void,
   ): ClientUnaryCall;
+  /** The platform's bank accounts: money leaves one and arrives on the other. */
+  listBankAccounts(
+    request: ListBankAccountsRequest,
+    callback: (error: ServiceError | null, response: ListBankAccountsResponse) => void,
+  ): ClientUnaryCall;
+  listBankAccounts(
+    request: ListBankAccountsRequest,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: ListBankAccountsResponse) => void,
+  ): ClientUnaryCall;
+  listBankAccounts(
+    request: ListBankAccountsRequest,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: ListBankAccountsResponse) => void,
+  ): ClientUnaryCall;
+  saveBankAccount(
+    request: BankAccount,
+    callback: (error: ServiceError | null, response: BankAccount) => void,
+  ): ClientUnaryCall;
+  saveBankAccount(
+    request: BankAccount,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: BankAccount) => void,
+  ): ClientUnaryCall;
+  saveBankAccount(
+    request: BankAccount,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: BankAccount) => void,
+  ): ClientUnaryCall;
   listInstructions(
     request: ListInstructionsRequest,
     callback: (error: ServiceError | null, response: ListInstructionsResponse) => void,
@@ -1755,6 +2233,7 @@ export interface LiquidityServiceClient extends Client {
   /**
    * CONFIRMED books the exchange in the ledger. REJECTED puts its payments into
    * the next netting cycle. ALREADY_EXISTS: it was resolved before.
+   * FAILED_PRECONDITION: the bank has it, so it cannot be rejected here.
    */
   resolveInstruction(
     request: ResolveInstructionRequest,

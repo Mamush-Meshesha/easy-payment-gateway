@@ -60,6 +60,8 @@ jobs:
     env:
       # Throwaway CI database; integration tests skip when it is unreachable.
       TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5433/payment_gateway?sslmode=disable
+      # Bank messages must be checked against the official schemas (packages/go-iso20022/xsd).
+      REQUIRE_XSD: "true"
     defaults:
       run:
         working-directory: ${{ matrix.module }}
@@ -73,6 +75,9 @@ jobs:
         run: go mod verify
       - name: go vet
         run: go vet ./...
+      - name: xmllint
+        if: endsWith(matrix.module, 'go-iso20022')
+        run: sudo apt-get update -q && sudo apt-get install -yq libxml2-utils
       - name: go test
         run: go test -race -count=1 ./...
 

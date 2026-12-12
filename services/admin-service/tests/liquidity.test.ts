@@ -5,7 +5,7 @@ const pool = {
 const instruction = {
   id: 'i1', environment: 'LIVE', from_country: 'KE', from_currency: 'KES', from_amount: '2100', to_country: 'ET', to_currency: 'ETB', to_amount: '2400', route: 'HOLD',
   status: 'OPEN', payments: '3', reference: '', sold_amount: '0', bought_amount: '0', resolved_by: '', resolved_at: '', created_at: '2026-12-12T00:00:00Z',
-  sent_at: '', bank_status: 'RJCT', bank_reason: 'AC01',
+  sent_at: '', bank_status: 'RJCT', bank_reason: 'AC01', send_problem: 'no bank account',
 };
 const account = { environment: 'LIVE', country: 'KE', currency: 'KES', name: 'EasyPay', bic: 'KCBLKENX', account: '111', actor_id: 'admin-1' };
 const answers: Record<string, object> = {
@@ -35,7 +35,7 @@ describe('Liquidity: pools and instructions', () => {
     expect(pools.body.pools[0]).toMatchObject({ id: 'p1', maxBalance: null, available: 350, state: 'OK', reportsBalance: false });
     expect(pools.body.waiting).toEqual([{ country: 'ET', currency: 'ETB', amount: 70, payments: 2, oldest: '2026-12-12T00:00:00Z' }]);
     const list = await as(admin, request(app).get(`${api}/instructions?environment=LIVE&status=OPEN`));
-    expect(list.body.data[0]).toMatchObject({ from: { country: 'KE', currency: 'KES', amount: 2100 }, to: { amount: 2400 }, route: 'HOLD', reference: null, sentAt: null, bankStatus: 'RJCT', bankReason: 'AC01' });
+    expect(list.body.data[0]).toMatchObject({ from: { country: 'KE', currency: 'KES', amount: 2100 }, to: { amount: 2400 }, route: 'HOLD', reference: null, sentAt: null, bankStatus: 'RJCT', bankReason: 'AC01', sendProblem: 'no bank account' });
     expect((await as(admin, request(app).get(`${api}/pools`))).status).toBe(400);
   });
 

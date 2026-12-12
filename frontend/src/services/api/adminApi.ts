@@ -263,6 +263,8 @@ export interface SettlementInstruction {
   bankStatus: string | null;
   /** Why a bank refused it, also after it went to the next route. */
   bankReason: string | null;
+  /** Why it could not be sent yet, e.g. a missing bank account. */
+  sendProblem: string | null;
   reference: string | null;
   soldAmount: number | null;
   boughtAmount: number | null;

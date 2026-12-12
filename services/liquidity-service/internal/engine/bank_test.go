@@ -137,7 +137,7 @@ func TestBank_RefusalGoesToTheNextRoute(t *testing.T) {
 	w.e.RunBanks(ctx)
 	w.e.RunBanks(ctx)
 	i := w.only()
-	require.Equal(t, []string{RouteBank, StatusSent}, []string{i.Route, i.Status})
+	require.Equal(t, []string{RouteBank, StatusSent, "", "AC01"}, []string{i.Route, i.Status, i.BankStatus, i.BankReason}, "why the first one refused it stays visible")
 	require.NotEqual(t, first.MessageID, i.MessageID)
 	require.Len(t, correspondent.sent, 1)
 
@@ -170,8 +170,31 @@ func TestBank_NeedsAccountsOnBothSides(t *testing.T) {
 	w, b := newBankWorld(t)
 	require.NoError(t, w.db.Delete(&BankAccount{}, "country = 'ET'").Error)
 	w.e.RunBanks(ctx)
-	require.Equal(t, StatusOpen, w.only().Status)
+	i := w.only()
+	require.Equal(t, []string{StatusOpen, "no bank account for ETB in ET"}, []string{i.Status, i.SendProblem})
 	require.Empty(t, b.sent)
+	_, err := w.e.SaveAccount(ctx, BankAccount{Environment: Live, Country: "ET", Currency: "ETB", Name: "EasyPay", BIC: "CBETETAA", Account: "222"})
+	require.NoError(t, err)
+	w.e.RunBanks(ctx)
+	require.Equal(t, []string{StatusSent, ""}, []string{w.only().Status, w.only().SendProblem}, "sent once the account is there")
+	require.Len(t, b.sent, 1)
+}
+
+// What waited for treasury is sent when a bank is set up; what a bank refused is not.
+func TestBank_SetUpLaterTakesWhatWaits(t *testing.T) {
+	w, b := newBankWorld(t)
+	w.e.banks = map[string]map[string]Bank{}
+	require.NoError(t, w.db.Model(&Instruction{}).Where("1 = 1").Update("route", RouteHold).Error)
+	w.e.RunBanks(ctx)
+	require.Equal(t, RouteHold, w.only().Route)
+	require.NoError(t, w.db.Model(&Instruction{}).Where("1 = 1").Update("bank_status", iso20022.Rejected).Error)
+	w.e.SetBank(Live, RouteBank, Bank{Channel: b, Kind: iso20022.CustomerTransfer})
+	w.e.RunBanks(ctx)
+	require.Equal(t, RouteHold, w.only().Route, "refused: treasury decides")
+	require.NoError(t, w.db.Model(&Instruction{}).Where("1 = 1").Update("bank_status", "").Error)
+	w.e.RunBanks(ctx)
+	require.Equal(t, []string{RouteBank, StatusSent}, []string{w.only().Route, w.only().Status})
+	require.Contains(t, b.sent[w.only().MessageID+".xml"], "<SttlmMtd>INDA</SttlmMtd>", "over the banks' own accounts")
 }
 
 func TestBank_MessagesThatChangeNothing(t *testing.T) {

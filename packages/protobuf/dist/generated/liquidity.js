@@ -5,7 +5,7 @@
 //   protoc               v3.21.12
 // source: liquidity.proto
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.LiquidityServiceClient = exports.LiquidityServiceService = exports.ResolveInstructionRequest = exports.ListInstructionsResponse = exports.ListInstructionsRequest = exports.Instruction = exports.RecordBalanceRequest = exports.ListPoolsResponse = exports.Waiting = exports.Pool = exports.ListPoolsRequest = exports.protobufPackage = void 0;
+exports.LiquidityServiceClient = exports.LiquidityServiceService = exports.ResolveInstructionRequest = exports.ListInstructionsResponse = exports.ListInstructionsRequest = exports.ListBankAccountsResponse = exports.ListBankAccountsRequest = exports.BankAccount = exports.Instruction = exports.RecordBalanceRequest = exports.ListPoolsResponse = exports.Waiting = exports.Pool = exports.ListPoolsRequest = exports.protobufPackage = void 0;
 /* eslint-disable */
 const wire_1 = require("@bufbuild/protobuf/wire");
 const grpc_js_1 = require("@grpc/grpc-js");
@@ -721,6 +721,10 @@ function createBaseInstruction() {
         resolvedBy: "",
         resolvedAt: "",
         createdAt: "",
+        sentAt: "",
+        bankStatus: "",
+        bankReason: "",
+        sendProblem: "",
     };
 }
 exports.Instruction = {
@@ -775,6 +779,18 @@ exports.Instruction = {
         }
         if (message.createdAt !== "") {
             writer.uint32(138).string(message.createdAt);
+        }
+        if (message.sentAt !== "") {
+            writer.uint32(146).string(message.sentAt);
+        }
+        if (message.bankStatus !== "") {
+            writer.uint32(154).string(message.bankStatus);
+        }
+        if (message.bankReason !== "") {
+            writer.uint32(162).string(message.bankReason);
+        }
+        if (message.sendProblem !== "") {
+            writer.uint32(170).string(message.sendProblem);
         }
         return writer;
     },
@@ -910,6 +926,34 @@ exports.Instruction = {
                         message.createdAt = reader.string();
                         continue;
                     }
+                    case 18: {
+                        if (tag !== 146) {
+                            break;
+                        }
+                        message.sentAt = reader.string();
+                        continue;
+                    }
+                    case 19: {
+                        if (tag !== 154) {
+                            break;
+                        }
+                        message.bankStatus = reader.string();
+                        continue;
+                    }
+                    case 20: {
+                        if (tag !== 162) {
+                            break;
+                        }
+                        message.bankReason = reader.string();
+                        continue;
+                    }
+                    case 21: {
+                        if (tag !== 170) {
+                            break;
+                        }
+                        message.sendProblem = reader.string();
+                        continue;
+                    }
                 }
                 if ((tag & 7) === 4 || tag === 0) {
                     break;
@@ -985,6 +1029,26 @@ exports.Instruction = {
                 : isSet(object.created_at)
                     ? globalThis.String(object.created_at)
                     : "",
+            sentAt: isSet(object.sentAt)
+                ? globalThis.String(object.sentAt)
+                : isSet(object.sent_at)
+                    ? globalThis.String(object.sent_at)
+                    : "",
+            bankStatus: isSet(object.bankStatus)
+                ? globalThis.String(object.bankStatus)
+                : isSet(object.bank_status)
+                    ? globalThis.String(object.bank_status)
+                    : "",
+            bankReason: isSet(object.bankReason)
+                ? globalThis.String(object.bankReason)
+                : isSet(object.bank_reason)
+                    ? globalThis.String(object.bank_reason)
+                    : "",
+            sendProblem: isSet(object.sendProblem)
+                ? globalThis.String(object.sendProblem)
+                : isSet(object.send_problem)
+                    ? globalThis.String(object.send_problem)
+                    : "",
         };
     },
     toJSON(message) {
@@ -1040,6 +1104,18 @@ exports.Instruction = {
         if (message.createdAt !== "") {
             obj.createdAt = message.createdAt;
         }
+        if (message.sentAt !== "") {
+            obj.sentAt = message.sentAt;
+        }
+        if (message.bankStatus !== "") {
+            obj.bankStatus = message.bankStatus;
+        }
+        if (message.bankReason !== "") {
+            obj.bankReason = message.bankReason;
+        }
+        if (message.sendProblem !== "") {
+            obj.sendProblem = message.sendProblem;
+        }
         return obj;
     },
     create(base) {
@@ -1064,6 +1140,293 @@ exports.Instruction = {
         message.resolvedBy = object.resolvedBy ?? "";
         message.resolvedAt = object.resolvedAt ?? "";
         message.createdAt = object.createdAt ?? "";
+        message.sentAt = object.sentAt ?? "";
+        message.bankStatus = object.bankStatus ?? "";
+        message.bankReason = object.bankReason ?? "";
+        message.sendProblem = object.sendProblem ?? "";
+        return message;
+    },
+};
+function createBaseBankAccount() {
+    return { environment: "", country: "", currency: "", name: "", bic: "", account: "", actorId: "" };
+}
+exports.BankAccount = {
+    encode(message, writer = new wire_1.BinaryWriter()) {
+        if (message.environment !== "") {
+            writer.uint32(10).string(message.environment);
+        }
+        if (message.country !== "") {
+            writer.uint32(18).string(message.country);
+        }
+        if (message.currency !== "") {
+            writer.uint32(26).string(message.currency);
+        }
+        if (message.name !== "") {
+            writer.uint32(34).string(message.name);
+        }
+        if (message.bic !== "") {
+            writer.uint32(42).string(message.bic);
+        }
+        if (message.account !== "") {
+            writer.uint32(50).string(message.account);
+        }
+        if (message.actorId !== "") {
+            writer.uint32(58).string(message.actorId);
+        }
+        return writer;
+    },
+    decode(input, length) {
+        const reader = input instanceof wire_1.BinaryReader ? input : new wire_1.BinaryReader(input);
+        const previousRecursionDepth = reader.__tsProtoDecodeDepth ?? 0;
+        if (previousRecursionDepth >= 100) {
+            throw new globalThis.Error("protobuf decode recursion limit exceeded");
+        }
+        reader.__tsProtoDecodeDepth = previousRecursionDepth + 1;
+        try {
+            const end = length === undefined ? reader.len : reader.pos + length;
+            const message = createBaseBankAccount();
+            while (reader.pos < end) {
+                const tag = reader.uint32();
+                switch (tag >>> 3) {
+                    case 1: {
+                        if (tag !== 10) {
+                            break;
+                        }
+                        message.environment = reader.string();
+                        continue;
+                    }
+                    case 2: {
+                        if (tag !== 18) {
+                            break;
+                        }
+                        message.country = reader.string();
+                        continue;
+                    }
+                    case 3: {
+                        if (tag !== 26) {
+                            break;
+                        }
+                        message.currency = reader.string();
+                        continue;
+                    }
+                    case 4: {
+                        if (tag !== 34) {
+                            break;
+                        }
+                        message.name = reader.string();
+                        continue;
+                    }
+                    case 5: {
+                        if (tag !== 42) {
+                            break;
+                        }
+                        message.bic = reader.string();
+                        continue;
+                    }
+                    case 6: {
+                        if (tag !== 50) {
+                            break;
+                        }
+                        message.account = reader.string();
+                        continue;
+                    }
+                    case 7: {
+                        if (tag !== 58) {
+                            break;
+                        }
+                        message.actorId = reader.string();
+                        continue;
+                    }
+                }
+                if ((tag & 7) === 4 || tag === 0) {
+                    break;
+                }
+                reader.skip(tag & 7);
+            }
+            return message;
+        }
+        finally {
+            reader.__tsProtoDecodeDepth = previousRecursionDepth;
+        }
+    },
+    fromJSON(object) {
+        return {
+            environment: isSet(object.environment) ? globalThis.String(object.environment) : "",
+            country: isSet(object.country) ? globalThis.String(object.country) : "",
+            currency: isSet(object.currency) ? globalThis.String(object.currency) : "",
+            name: isSet(object.name) ? globalThis.String(object.name) : "",
+            bic: isSet(object.bic) ? globalThis.String(object.bic) : "",
+            account: isSet(object.account) ? globalThis.String(object.account) : "",
+            actorId: isSet(object.actorId)
+                ? globalThis.String(object.actorId)
+                : isSet(object.actor_id)
+                    ? globalThis.String(object.actor_id)
+                    : "",
+        };
+    },
+    toJSON(message) {
+        const obj = {};
+        if (message.environment !== "") {
+            obj.environment = message.environment;
+        }
+        if (message.country !== "") {
+            obj.country = message.country;
+        }
+        if (message.currency !== "") {
+            obj.currency = message.currency;
+        }
+        if (message.name !== "") {
+            obj.name = message.name;
+        }
+        if (message.bic !== "") {
+            obj.bic = message.bic;
+        }
+        if (message.account !== "") {
+            obj.account = message.account;
+        }
+        if (message.actorId !== "") {
+            obj.actorId = message.actorId;
+        }
+        return obj;
+    },
+    create(base) {
+        return exports.BankAccount.fromPartial(base ?? {});
+    },
+    fromPartial(object) {
+        const message = createBaseBankAccount();
+        message.environment = object.environment ?? "";
+        message.country = object.country ?? "";
+        message.currency = object.currency ?? "";
+        message.name = object.name ?? "";
+        message.bic = object.bic ?? "";
+        message.account = object.account ?? "";
+        message.actorId = object.actorId ?? "";
+        return message;
+    },
+};
+function createBaseListBankAccountsRequest() {
+    return { environment: "" };
+}
+exports.ListBankAccountsRequest = {
+    encode(message, writer = new wire_1.BinaryWriter()) {
+        if (message.environment !== "") {
+            writer.uint32(10).string(message.environment);
+        }
+        return writer;
+    },
+    decode(input, length) {
+        const reader = input instanceof wire_1.BinaryReader ? input : new wire_1.BinaryReader(input);
+        const previousRecursionDepth = reader.__tsProtoDecodeDepth ?? 0;
+        if (previousRecursionDepth >= 100) {
+            throw new globalThis.Error("protobuf decode recursion limit exceeded");
+        }
+        reader.__tsProtoDecodeDepth = previousRecursionDepth + 1;
+        try {
+            const end = length === undefined ? reader.len : reader.pos + length;
+            const message = createBaseListBankAccountsRequest();
+            while (reader.pos < end) {
+                const tag = reader.uint32();
+                switch (tag >>> 3) {
+                    case 1: {
+                        if (tag !== 10) {
+                            break;
+                        }
+                        message.environment = reader.string();
+                        continue;
+                    }
+                }
+                if ((tag & 7) === 4 || tag === 0) {
+                    break;
+                }
+                reader.skip(tag & 7);
+            }
+            return message;
+        }
+        finally {
+            reader.__tsProtoDecodeDepth = previousRecursionDepth;
+        }
+    },
+    fromJSON(object) {
+        return { environment: isSet(object.environment) ? globalThis.String(object.environment) : "" };
+    },
+    toJSON(message) {
+        const obj = {};
+        if (message.environment !== "") {
+            obj.environment = message.environment;
+        }
+        return obj;
+    },
+    create(base) {
+        return exports.ListBankAccountsRequest.fromPartial(base ?? {});
+    },
+    fromPartial(object) {
+        const message = createBaseListBankAccountsRequest();
+        message.environment = object.environment ?? "";
+        return message;
+    },
+};
+function createBaseListBankAccountsResponse() {
+    return { accounts: [] };
+}
+exports.ListBankAccountsResponse = {
+    encode(message, writer = new wire_1.BinaryWriter()) {
+        for (const v of message.accounts) {
+            exports.BankAccount.encode(v, writer.uint32(10).fork()).join();
+        }
+        return writer;
+    },
+    decode(input, length) {
+        const reader = input instanceof wire_1.BinaryReader ? input : new wire_1.BinaryReader(input);
+        const previousRecursionDepth = reader.__tsProtoDecodeDepth ?? 0;
+        if (previousRecursionDepth >= 100) {
+            throw new globalThis.Error("protobuf decode recursion limit exceeded");
+        }
+        reader.__tsProtoDecodeDepth = previousRecursionDepth + 1;
+        try {
+            const end = length === undefined ? reader.len : reader.pos + length;
+            const message = createBaseListBankAccountsResponse();
+            while (reader.pos < end) {
+                const tag = reader.uint32();
+                switch (tag >>> 3) {
+                    case 1: {
+                        if (tag !== 10) {
+                            break;
+                        }
+                        message.accounts.push(exports.BankAccount.decode(reader, reader.uint32()));
+                        continue;
+                    }
+                }
+                if ((tag & 7) === 4 || tag === 0) {
+                    break;
+                }
+                reader.skip(tag & 7);
+            }
+            return message;
+        }
+        finally {
+            reader.__tsProtoDecodeDepth = previousRecursionDepth;
+        }
+    },
+    fromJSON(object) {
+        return {
+            accounts: globalThis.Array.isArray(object?.accounts)
+                ? object.accounts.map((e) => exports.BankAccount.fromJSON(e))
+                : [],
+        };
+    },
+    toJSON(message) {
+        const obj = {};
+        if (message.accounts?.length) {
+            obj.accounts = message.accounts.map((e) => exports.BankAccount.toJSON(e));
+        }
+        return obj;
+    },
+    create(base) {
+        return exports.ListBankAccountsResponse.fromPartial(base ?? {});
+    },
+    fromPartial(object) {
+        const message = createBaseListBankAccountsResponse();
+        message.accounts = object.accounts?.map((e) => exports.BankAccount.fromPartial(e)) || [];
         return message;
     },
 };
@@ -1411,6 +1774,25 @@ exports.LiquidityServiceService = {
         responseSerialize: (value) => Buffer.from(exports.Pool.encode(value).finish()),
         responseDeserialize: (value) => exports.Pool.decode(value),
     },
+    /** The platform's bank accounts: money leaves one and arrives on the other. */
+    listBankAccounts: {
+        path: "/liquidity.LiquidityService/ListBankAccounts",
+        requestStream: false,
+        responseStream: false,
+        requestSerialize: (value) => Buffer.from(exports.ListBankAccountsRequest.encode(value).finish()),
+        requestDeserialize: (value) => exports.ListBankAccountsRequest.decode(value),
+        responseSerialize: (value) => Buffer.from(exports.ListBankAccountsResponse.encode(value).finish()),
+        responseDeserialize: (value) => exports.ListBankAccountsResponse.decode(value),
+    },
+    saveBankAccount: {
+        path: "/liquidity.LiquidityService/SaveBankAccount",
+        requestStream: false,
+        responseStream: false,
+        requestSerialize: (value) => Buffer.from(exports.BankAccount.encode(value).finish()),
+        requestDeserialize: (value) => exports.BankAccount.decode(value),
+        responseSerialize: (value) => Buffer.from(exports.BankAccount.encode(value).finish()),
+        responseDeserialize: (value) => exports.BankAccount.decode(value),
+    },
     listInstructions: {
         path: "/liquidity.LiquidityService/ListInstructions",
         requestStream: false,
@@ -1423,6 +1805,7 @@ exports.LiquidityServiceService = {
     /**
      * CONFIRMED books the exchange in the ledger. REJECTED puts its payments into
      * the next netting cycle. ALREADY_EXISTS: it was resolved before.
+     * FAILED_PRECONDITION: the bank has it, so it cannot be rejected here.
      */
     resolveInstruction: {
         path: "/liquidity.LiquidityService/ResolveInstruction",

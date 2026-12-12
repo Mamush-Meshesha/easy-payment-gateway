@@ -91,6 +91,7 @@ message Instruction {
   string sent_at = 18;           // when the bank got it
   string bank_status = 19;       // ISO 20022 status code, e.g. ACSP, ACSC or RJCT
   string bank_reason = 20;       // why a bank refused it, also after it went to the next route
+  string send_problem = 21;      // why it could not be sent yet, e.g. a missing bank account
 }
 
 message BankAccount {

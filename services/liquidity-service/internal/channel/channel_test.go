@@ -57,7 +57,7 @@ func TestDirectory(t *testing.T) {
 
 // The simulated bank speaks the same messages as a real one.
 func TestSimulator(t *testing.T) {
-	s := NewSimulator(func(context.Context, string) (string, string, error) { return "1000.00", "KES", nil })
+	s := NewSimulator(func(context.Context, string) (string, string, error) { return "1000.00", "KES", nil }, "13")
 	send := func(id string, amount int64) {
 		x := iso20022.Transfer{
 			Kind: iso20022.BankTransfer, MessageID: id, EndToEndID: "e" + id, UETR: "6f1c2a1e-8d4b-4f7a-9c1e-2b5d7a9e0f13", CreatedAt: time.Now(), SettleOn: time.Now(), Amount: amount, Currency: "ETB",

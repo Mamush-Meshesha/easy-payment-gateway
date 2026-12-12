@@ -47,7 +47,7 @@ Work goes strictly in this order. A step is ticked only when its code is in plac
 
 **Phase E: FX (§9)** · [x] E1 rate ingestor · [x] E2 corridor spreads · [x] E3 pivot cross rates · [x] E4 position limits · [x] E5 controlled-FX gating
 
-**Phase F: Settlement (§10)** · [x] F1 liquidity-service + netting · [x] F2 PAPSS ISO 20022 channel · [ ] F3 bank fallback · [ ] F4 cut-offs/calendars · [ ] F5 1,000-payment sandbox corridor run
+**Phase F: Settlement (§10)** · [x] F1 liquidity-service + netting · [x] F2 PAPSS ISO 20022 channel · [x] F3 bank fallback · [ ] F4 cut-offs/calendars · [ ] F5 1,000-payment sandbox corridor run
 
 **Phase G: Pricing and cost (§11)** · [ ] corridor prices · [ ] cost model · [ ] actual cost per leg · [ ] revenue share · [ ] tax
 
@@ -426,7 +426,7 @@ New webhook events: `payment.collected`, `payment.fx_booked`, `payment.settled`,
 - **Pools** per environment, country, currency and partner. The balance comes from the partner (`GetBalance`, provider-service) or is entered from its statement. Available = balance less what is promised to payments that are not in it yet. A balance older than `LIQUIDITY_MAX_BALANCE_AGE` (24h) pays nothing.
 - **Settlement:** a collected payment waits until a pool in the merchant's country has its money; then the SETTLEMENT leg completes, `payment.settled` goes out and the payout starts. This is what LIVE payouts were waiting for. LIVE without a pool waits; TEST without a pool counts as covered. The corridor's payout partner is asked first; a payment too big for the pool does not hold up smaller ones.
 - **Netting:** every `LIQUIDITY_NET_EVERY` (1h) each payment goes into one cycle. On corridors with "settle by netting first" both directions are set off; what is left is one instruction. Payments returned to the payer are left out, or taken back in the next cycle.
-- **Instructions** go by PAPSS (both countries live on it and `SETTLEMENT_PAPSS_BANK` set), else the bank (`SETTLEMENT_CORRESPONDENT_BANK`), else HOLD. Until F2 and F3 send them, treasury executes them and records the outcome: confirmed books the exchange (E4), rejected puts the payments into the next cycle.
+- **Instructions** go by PAPSS (both countries live on it and `SETTLEMENT_PAPSS_DIR` set), else the bank (`SETTLEMENT_BANK_DIR`), else HOLD. Those on HOLD are executed by treasury, who records the outcome: confirmed books the exchange (E4), rejected puts the payments into the next cycle.
 - **Alerts:** the admin overview shows pools below their minimum or without a recent balance, waiting payments and open instructions.
 - **Left:** netting across more than two countries; booking partner floats as their own ledger accounts (`COLLECTION_FLOAT`, `PAYOUT_FLOAT`, I4); choosing the payout rail by the pool that covered it (routing still picks it); what a payment waiting too long should do (F4, K1); `Dockerfile.monolith` does not run the service.
 - **Owner:** the pools for each LIVE country with minimum and target, and the two banks.
@@ -445,12 +445,22 @@ New webhook events: `payment.collected`, `payment.fx_booked`, `payment.settled`,
 - **Transport:** a folder with `outbox`, `inbox` and `processed` (`SETTLEMENT_PAPSS_DIR`), onto which the bank's SFTP is mounted or synchronised. An SFTP or API client is written against the bank's own document.
 - **TEST** money always goes to a simulated bank that speaks the same messages (amounts ending in 13 are refused), so it can never reach a real one.
 - No end within `SETTLEMENT_ANSWER_WITHIN` (24h): alert. What the bank has cannot be rejected by hand, only confirmed.
-- **Open:** the official schemas could not be downloaded by a program. The check is in the tests and starts by itself when the files are in `packages/go-iso20022/xsd` (see its README); until then the structure is checked by hand-written examples only. Bookings that match no instruction are kept for reconciliation (I1, I2).
+- **Schemas:** the official files are in `packages/go-iso20022/xsd`; every message the tests build and the sample answers follow them, and CI requires the check. Bookings that match no instruction are kept for reconciliation (I1, I2).
 - **Owner:** the PAPSS member bank, its test environment, and its message and file rules.
 
 ### F3. Bank channel (fallback)
 
 The same interface for the correspondent route: MT103/pacs.008 via the partner bank file or API.
+
+**Done (2026-12-12).** The correspondent bank is a second bank behind the same interface, with the same messages, folder exchange, confirmation and alerts as F2.
+
+- **Settings:** `SETTLEMENT_BANK_DIR` (its folder; empty = not used) and `SETTLEMENT_BANK_MESSAGE` (`pacs.008` by default, or `pacs.009`). The messages name no clearing system: the transfer settles over the banks' own accounts. Two banks on one folder are refused at start.
+- **Route:** PAPSS when both countries are live on it, else the correspondent bank. What PAPSS refuses goes to the correspondent bank, what that refuses goes to treasury. Why the first bank refused stays visible.
+- **Set up later:** instructions that waited for treasury because there was no bank are sent once one is set up. What a bank refused stays with treasury.
+- **Cannot be sent** (e.g. no bank account entered): the reason is on the instruction on the Liquidity page, and is an alert in the log once.
+- **TEST:** a second simulated bank. Amounts ending in 13 are refused by PAPSS, those ending in 113 by both.
+- **MT103 is not built.** SWIFT ended MT103 for cross-border payments between banks in November 2025; `pacs.008` replaced it. If the chosen bank still wants MT103 files, the builder and its answers (MT199, MT900/910, MT940) are to be added against its document. The same goes for an API or SFTP client.
+- **Owner:** the correspondent bank, its message and file rules, and the LIVE bank accounts.
 
 ### F4. Cut-offs and calendars
 
