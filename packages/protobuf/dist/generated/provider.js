@@ -5,7 +5,7 @@
 //   protoc               v3.21.12
 // source: provider.proto
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.ProviderServiceClient = exports.ProviderServiceService = exports.QueryStatusResponse = exports.QueryStatusRequest = exports.PayoutResponse = exports.PayoutRequest = exports.InitiateRefundResponse = exports.InitiateRefundRequest = exports.InitiatePaymentResponse = exports.InitiatePaymentRequest = exports.ProviderStatusResponse = exports.ProviderStatusRequest = exports.ProviderResult = exports.SetProviderStatusRequest = exports.ListProvidersResponse = exports.ListProvidersRequest = exports.VerifyCallbackResponse = exports.VerifyCallbackRequest_HeadersEntry = exports.VerifyCallbackRequest = exports.RunConformanceResponse = exports.ConformanceCheck = exports.RunConformanceRequest = exports.ProviderInfo = exports.VerifyCallbackResponse_Outcome = exports.protobufPackage = void 0;
+exports.ProviderServiceClient = exports.ProviderServiceService = exports.QueryStatusResponse = exports.QueryStatusRequest = exports.PayoutResponse = exports.PayoutRequest = exports.InitiateRefundResponse = exports.InitiateRefundRequest = exports.InitiatePaymentResponse = exports.InitiatePaymentRequest = exports.ProviderStatusResponse = exports.ProviderStatusRequest = exports.ProviderResult = exports.SetProviderStatusRequest = exports.ListProvidersResponse = exports.ListProvidersRequest = exports.VerifyCallbackResponse = exports.VerifyCallbackRequest_HeadersEntry = exports.VerifyCallbackRequest = exports.RunConformanceResponse = exports.ConformanceCheck = exports.RunConformanceRequest = exports.GetBalanceResponse = exports.CurrencyBalance = exports.GetBalanceRequest = exports.ProviderInfo = exports.VerifyCallbackResponse_Outcome = exports.protobufPackage = void 0;
 exports.verifyCallbackResponse_OutcomeFromJSON = verifyCallbackResponse_OutcomeFromJSON;
 exports.verifyCallbackResponse_OutcomeToJSON = verifyCallbackResponse_OutcomeToJSON;
 /* eslint-disable */
@@ -401,6 +401,231 @@ exports.ProviderInfo = {
         message.schemes = object.schemes?.map((e) => e) || [];
         message.async = object.async ?? false;
         message.refundWindowDays = object.refundWindowDays ?? 0;
+        return message;
+    },
+};
+function createBaseGetBalanceRequest() {
+    return { providerId: "", environment: "" };
+}
+exports.GetBalanceRequest = {
+    encode(message, writer = new wire_1.BinaryWriter()) {
+        if (message.providerId !== "") {
+            writer.uint32(10).string(message.providerId);
+        }
+        if (message.environment !== "") {
+            writer.uint32(18).string(message.environment);
+        }
+        return writer;
+    },
+    decode(input, length) {
+        const reader = input instanceof wire_1.BinaryReader ? input : new wire_1.BinaryReader(input);
+        const previousRecursionDepth = reader.__tsProtoDecodeDepth ?? 0;
+        if (previousRecursionDepth >= 100) {
+            throw new globalThis.Error("protobuf decode recursion limit exceeded");
+        }
+        reader.__tsProtoDecodeDepth = previousRecursionDepth + 1;
+        try {
+            const end = length === undefined ? reader.len : reader.pos + length;
+            const message = createBaseGetBalanceRequest();
+            while (reader.pos < end) {
+                const tag = reader.uint32();
+                switch (tag >>> 3) {
+                    case 1: {
+                        if (tag !== 10) {
+                            break;
+                        }
+                        message.providerId = reader.string();
+                        continue;
+                    }
+                    case 2: {
+                        if (tag !== 18) {
+                            break;
+                        }
+                        message.environment = reader.string();
+                        continue;
+                    }
+                }
+                if ((tag & 7) === 4 || tag === 0) {
+                    break;
+                }
+                reader.skip(tag & 7);
+            }
+            return message;
+        }
+        finally {
+            reader.__tsProtoDecodeDepth = previousRecursionDepth;
+        }
+    },
+    fromJSON(object) {
+        return {
+            providerId: isSet(object.providerId)
+                ? globalThis.String(object.providerId)
+                : isSet(object.provider_id)
+                    ? globalThis.String(object.provider_id)
+                    : "",
+            environment: isSet(object.environment) ? globalThis.String(object.environment) : "",
+        };
+    },
+    toJSON(message) {
+        const obj = {};
+        if (message.providerId !== "") {
+            obj.providerId = message.providerId;
+        }
+        if (message.environment !== "") {
+            obj.environment = message.environment;
+        }
+        return obj;
+    },
+    create(base) {
+        return exports.GetBalanceRequest.fromPartial(base ?? {});
+    },
+    fromPartial(object) {
+        const message = createBaseGetBalanceRequest();
+        message.providerId = object.providerId ?? "";
+        message.environment = object.environment ?? "";
+        return message;
+    },
+};
+function createBaseCurrencyBalance() {
+    return { currency: "", amount: 0 };
+}
+exports.CurrencyBalance = {
+    encode(message, writer = new wire_1.BinaryWriter()) {
+        if (message.currency !== "") {
+            writer.uint32(10).string(message.currency);
+        }
+        if (message.amount !== 0) {
+            writer.uint32(16).int64(message.amount);
+        }
+        return writer;
+    },
+    decode(input, length) {
+        const reader = input instanceof wire_1.BinaryReader ? input : new wire_1.BinaryReader(input);
+        const previousRecursionDepth = reader.__tsProtoDecodeDepth ?? 0;
+        if (previousRecursionDepth >= 100) {
+            throw new globalThis.Error("protobuf decode recursion limit exceeded");
+        }
+        reader.__tsProtoDecodeDepth = previousRecursionDepth + 1;
+        try {
+            const end = length === undefined ? reader.len : reader.pos + length;
+            const message = createBaseCurrencyBalance();
+            while (reader.pos < end) {
+                const tag = reader.uint32();
+                switch (tag >>> 3) {
+                    case 1: {
+                        if (tag !== 10) {
+                            break;
+                        }
+                        message.currency = reader.string();
+                        continue;
+                    }
+                    case 2: {
+                        if (tag !== 16) {
+                            break;
+                        }
+                        message.amount = longToNumber(reader.int64());
+                        continue;
+                    }
+                }
+                if ((tag & 7) === 4 || tag === 0) {
+                    break;
+                }
+                reader.skip(tag & 7);
+            }
+            return message;
+        }
+        finally {
+            reader.__tsProtoDecodeDepth = previousRecursionDepth;
+        }
+    },
+    fromJSON(object) {
+        return {
+            currency: isSet(object.currency) ? globalThis.String(object.currency) : "",
+            amount: isSet(object.amount) ? globalThis.Number(object.amount) : 0,
+        };
+    },
+    toJSON(message) {
+        const obj = {};
+        if (message.currency !== "") {
+            obj.currency = message.currency;
+        }
+        if (message.amount !== 0) {
+            obj.amount = Math.round(message.amount);
+        }
+        return obj;
+    },
+    create(base) {
+        return exports.CurrencyBalance.fromPartial(base ?? {});
+    },
+    fromPartial(object) {
+        const message = createBaseCurrencyBalance();
+        message.currency = object.currency ?? "";
+        message.amount = object.amount ?? 0;
+        return message;
+    },
+};
+function createBaseGetBalanceResponse() {
+    return { balances: [] };
+}
+exports.GetBalanceResponse = {
+    encode(message, writer = new wire_1.BinaryWriter()) {
+        for (const v of message.balances) {
+            exports.CurrencyBalance.encode(v, writer.uint32(10).fork()).join();
+        }
+        return writer;
+    },
+    decode(input, length) {
+        const reader = input instanceof wire_1.BinaryReader ? input : new wire_1.BinaryReader(input);
+        const previousRecursionDepth = reader.__tsProtoDecodeDepth ?? 0;
+        if (previousRecursionDepth >= 100) {
+            throw new globalThis.Error("protobuf decode recursion limit exceeded");
+        }
+        reader.__tsProtoDecodeDepth = previousRecursionDepth + 1;
+        try {
+            const end = length === undefined ? reader.len : reader.pos + length;
+            const message = createBaseGetBalanceResponse();
+            while (reader.pos < end) {
+                const tag = reader.uint32();
+                switch (tag >>> 3) {
+                    case 1: {
+                        if (tag !== 10) {
+                            break;
+                        }
+                        message.balances.push(exports.CurrencyBalance.decode(reader, reader.uint32()));
+                        continue;
+                    }
+                }
+                if ((tag & 7) === 4 || tag === 0) {
+                    break;
+                }
+                reader.skip(tag & 7);
+            }
+            return message;
+        }
+        finally {
+            reader.__tsProtoDecodeDepth = previousRecursionDepth;
+        }
+    },
+    fromJSON(object) {
+        return {
+            balances: globalThis.Array.isArray(object?.balances)
+                ? object.balances.map((e) => exports.CurrencyBalance.fromJSON(e))
+                : [],
+        };
+    },
+    toJSON(message) {
+        const obj = {};
+        if (message.balances?.length) {
+            obj.balances = message.balances.map((e) => exports.CurrencyBalance.toJSON(e));
+        }
+        return obj;
+    },
+    create(base) {
+        return exports.GetBalanceResponse.fromPartial(base ?? {});
+    },
+    fromPartial(object) {
+        const message = createBaseGetBalanceResponse();
+        message.balances = object.balances?.map((e) => exports.CurrencyBalance.fromPartial(e)) || [];
         return message;
     },
 };
@@ -2806,6 +3031,19 @@ exports.ProviderServiceService = {
         requestDeserialize: (value) => exports.QueryStatusRequest.decode(value),
         responseSerialize: (value) => Buffer.from(exports.QueryStatusResponse.encode(value).finish()),
         responseDeserialize: (value) => exports.QueryStatusResponse.decode(value),
+    },
+    /**
+     * GetBalance reads the float a partner holds for us.
+     * UNIMPLEMENTED: the partner's API does not offer it.
+     */
+    getBalance: {
+        path: "/provider.ProviderService/GetBalance",
+        requestStream: false,
+        responseStream: false,
+        requestSerialize: (value) => Buffer.from(exports.GetBalanceRequest.encode(value).finish()),
+        requestDeserialize: (value) => exports.GetBalanceRequest.decode(value),
+        responseSerialize: (value) => Buffer.from(exports.GetBalanceResponse.encode(value).finish()),
+        responseDeserialize: (value) => exports.GetBalanceResponse.decode(value),
     },
     /**
      * VerifyCallback authenticates a provider's payment callback and reads it. The

@@ -293,6 +293,7 @@ services:
       <<: *service-env
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/payment_gateway?schema=admin
       PAYMENT_SERVICE_ADDR: payment-service:50051
+      LIQUIDITY_SERVICE_ADDR: liquidity-service:50069
     volumes:
       - ./infra/certs/ca.crt:/app/certs/ca.crt:ro
       - ./infra/certs/admin-service.crt:/app/certs/server.crt:ro
@@ -436,6 +437,25 @@ services:
       - ./infra/certs/ca.crt:/app/certs/ca.crt:ro
       - ./infra/certs/fx-service.crt:/app/certs/server.crt:ro
       - ./infra/certs/fx-service.key:/app/certs/server.key:ro
+    networks:
+      - payment_network
+    restart: always
+    depends_on: *service-depends
+
+  liquidity-service:
+    build:
+      context: .
+      dockerfile: services/liquidity-service/Dockerfile
+    env_file: [.env]
+    environment:
+      <<: *service-env
+      SERVICE_PORT: "50069"
+      LIQUIDITY_NET_EVERY: ${LIQUIDITY_NET_EVERY:-1h}
+      PAYMENT_SERVICE_ADDR: payment-service:50051
+    volumes:
+      - ./infra/certs/ca.crt:/app/certs/ca.crt:ro
+      - ./infra/certs/liquidity-service.crt:/app/certs/server.crt:ro
+      - ./infra/certs/liquidity-service.key:/app/certs/server.key:ro
     networks:
       - payment_network
     restart: always

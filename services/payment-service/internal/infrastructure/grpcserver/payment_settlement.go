@@ -36,19 +36,9 @@ func validEnvironment(env string) error {
 }
 
 func (s *PaymentSettlementGrpcServer) ListPayoutsDue(ctx context.Context, req *pb.ListPayoutsDueRequest) (*pb.ListPayoutsDueResponse, error) {
-	if err := validEnvironment(req.Environment); err != nil {
+	after, err := pageStart(req.Environment, req.AfterPaymentId, req.Limit)
+	if err != nil {
 		return nil, err
-	}
-	if req.Limit < 1 || req.Limit > maxPayoutsDue {
-		return nil, status.Errorf(codes.InvalidArgument, "limit must be 1 to %d", maxPayoutsDue)
-	}
-	after := uuid.Nil
-	if req.AfterPaymentId != "" {
-		id, err := uuid.Parse(req.AfterPaymentId)
-		if err != nil {
-			return nil, status.Error(codes.InvalidArgument, "invalid after_payment_id")
-		}
-		after = id
 	}
 	due, err := s.repo.ListPayoutsDue(ctx, req.Environment, after, int(req.Limit))
 	if err != nil {
@@ -146,4 +136,90 @@ func (s *PaymentDisputeGrpcServer) GetDisputeTerms(ctx context.Context, req *pb.
 		out.ProviderId = p.ProviderID.String()
 	}
 	return out, nil
+}
+
+// PaymentLiquidityGrpcServer serves liquidity-service (the only caller the
+// service policy allows).
+type PaymentLiquidityGrpcServer struct {
+	pb.UnimplementedPaymentLiquidityServiceServer
+	repo domain.LiquidityRepository
+}
+
+func NewPaymentLiquidityGrpcServer(repo domain.LiquidityRepository) *PaymentLiquidityGrpcServer {
+	return &PaymentLiquidityGrpcServer{repo: repo}
+}
+
+func (s *PaymentLiquidityGrpcServer) ListSettlementsDue(ctx context.Context, req *pb.ListSettlementsDueRequest) (*pb.ListSettlementsDueResponse, error) {
+	after, err := pageStart(req.Environment, req.AfterPaymentId, req.Limit)
+	if err != nil {
+		return nil, err
+	}
+	due, err := s.repo.ListSettlementsDue(ctx, req.Environment, after, int(req.Limit))
+	if err != nil {
+		return nil, settlementError(err)
+	}
+	out := &pb.ListSettlementsDueResponse{}
+	for _, d := range due {
+		out.Settlements = append(out.Settlements, &pb.SettlementDue{
+			PaymentId: d.PaymentID.String(), CorridorId: d.CorridorID, SourceCurrency: d.SourceCurrency, SourceAmount: d.SourceAmount,
+			TargetCurrency: d.TargetCurrency, TargetAmount: d.TargetAmount,
+		})
+	}
+	return out, nil
+}
+
+func (s *PaymentLiquidityGrpcServer) CompleteSettlement(ctx context.Context, req *pb.CompleteSettlementRequest) (*pb.CompleteSettlementResponse, error) {
+	id, err := uuid.Parse(req.PaymentId)
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, "invalid payment_id")
+	}
+	if err := s.repo.CompleteSettlement(ctx, id, req.ProviderCode, req.Reference); err != nil {
+		return nil, settlementError(err)
+	}
+	return &pb.CompleteSettlementResponse{}, nil
+}
+
+func (s *PaymentLiquidityGrpcServer) GetPayoutOutcomes(ctx context.Context, req *pb.GetPayoutOutcomesRequest) (*pb.GetPayoutOutcomesResponse, error) {
+	if len(req.PaymentIds) == 0 || len(req.PaymentIds) > maxPayoutsDue {
+		return nil, status.Errorf(codes.InvalidArgument, "1 to %d payment_ids are required", maxPayoutsDue)
+	}
+	ids := make([]uuid.UUID, 0, len(req.PaymentIds))
+	for _, v := range req.PaymentIds {
+		id, err := uuid.Parse(v)
+		if err != nil {
+			return nil, status.Error(codes.InvalidArgument, "invalid payment id")
+		}
+		ids = append(ids, id)
+	}
+	list, err := s.repo.PayoutOutcomes(ctx, ids)
+	if err != nil {
+		return nil, settlementError(err)
+	}
+	out := &pb.GetPayoutOutcomesResponse{}
+	for _, o := range list {
+		r := &pb.PayoutOutcome{PaymentId: o.PaymentID.String(), SettlementStatus: o.SettlementStatus}
+		if o.PaidAt != nil {
+			r.PaidAt = o.PaidAt.UTC().Format(time.RFC3339Nano)
+		}
+		out.Outcomes = append(out.Outcomes, r)
+	}
+	return out, nil
+}
+
+// pageStart checks a page request and returns the payment it starts after.
+func pageStart(environment, after string, limit int32) (uuid.UUID, error) {
+	if err := validEnvironment(environment); err != nil {
+		return uuid.Nil, err
+	}
+	if limit < 1 || limit > maxPayoutsDue {
+		return uuid.Nil, status.Errorf(codes.InvalidArgument, "limit must be 1 to %d", maxPayoutsDue)
+	}
+	if after == "" {
+		return uuid.Nil, nil
+	}
+	id, err := uuid.Parse(after)
+	if err != nil {
+		return uuid.Nil, status.Error(codes.InvalidArgument, "invalid after_payment_id")
+	}
+	return id, nil
 }

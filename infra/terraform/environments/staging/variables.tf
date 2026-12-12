@@ -86,7 +86,8 @@ variable "service_names" {
     "dispute-service",
     "pricing-service",
     "fx-service",
-    "routing-service"
+    "routing-service",
+    "liquidity-service"
   ]
 }
 

@@ -330,3 +330,196 @@ var PaymentDisputeService_ServiceDesc = grpc.ServiceDesc{
 	Streams:  []grpc.StreamDesc{},
 	Metadata: "payment_settlement.proto",
 }
+
+const (
+	PaymentLiquidityService_ListSettlementsDue_FullMethodName = "/payment_settlement.PaymentLiquidityService/ListSettlementsDue"
+	PaymentLiquidityService_CompleteSettlement_FullMethodName = "/payment_settlement.PaymentLiquidityService/CompleteSettlement"
+	PaymentLiquidityService_GetPayoutOutcomes_FullMethodName  = "/payment_settlement.PaymentLiquidityService/GetPayoutOutcomes"
+)
+
+// PaymentLiquidityServiceClient is the client API for PaymentLiquidityService service.
+//
+// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
+// Cross-border payments that wait for money in the merchant's country, for
+// liquidity-service. It completes the SETTLEMENT leg and nothing else.
+type PaymentLiquidityServiceClient interface {
+	// Collected payments whose SETTLEMENT leg is pending.
+	ListSettlementsDue(ctx context.Context, in *ListSettlementsDueRequest, opts ...grpc.CallOption) (*ListSettlementsDueResponse, error)
+	// The money for the payment is there: its payout may start. Repeating is harmless.
+	// FAILED_PRECONDITION: the payment has no pending settlement.
+	CompleteSettlement(ctx context.Context, in *CompleteSettlementRequest, opts ...grpc.CallOption) (*CompleteSettlementResponse, error)
+	// What became of settled payments.
+	GetPayoutOutcomes(ctx context.Context, in *GetPayoutOutcomesRequest, opts ...grpc.CallOption) (*GetPayoutOutcomesResponse, error)
+}
+
+type paymentLiquidityServiceClient struct {
+	cc grpc.ClientConnInterface
+}
+
+func NewPaymentLiquidityServiceClient(cc grpc.ClientConnInterface) PaymentLiquidityServiceClient {
+	return &paymentLiquidityServiceClient{cc}
+}
+
+func (c *paymentLiquidityServiceClient) ListSettlementsDue(ctx context.Context, in *ListSettlementsDueRequest, opts ...grpc.CallOption) (*ListSettlementsDueResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListSettlementsDueResponse)
+	err := c.cc.Invoke(ctx, PaymentLiquidityService_ListSettlementsDue_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *paymentLiquidityServiceClient) CompleteSettlement(ctx context.Context, in *CompleteSettlementRequest, opts ...grpc.CallOption) (*CompleteSettlementResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CompleteSettlementResponse)
+	err := c.cc.Invoke(ctx, PaymentLiquidityService_CompleteSettlement_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *paymentLiquidityServiceClient) GetPayoutOutcomes(ctx context.Context, in *GetPayoutOutcomesRequest, opts ...grpc.CallOption) (*GetPayoutOutcomesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetPayoutOutcomesResponse)
+	err := c.cc.Invoke(ctx, PaymentLiquidityService_GetPayoutOutcomes_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// PaymentLiquidityServiceServer is the server API for PaymentLiquidityService service.
+// All implementations must embed UnimplementedPaymentLiquidityServiceServer
+// for forward compatibility.
+//
+// Cross-border payments that wait for money in the merchant's country, for
+// liquidity-service. It completes the SETTLEMENT leg and nothing else.
+type PaymentLiquidityServiceServer interface {
+	// Collected payments whose SETTLEMENT leg is pending.
+	ListSettlementsDue(context.Context, *ListSettlementsDueRequest) (*ListSettlementsDueResponse, error)
+	// The money for the payment is there: its payout may start. Repeating is harmless.
+	// FAILED_PRECONDITION: the payment has no pending settlement.
+	CompleteSettlement(context.Context, *CompleteSettlementRequest) (*CompleteSettlementResponse, error)
+	// What became of settled payments.
+	GetPayoutOutcomes(context.Context, *GetPayoutOutcomesRequest) (*GetPayoutOutcomesResponse, error)
+	mustEmbedUnimplementedPaymentLiquidityServiceServer()
+}
+
+// UnimplementedPaymentLiquidityServiceServer must be embedded to have
+// forward compatible implementations.
+//
+// NOTE: this should be embedded by value instead of pointer to avoid a nil
+// pointer dereference when methods are called.
+type UnimplementedPaymentLiquidityServiceServer struct{}
+
+func (UnimplementedPaymentLiquidityServiceServer) ListSettlementsDue(context.Context, *ListSettlementsDueRequest) (*ListSettlementsDueResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListSettlementsDue not implemented")
+}
+func (UnimplementedPaymentLiquidityServiceServer) CompleteSettlement(context.Context, *CompleteSettlementRequest) (*CompleteSettlementResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CompleteSettlement not implemented")
+}
+func (UnimplementedPaymentLiquidityServiceServer) GetPayoutOutcomes(context.Context, *GetPayoutOutcomesRequest) (*GetPayoutOutcomesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetPayoutOutcomes not implemented")
+}
+func (UnimplementedPaymentLiquidityServiceServer) mustEmbedUnimplementedPaymentLiquidityServiceServer() {
+}
+func (UnimplementedPaymentLiquidityServiceServer) testEmbeddedByValue() {}
+
+// UnsafePaymentLiquidityServiceServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to PaymentLiquidityServiceServer will
+// result in compilation errors.
+type UnsafePaymentLiquidityServiceServer interface {
+	mustEmbedUnimplementedPaymentLiquidityServiceServer()
+}
+
+func RegisterPaymentLiquidityServiceServer(s grpc.ServiceRegistrar, srv PaymentLiquidityServiceServer) {
+	// If the following call panics, it indicates UnimplementedPaymentLiquidityServiceServer was
+	// embedded by pointer and is nil.  This will cause panics if an
+	// unimplemented method is ever invoked, so we test this at initialization
+	// time to prevent it from happening at runtime later due to I/O.
+	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
+		t.testEmbeddedByValue()
+	}
+	s.RegisterService(&PaymentLiquidityService_ServiceDesc, srv)
+}
+
+func _PaymentLiquidityService_ListSettlementsDue_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListSettlementsDueRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PaymentLiquidityServiceServer).ListSettlementsDue(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PaymentLiquidityService_ListSettlementsDue_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PaymentLiquidityServiceServer).ListSettlementsDue(ctx, req.(*ListSettlementsDueRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PaymentLiquidityService_CompleteSettlement_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CompleteSettlementRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PaymentLiquidityServiceServer).CompleteSettlement(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PaymentLiquidityService_CompleteSettlement_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PaymentLiquidityServiceServer).CompleteSettlement(ctx, req.(*CompleteSettlementRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PaymentLiquidityService_GetPayoutOutcomes_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetPayoutOutcomesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PaymentLiquidityServiceServer).GetPayoutOutcomes(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PaymentLiquidityService_GetPayoutOutcomes_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PaymentLiquidityServiceServer).GetPayoutOutcomes(ctx, req.(*GetPayoutOutcomesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+// PaymentLiquidityService_ServiceDesc is the grpc.ServiceDesc for PaymentLiquidityService service.
+// It's only intended for direct use with grpc.RegisterService,
+// and not to be introspected or modified (even as a copy)
+var PaymentLiquidityService_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "payment_settlement.PaymentLiquidityService",
+	HandlerType: (*PaymentLiquidityServiceServer)(nil),
+	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "ListSettlementsDue",
+			Handler:    _PaymentLiquidityService_ListSettlementsDue_Handler,
+		},
+		{
+			MethodName: "CompleteSettlement",
+			Handler:    _PaymentLiquidityService_CompleteSettlement_Handler,
+		},
+		{
+			MethodName: "GetPayoutOutcomes",
+			Handler:    _PaymentLiquidityService_GetPayoutOutcomes_Handler,
+		},
+	},
+	Streams:  []grpc.StreamDesc{},
+	Metadata: "payment_settlement.proto",
+}

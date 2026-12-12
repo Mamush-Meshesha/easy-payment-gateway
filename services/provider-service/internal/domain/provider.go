@@ -148,6 +148,8 @@ type ProviderService interface {
 	Payout(ctx context.Context, providerID string, req PayoutRequest) (Result, error)
 	Refund(ctx context.Context, providerID string, req RefundRequest) (Result, error)
 	QueryStatus(ctx context.Context, providerID string, req QueryRequest) (Result, error)
+	// Balance reads the partner's float for us; ErrNotSupported when its API has none.
+	Balance(ctx context.Context, providerID, environment string) ([]Balance, error)
 	// VerifyCallback authenticates a LIVE callback with the provider's own adapter.
 	// ack is the JSON body the provider expects for an accepted or refused callback;
 	// it is also returned when verification fails.

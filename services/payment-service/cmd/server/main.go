@@ -167,6 +167,7 @@ func main() {
 	writeGrpcHandler := grpcserver.NewPaymentWriteGrpcServer(paymentRepo, orchestrator)
 	pb.RegisterPaymentWriteServiceServer(grpcServer, writeGrpcHandler)
 
+	pb.RegisterPaymentLiquidityServiceServer(grpcServer, grpcserver.NewPaymentLiquidityGrpcServer(settlementRepo))
 	pb.RegisterPaymentDisputeServiceServer(grpcServer, grpcserver.NewPaymentDisputeGrpcServer(orchestrator))
 	pb.RegisterPaymentSettlementServiceServer(grpcServer, grpcserver.NewPaymentSettlementGrpcServer(settlementRepo))
 

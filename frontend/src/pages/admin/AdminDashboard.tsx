@@ -11,7 +11,7 @@ import { change, daysIn, DEFAULT_RANGE, RANGE_OPTIONS, rangeFor } from '@/lib/da
 import { formatNumber, formatPercent } from '@/lib/format';
 import { getPaymentMethodDescriptor } from '@/lib/paymentMethods';
 import { NEEDS_CONFIRMATION_STATUSES, providerRate, TERMINAL_STATUSES } from '@/lib/payments';
-import { useGetFxPositionsQuery, useGetKycQueueQuery, useGetMerchantCountQuery, useGetSystemHealthQuery } from '@/services/api/adminApi';
+import { useGetFxPositionsQuery, useGetKycQueueQuery, useGetLiquidityPoolsQuery, useGetSettlementInstructionsQuery, useGetMerchantCountQuery, useGetSystemHealthQuery } from '@/services/api/adminApi';
 import { useGetPaymentStatsQuery, type PaymentStats } from '@/services/api/paymentApi';
 
 type MethodRow = PaymentStats['methods'][number];
@@ -64,6 +64,8 @@ export default function AdminDashboard() {
   const kycQueue = useGetKycQueueQuery({ status: 'UNDER_REVIEW', limit: 1 });
   const health = useGetSystemHealthQuery();
   const positions = useGetFxPositionsQuery(environment);
+  const liquidity = useGetLiquidityPoolsQuery(environment);
+  const instructions = useGetSettlementInstructionsQuery(environment);
 
   const currencies = stats.data?.currencies.map((c) => c.currency) ?? [];
   const currency = (params.get('currency') && currencies.includes(params.get('currency')!) ? params.get('currency') : currencies[0]) ?? '';
@@ -83,6 +85,15 @@ export default function AdminDashboard() {
   const awaitingReview = kycQueue.data?.total ?? 0;
   const down = (health.data?.components ?? []).filter((c) => c.status === 'down');
   const exposed = (positions.data ?? []).filter((p) => p.state === 'OVER' || p.state === 'NEAR');
+  const treasury = [
+    ...(liquidity.isError || instructions.isError ? ['Liquidity could not be checked'] : []),
+    ...(liquidity.data?.pools ?? [])
+      .filter((p) => p.state === 'LOW' || p.state === 'STALE')
+      .map((p) => `${p.country} ${p.currency} at ${p.partner} ${p.state === 'LOW' ? 'is below its minimum' : 'has no recent balance and pays nothing'}`),
+    ...(liquidity.data?.waiting ?? []).map((w) => `${formatNumber(w.payments)} ${w.payments === 1 ? 'payment waits' : 'payments wait'} for ${w.currency} in ${w.country}`),
+  ];
+  const openInstructions = (instructions.data ?? []).filter((i) => i.status === 'OPEN').length;
+  if (openInstructions > 0) treasury.push(`${formatNumber(openInstructions)} settlement ${openInstructions === 1 ? 'instruction is' : 'instructions are'} open`);
 
   return (
     <>
@@ -154,13 +165,16 @@ export default function AdminDashboard() {
                   <Skeleton className="h-5 w-3/4" />
                   <Skeleton className="h-5 w-1/2" />
                 </div>
-              ) : awaitingReview + down.length + exposed.length + now.confirming + now.failed === 0 && !health.isError && !positions.isError ? (
+              ) : awaitingReview + down.length + exposed.length + treasury.length + now.confirming + now.failed === 0 && !health.isError && !positions.isError ? (
                 <p className="flex items-center gap-2 p-4 text-sm text-muted-foreground sm:px-5">
                   <CheckCircle2 className="size-4 text-success" aria-hidden /> Nothing needs your attention.
                 </p>
               ) : (
                 <ul className="divide-y">
                   {awaitingReview > 0 && <AttentionItem to="/admin/kyc" text={`${formatNumber(awaitingReview)} ${awaitingReview === 1 ? 'business is' : 'businesses are'} waiting for KYC review`} />}
+                  {treasury.map((text) => (
+                    <AttentionItem key={text} to="/admin/liquidity" text={text} />
+                  ))}
                   {positions.isError && <AttentionItem to="/admin/corridors" text="Currency positions could not be checked" />}
                   {exposed.map((p) => (
                     <AttentionItem key={p.currency} to="/admin/corridors" text={p.state === 'OVER' ? `${p.currency} is at its position limit: conversions that add to it are paused` : `${p.currency} is near its position limit`} />

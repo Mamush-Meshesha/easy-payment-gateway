@@ -74,6 +74,50 @@ export interface GetDisputeTermsResponse {
     /** the merchant's free balance is enough for the hold */
     covered: boolean;
 }
+export interface ListSettlementsDueRequest {
+    /** TEST or LIVE */
+    environment: string;
+    /** the last payment of the previous page; empty = first page */
+    afterPaymentId: string;
+    /** 1 to 100 */
+    limit: number;
+}
+export interface SettlementDue {
+    paymentId: string;
+    corridorId: string;
+    sourceCurrency: string;
+    /** collected less the platform's fee: what there is to exchange */
+    sourceAmount: number;
+    targetCurrency: string;
+    /** what the payout needs */
+    targetAmount: number;
+}
+export interface ListSettlementsDueResponse {
+    settlements: SettlementDue[];
+}
+export interface CompleteSettlementRequest {
+    paymentId: string;
+    /** the partner whose balance pays it out; empty in TEST without a pool */
+    providerCode: string;
+    /** the pool's ID */
+    reference: string;
+}
+export interface CompleteSettlementResponse {
+}
+export interface GetPayoutOutcomesRequest {
+    /** at most 100 */
+    paymentIds: string[];
+}
+export interface PayoutOutcome {
+    paymentId: string;
+    /** SETTLED, PAID_OUT, FAILED, RETURN_PENDING, RETURNED or RETURN_FAILED */
+    settlementStatus: string;
+    /** RFC 3339, when PAID_OUT */
+    paidAt: string;
+}
+export interface GetPayoutOutcomesResponse {
+    outcomes: PayoutOutcome[];
+}
 export declare const ListPayoutsDueRequest: MessageFns<ListPayoutsDueRequest>;
 export declare const PayoutDue: MessageFns<PayoutDue>;
 export declare const ListPayoutsDueResponse: MessageFns<ListPayoutsDueResponse>;
@@ -83,6 +127,14 @@ export declare const RecordPayoutRequest: MessageFns<RecordPayoutRequest>;
 export declare const RecordPayoutResponse: MessageFns<RecordPayoutResponse>;
 export declare const GetDisputeTermsRequest: MessageFns<GetDisputeTermsRequest>;
 export declare const GetDisputeTermsResponse: MessageFns<GetDisputeTermsResponse>;
+export declare const ListSettlementsDueRequest: MessageFns<ListSettlementsDueRequest>;
+export declare const SettlementDue: MessageFns<SettlementDue>;
+export declare const ListSettlementsDueResponse: MessageFns<ListSettlementsDueResponse>;
+export declare const CompleteSettlementRequest: MessageFns<CompleteSettlementRequest>;
+export declare const CompleteSettlementResponse: MessageFns<CompleteSettlementResponse>;
+export declare const GetPayoutOutcomesRequest: MessageFns<GetPayoutOutcomesRequest>;
+export declare const PayoutOutcome: MessageFns<PayoutOutcome>;
+export declare const GetPayoutOutcomesResponse: MessageFns<GetPayoutOutcomesResponse>;
 /**
  * The payout side of cross-border payments, for settlement-service. Payouts are
  * created from payments whose SETTLEMENT leg completed; settlement-service
@@ -211,6 +263,79 @@ export interface PaymentDisputeServiceClient extends Client {
 export declare const PaymentDisputeServiceClient: {
     new (address: string, credentials: ChannelCredentials, options?: Partial<ClientOptions>): PaymentDisputeServiceClient;
     service: typeof PaymentDisputeServiceService;
+    serviceName: string;
+};
+/**
+ * Cross-border payments that wait for money in the merchant's country, for
+ * liquidity-service. It completes the SETTLEMENT leg and nothing else.
+ */
+export type PaymentLiquidityServiceService = typeof PaymentLiquidityServiceService;
+export declare const PaymentLiquidityServiceService: {
+    /** Collected payments whose SETTLEMENT leg is pending. */
+    readonly listSettlementsDue: {
+        readonly path: "/payment_settlement.PaymentLiquidityService/ListSettlementsDue";
+        readonly requestStream: false;
+        readonly responseStream: false;
+        readonly requestSerialize: (value: ListSettlementsDueRequest) => Buffer;
+        readonly requestDeserialize: (value: Buffer) => ListSettlementsDueRequest;
+        readonly responseSerialize: (value: ListSettlementsDueResponse) => Buffer;
+        readonly responseDeserialize: (value: Buffer) => ListSettlementsDueResponse;
+    };
+    /**
+     * The money for the payment is there: its payout may start. Repeating is harmless.
+     * FAILED_PRECONDITION: the payment has no pending settlement.
+     */
+    readonly completeSettlement: {
+        readonly path: "/payment_settlement.PaymentLiquidityService/CompleteSettlement";
+        readonly requestStream: false;
+        readonly responseStream: false;
+        readonly requestSerialize: (value: CompleteSettlementRequest) => Buffer;
+        readonly requestDeserialize: (value: Buffer) => CompleteSettlementRequest;
+        readonly responseSerialize: (value: CompleteSettlementResponse) => Buffer;
+        readonly responseDeserialize: (value: Buffer) => CompleteSettlementResponse;
+    };
+    /** What became of settled payments. */
+    readonly getPayoutOutcomes: {
+        readonly path: "/payment_settlement.PaymentLiquidityService/GetPayoutOutcomes";
+        readonly requestStream: false;
+        readonly responseStream: false;
+        readonly requestSerialize: (value: GetPayoutOutcomesRequest) => Buffer;
+        readonly requestDeserialize: (value: Buffer) => GetPayoutOutcomesRequest;
+        readonly responseSerialize: (value: GetPayoutOutcomesResponse) => Buffer;
+        readonly responseDeserialize: (value: Buffer) => GetPayoutOutcomesResponse;
+    };
+};
+export interface PaymentLiquidityServiceServer extends UntypedServiceImplementation {
+    /** Collected payments whose SETTLEMENT leg is pending. */
+    listSettlementsDue: handleUnaryCall<ListSettlementsDueRequest, ListSettlementsDueResponse>;
+    /**
+     * The money for the payment is there: its payout may start. Repeating is harmless.
+     * FAILED_PRECONDITION: the payment has no pending settlement.
+     */
+    completeSettlement: handleUnaryCall<CompleteSettlementRequest, CompleteSettlementResponse>;
+    /** What became of settled payments. */
+    getPayoutOutcomes: handleUnaryCall<GetPayoutOutcomesRequest, GetPayoutOutcomesResponse>;
+}
+export interface PaymentLiquidityServiceClient extends Client {
+    /** Collected payments whose SETTLEMENT leg is pending. */
+    listSettlementsDue(request: ListSettlementsDueRequest, callback: (error: ServiceError | null, response: ListSettlementsDueResponse) => void): ClientUnaryCall;
+    listSettlementsDue(request: ListSettlementsDueRequest, metadata: Metadata, callback: (error: ServiceError | null, response: ListSettlementsDueResponse) => void): ClientUnaryCall;
+    listSettlementsDue(request: ListSettlementsDueRequest, metadata: Metadata, options: Partial<CallOptions>, callback: (error: ServiceError | null, response: ListSettlementsDueResponse) => void): ClientUnaryCall;
+    /**
+     * The money for the payment is there: its payout may start. Repeating is harmless.
+     * FAILED_PRECONDITION: the payment has no pending settlement.
+     */
+    completeSettlement(request: CompleteSettlementRequest, callback: (error: ServiceError | null, response: CompleteSettlementResponse) => void): ClientUnaryCall;
+    completeSettlement(request: CompleteSettlementRequest, metadata: Metadata, callback: (error: ServiceError | null, response: CompleteSettlementResponse) => void): ClientUnaryCall;
+    completeSettlement(request: CompleteSettlementRequest, metadata: Metadata, options: Partial<CallOptions>, callback: (error: ServiceError | null, response: CompleteSettlementResponse) => void): ClientUnaryCall;
+    /** What became of settled payments. */
+    getPayoutOutcomes(request: GetPayoutOutcomesRequest, callback: (error: ServiceError | null, response: GetPayoutOutcomesResponse) => void): ClientUnaryCall;
+    getPayoutOutcomes(request: GetPayoutOutcomesRequest, metadata: Metadata, callback: (error: ServiceError | null, response: GetPayoutOutcomesResponse) => void): ClientUnaryCall;
+    getPayoutOutcomes(request: GetPayoutOutcomesRequest, metadata: Metadata, options: Partial<CallOptions>, callback: (error: ServiceError | null, response: GetPayoutOutcomesResponse) => void): ClientUnaryCall;
+}
+export declare const PaymentLiquidityServiceClient: {
+    new (address: string, credentials: ChannelCredentials, options?: Partial<ClientOptions>): PaymentLiquidityServiceClient;
+    service: typeof PaymentLiquidityServiceService;
     serviceName: string;
 };
 type Builtin = Date | Function | Uint8Array | string | number | boolean | undefined;

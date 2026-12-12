@@ -1046,17 +1046,10 @@ func (o *PaymentOrchestratorImpl) lockFX(ctx context.Context, p *domain.Payment,
 }
 
 // startSettlement opens the SETTLEMENT leg for what the merchant was credited.
-// A TEST payment is settled at once, as from a prefunded pool. A LIVE one stays
-// PENDING, and is not paid out, until the money is confirmed in the merchant's
-// country.
+// It stays PENDING, and nothing is paid out, until liquidity-service has the
+// money for it in the merchant's country.
 func (o *PaymentOrchestratorImpl) startSettlement(p *domain.Payment, credit int64) {
-	leg := domain.PaymentLeg{Leg: domain.LegSettlement, Status: domain.LegPending, Amount: credit, Currency: p.SettlementCurrency}
-	if strings.EqualFold(p.Environment, "TEST") {
-		now := time.Now()
-		leg.Status, leg.CompletedAt = domain.LegCompleted, &now
-		p.SettlementStatus = domain.SettlementSettled
-	}
-	p.RecordLeg(leg)
+	p.RecordLeg(domain.PaymentLeg{Leg: domain.LegSettlement, Status: domain.LegPending, Amount: credit, Currency: p.SettlementCurrency})
 }
 
 // recordCollectionResult stores the provider's reference and fee on the collection leg.
@@ -1089,9 +1082,6 @@ func (o *PaymentOrchestratorImpl) trackCrossBorder(p *domain.Payment, next domai
 		p.RecordLeg(domain.PaymentLeg{Leg: domain.LegFX, Status: domain.LegCompleted, CompletedAt: &now})
 		p.QueueEvent(p.SettlementEvent(domain.EventCollected))
 		p.QueueEvent(p.SettlementEvent(domain.EventFXBooked))
-		if p.SettlementStatus == domain.SettlementSettled { // see startSettlement
-			p.QueueEvent(p.SettlementEvent(domain.EventSettled))
-		}
 	case domain.StateFailed:
 		collection.Status, collection.CompletedAt = domain.LegFailed, &now
 		p.RecordLeg(collection)

@@ -17,7 +17,7 @@ type SettlementRepositoryImpl struct {
 	db *gorm.DB
 }
 
-func NewSettlementRepository(db *gorm.DB) domain.SettlementRepository {
+func NewSettlementRepository(db *gorm.DB) *SettlementRepositoryImpl {
 	return &SettlementRepositoryImpl{db: db}
 }
 
@@ -143,4 +143,61 @@ func (r *SettlementRepositoryImpl) RecordPayout(ctx context.Context, u domain.Pa
 			"payout_held": u.Status == domain.LegPending && u.FundsHeld, "version": gorm.Expr("version + 1"),
 		}).Error
 	})
+}
+
+func (r *SettlementRepositoryImpl) ListSettlementsDue(ctx context.Context, environment string, after uuid.UUID, limit int) ([]domain.SettlementDue, error) {
+	var due []domain.SettlementDue
+	err := r.credited(ctx, environment).
+		Select(`payments.id AS payment_id, payments.corridor_id, payments.currency AS source_currency,
+			payments.amount - payments.fee_amount AS source_amount, s.currency AS target_currency, s.amount AS target_amount`).
+		Where("s.status = ? AND payments.settlement_status = ? AND payments.status = ? AND payments.id > ?",
+			domain.LegPending, domain.SettlementPending, domain.StateSucceeded, after).
+		Order("payments.id").Limit(limit).Scan(&due).Error
+	return due, err
+}
+
+func (r *SettlementRepositoryImpl) CompleteSettlement(ctx context.Context, paymentID uuid.UUID, partner, reference string) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var p domain.Payment
+		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Take(&p, "id = ?", paymentID).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return domain.ErrPaymentNotFound
+		}
+		if err != nil {
+			return err
+		}
+		var leg domain.PaymentLeg
+		err = tx.Take(&leg, "payment_id = ? AND leg = ?", p.ID, domain.LegSettlement).Error
+		switch {
+		case errors.Is(err, gorm.ErrRecordNotFound):
+			return fmt.Errorf("%w: payment %s has no settlement", domain.ErrInvalidState, p.ID)
+		case err != nil:
+			return err
+		case leg.Status == domain.LegCompleted:
+			return nil // already recorded
+		case p.Status != domain.StateSucceeded || p.SettlementStatus != domain.SettlementPending:
+			return fmt.Errorf("%w: payment %s is %s", domain.ErrInvalidState, p.ID, p.SettlementStatus)
+		}
+		now := time.Now()
+		if err := upsertLeg(tx, domain.PaymentLeg{
+			PaymentID: p.ID, Leg: domain.LegSettlement, Status: domain.LegCompleted, ProviderCode: partner, ExternalRef: reference, CompletedAt: &now,
+		}); err != nil {
+			return err
+		}
+		p.SettlementStatus = domain.SettlementSettled
+		if err := tx.Create(p.SettlementEvent(domain.EventSettled)).Error; err != nil {
+			return err
+		}
+		return tx.Model(&domain.Payment{}).Where("id = ?", p.ID).
+			Updates(map[string]interface{}{"settlement_status": p.SettlementStatus, "version": gorm.Expr("version + 1")}).Error
+	})
+}
+
+func (r *SettlementRepositoryImpl) PayoutOutcomes(ctx context.Context, paymentIDs []uuid.UUID) ([]domain.PayoutOutcome, error) {
+	var out []domain.PayoutOutcome
+	err := r.db.WithContext(ctx).Table("payments").
+		Joins("LEFT JOIN payment_legs o ON o.payment_id = payments.id AND o.leg = ? AND o.status = ?", domain.LegPayout, domain.LegCompleted).
+		Select("payments.id AS payment_id, payments.settlement_status, o.completed_at AS paid_at").
+		Where("payments.id IN ?", paymentIDs).Scan(&out).Error
+	return out, err
 }

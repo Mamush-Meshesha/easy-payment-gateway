@@ -174,7 +174,7 @@ func TestCrossBorder_CollectedPaymentRecordsLegs(t *testing.T) {
 	}
 
 	p, legs := a.only(t)
-	if !p.IsCrossBorder || p.SettlementAmount != 95000 || p.SettlementStatus != domain.SettlementSettled || p.FxLockID == "" || p.FeeAmount == 0 {
+	if !p.IsCrossBorder || p.SettlementAmount != 95000 || p.SettlementStatus != domain.SettlementPending || p.FxLockID == "" || p.FeeAmount == 0 {
 		t.Errorf("payment %+v", p)
 	}
 	col, fx := legs[domain.LegCollection], legs[domain.LegFX]

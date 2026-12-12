@@ -16,8 +16,7 @@ services:
       SANDBOX_PROVIDERS: ${DEMO_SANDBOX_PROVIDERS:-sandbox_et:ET:ETB:100,sandbox_ke:KE:KES:150}
   fx-service:
     environment:
-      FX_SPREAD_BPS: ${FX_SPREAD_BPS:-180}
-      FX_MAX_RATE_AGE: ${FX_MAX_RATE_AGE:-24h}
+      FX_MAX_RATE_AGE: ${FX_MAX_RATE_AGE:-72h}
       FX_LOCK_TTL: ${FX_LOCK_TTL:-15m}
   settlement-service:
     environment:

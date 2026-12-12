@@ -47,7 +47,7 @@ Work goes strictly in this order. A step is ticked only when its code is in plac
 
 **Phase E: FX (§9)** · [x] E1 rate ingestor · [x] E2 corridor spreads · [x] E3 pivot cross rates · [x] E4 position limits · [x] E5 controlled-FX gating
 
-**Phase F: Settlement (§10)** · [ ] F1 liquidity-service + netting · [ ] F2 PAPSS ISO 20022 channel · [ ] F3 bank fallback · [ ] F4 cut-offs/calendars · [ ] F5 1,000-payment sandbox corridor run
+**Phase F: Settlement (§10)** · [x] F1 liquidity-service + netting · [ ] F2 PAPSS ISO 20022 channel · [ ] F3 bank fallback · [ ] F4 cut-offs/calendars · [ ] F5 1,000-payment sandbox corridor run
 
 **Phase G: Pricing and cost (§11)** · [ ] corridor prices · [ ] cost model · [ ] actual cost per leg · [ ] revenue share · [ ] tax
 
@@ -312,7 +312,7 @@ Closes audit X2 and X6. Payouts are created **from** settled legs, never by hand
 
 **Done (2026-12-12).** `payment_settlement.PaymentSettlementService` (payment-service, callable only by settlement-service): `ListPayoutsDue`, `GetUnpaidAmount`, `RecordPayout`. settlement-service makes one payout per settled payment each minute and reports the PAYOUT leg until payment-service has it. Manual withdrawals are refused (409) when they would take money owed to a cross-border payment.
 
-- The SETTLEMENT leg starts when the ledger entry is posted, for the amount credited to the merchant. TEST settles at once. **LIVE stays PENDING, so nothing is paid out, until F1 (liquidity-service) confirms the money.**
+- The SETTLEMENT leg starts when the ledger entry is posted, for the amount credited to the merchant. Since F1, liquidity-service completes it, in TEST too.
 - Payments made before D2 have no SETTLEMENT leg; their balance is paid by manual withdrawal as before.
 
 ### D3. Failure handling
@@ -354,7 +354,7 @@ New webhook events: `payment.collected`, `payment.fx_booked`, `payment.settled`,
 
 **Done (2026-12-12).** Each event is written in the same transaction as the step it reports, so none is lost and none is sent for a step that did not happen. They carry `settlementStatus` and `merchantAmount`; `status` changes only on `payment.status.changed`. Cross-border payments only; domestic ones keep the status event.
 
-- `payment.settled` is sent at once in TEST. **For LIVE, F1 (liquidity-service) must send it when it completes the SETTLEMENT leg.**
+- `payment.settled` is sent when liquidity-service completes the SETTLEMENT leg (F1).
 - `quote.expired` is sent once for a quote that ended unused, within about a minute.
 - Deliveries can arrive out of order (documented for merchants).
 - reporting-service and notification-service ignore these events, so a late payout event cannot overwrite a refund's status.
@@ -420,6 +420,16 @@ New webhook events: `payment.collected`, `payment.fx_booked`, `payment.settled`,
   3. Cover payouts from local pools (including the ET `NETTING_POOL` where agreed).
   4. Produce **one settlement instruction per net residual**.
 - **Instruction routing:** PAPSS if both countries are `LIVE` on PAPSS and a member bank is configured; else bank (correspondent); else hold and alert.
+
+**Done (2026-12-12).** `liquidity-service` (Go, gRPC 50069) and the admin page Liquidity.
+
+- **Pools** per environment, country, currency and partner. The balance comes from the partner (`GetBalance`, provider-service) or is entered from its statement. Available = balance less what is promised to payments that are not in it yet. A balance older than `LIQUIDITY_MAX_BALANCE_AGE` (24h) pays nothing.
+- **Settlement:** a collected payment waits until a pool in the merchant's country has its money; then the SETTLEMENT leg completes, `payment.settled` goes out and the payout starts. This is what LIVE payouts were waiting for. LIVE without a pool waits; TEST without a pool counts as covered. The corridor's payout partner is asked first; a payment too big for the pool does not hold up smaller ones.
+- **Netting:** every `LIQUIDITY_NET_EVERY` (1h) each payment goes into one cycle. On corridors with "settle by netting first" both directions are set off; what is left is one instruction. Payments returned to the payer are left out, or taken back in the next cycle.
+- **Instructions** go by PAPSS (both countries live on it and `SETTLEMENT_PAPSS_BANK` set), else the bank (`SETTLEMENT_CORRESPONDENT_BANK`), else HOLD. Until F2 and F3 send them, treasury executes them and records the outcome: confirmed books the exchange (E4), rejected puts the payments into the next cycle.
+- **Alerts:** the admin overview shows pools below their minimum or without a recent balance, waiting payments and open instructions.
+- **Left:** netting across more than two countries; booking partner floats as their own ledger accounts (`COLLECTION_FLOAT`, `PAYOUT_FLOAT`, I4); choosing the payout rail by the pool that covered it (routing still picks it); what a payment waiting too long should do (F4, K1); `Dockerfile.monolith` does not run the service.
+- **Owner:** the pools for each LIVE country with minimum and target, and the two banks.
 
 ### F2. PAPSS channel (through the partner bank)
 

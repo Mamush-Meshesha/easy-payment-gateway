@@ -112,6 +112,22 @@ func (s *ProviderGrpcServer) QueryStatus(ctx context.Context, req *pb.QueryStatu
 	return &pb.QueryStatusResponse{Result: r}, nil
 }
 
+func (s *ProviderGrpcServer) GetBalance(ctx context.Context, req *pb.GetBalanceRequest) (*pb.GetBalanceResponse, error) {
+	list, err := s.service.Balance(ctx, req.ProviderId, req.Environment)
+	if errors.Is(err, domain.ErrNotSupported) {
+		return nil, status.Error(codes.Unimplemented, "this partner does not report its balance")
+	}
+	if err != nil {
+		log.Printf("[PROVIDER] balance of %s: %v", req.ProviderId, err)
+		return nil, status.Error(codes.Unavailable, "the partner's balance is not available")
+	}
+	out := &pb.GetBalanceResponse{}
+	for _, b := range list {
+		out.Balances = append(out.Balances, &pb.CurrencyBalance{Currency: b.Currency, Amount: b.Amount})
+	}
+	return out, nil
+}
+
 // VerifyCallback answers a refused callback as data, so that the caller can tell
 // it from a failed call to this service.
 func (s *ProviderGrpcServer) VerifyCallback(ctx context.Context, req *pb.VerifyCallbackRequest) (*pb.VerifyCallbackResponse, error) {

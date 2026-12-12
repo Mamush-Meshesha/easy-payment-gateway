@@ -34,6 +34,20 @@ export interface ProviderInfo {
     /** 0 = not stated by the provider */
     refundWindowDays: number;
 }
+export interface GetBalanceRequest {
+    /** id or code */
+    providerId: string;
+    /** TEST or LIVE */
+    environment: string;
+}
+export interface CurrencyBalance {
+    currency: string;
+    /** minor units */
+    amount: number;
+}
+export interface GetBalanceResponse {
+    balances: CurrencyBalance[];
+}
 export interface RunConformanceRequest {
     /** code */
     providerId: string;
@@ -215,6 +229,9 @@ export interface QueryStatusResponse {
     result: ProviderResult | undefined;
 }
 export declare const ProviderInfo: MessageFns<ProviderInfo>;
+export declare const GetBalanceRequest: MessageFns<GetBalanceRequest>;
+export declare const CurrencyBalance: MessageFns<CurrencyBalance>;
+export declare const GetBalanceResponse: MessageFns<GetBalanceResponse>;
 export declare const RunConformanceRequest: MessageFns<RunConformanceRequest>;
 export declare const ConformanceCheck: MessageFns<ConformanceCheck>;
 export declare const RunConformanceResponse: MessageFns<RunConformanceResponse>;
@@ -285,6 +302,19 @@ export declare const ProviderServiceService: {
         readonly responseDeserialize: (value: Buffer) => QueryStatusResponse;
     };
     /**
+     * GetBalance reads the float a partner holds for us.
+     * UNIMPLEMENTED: the partner's API does not offer it.
+     */
+    readonly getBalance: {
+        readonly path: "/provider.ProviderService/GetBalance";
+        readonly requestStream: false;
+        readonly responseStream: false;
+        readonly requestSerialize: (value: GetBalanceRequest) => Buffer;
+        readonly requestDeserialize: (value: Buffer) => GetBalanceRequest;
+        readonly responseSerialize: (value: GetBalanceResponse) => Buffer;
+        readonly responseDeserialize: (value: Buffer) => GetBalanceResponse;
+    };
+    /**
      * VerifyCallback authenticates a provider's payment callback and reads it. The
      * caller must still compare the paid amount with its own payment.
      */
@@ -344,6 +374,11 @@ export interface ProviderServiceServer extends UntypedServiceImplementation {
     /** QueryStatus asks the provider for the final state of an earlier operation. */
     queryStatus: handleUnaryCall<QueryStatusRequest, QueryStatusResponse>;
     /**
+     * GetBalance reads the float a partner holds for us.
+     * UNIMPLEMENTED: the partner's API does not offer it.
+     */
+    getBalance: handleUnaryCall<GetBalanceRequest, GetBalanceResponse>;
+    /**
      * VerifyCallback authenticates a provider's payment callback and reads it. The
      * caller must still compare the paid amount with its own payment.
      */
@@ -380,6 +415,13 @@ export interface ProviderServiceClient extends Client {
     queryStatus(request: QueryStatusRequest, callback: (error: ServiceError | null, response: QueryStatusResponse) => void): ClientUnaryCall;
     queryStatus(request: QueryStatusRequest, metadata: Metadata, callback: (error: ServiceError | null, response: QueryStatusResponse) => void): ClientUnaryCall;
     queryStatus(request: QueryStatusRequest, metadata: Metadata, options: Partial<CallOptions>, callback: (error: ServiceError | null, response: QueryStatusResponse) => void): ClientUnaryCall;
+    /**
+     * GetBalance reads the float a partner holds for us.
+     * UNIMPLEMENTED: the partner's API does not offer it.
+     */
+    getBalance(request: GetBalanceRequest, callback: (error: ServiceError | null, response: GetBalanceResponse) => void): ClientUnaryCall;
+    getBalance(request: GetBalanceRequest, metadata: Metadata, callback: (error: ServiceError | null, response: GetBalanceResponse) => void): ClientUnaryCall;
+    getBalance(request: GetBalanceRequest, metadata: Metadata, options: Partial<CallOptions>, callback: (error: ServiceError | null, response: GetBalanceResponse) => void): ClientUnaryCall;
     /**
      * VerifyCallback authenticates a provider's payment callback and reads it. The
      * caller must still compare the paid amount with its own payment.

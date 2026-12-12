@@ -45,6 +45,6 @@ const httpBaseQuery: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryErro
 export const baseApi = createApi({
   reducerPath: 'api',
   baseQuery: httpBaseQuery,
-  tagTypes: ['Payment', 'Merchant', 'Webhook', 'WebhookDelivery', 'ApiKey', 'Refund', 'Dispute', 'Settlement', 'PayoutDestination', 'PaymentMethod', 'Team', 'Kyc', 'Provider', 'Corridor', 'FxRate', 'FxPosition', 'Reconciliation', 'KpiBaseline', 'RiskRule', 'RiskDecision', 'Price', 'Country'],
+  tagTypes: ['Payment', 'Merchant', 'Webhook', 'WebhookDelivery', 'ApiKey', 'Refund', 'Dispute', 'Settlement', 'PayoutDestination', 'PaymentMethod', 'Team', 'Kyc', 'Provider', 'Corridor', 'FxRate', 'FxPosition', 'Liquidity', 'Reconciliation', 'KpiBaseline', 'RiskRule', 'RiskDecision', 'Price', 'Country'],
   endpoints: () => ({}),
 });

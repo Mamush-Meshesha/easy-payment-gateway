@@ -87,3 +87,56 @@ message GetDisputeTermsResponse {
   string fx_rate = 9;           // when they differ: 1 hold_currency = fx_rate of currency
   bool covered = 10;            // the merchant's free balance is enough for the hold
 }
+
+// Cross-border payments that wait for money in the merchant's country, for
+// liquidity-service. It completes the SETTLEMENT leg and nothing else.
+service PaymentLiquidityService {
+  // Collected payments whose SETTLEMENT leg is pending.
+  rpc ListSettlementsDue (ListSettlementsDueRequest) returns (ListSettlementsDueResponse);
+  // The money for the payment is there: its payout may start. Repeating is harmless.
+  // FAILED_PRECONDITION: the payment has no pending settlement.
+  rpc CompleteSettlement (CompleteSettlementRequest) returns (CompleteSettlementResponse);
+  // What became of settled payments.
+  rpc GetPayoutOutcomes (GetPayoutOutcomesRequest) returns (GetPayoutOutcomesResponse);
+}
+
+message ListSettlementsDueRequest {
+  string environment = 1;       // TEST or LIVE
+  string after_payment_id = 2;  // the last payment of the previous page; empty = first page
+  int32 limit = 3;              // 1 to 100
+}
+
+message SettlementDue {
+  string payment_id = 1;
+  string corridor_id = 2;
+  string source_currency = 3;
+  int64 source_amount = 4;      // collected less the platform's fee: what there is to exchange
+  string target_currency = 5;
+  int64 target_amount = 6;      // what the payout needs
+}
+
+message ListSettlementsDueResponse {
+  repeated SettlementDue settlements = 1;
+}
+
+message CompleteSettlementRequest {
+  string payment_id = 1;
+  string provider_code = 2;     // the partner whose balance pays it out; empty in TEST without a pool
+  string reference = 3;         // the pool's ID
+}
+
+message CompleteSettlementResponse {}
+
+message GetPayoutOutcomesRequest {
+  repeated string payment_ids = 1; // at most 100
+}
+
+message PayoutOutcome {
+  string payment_id = 1;
+  string settlement_status = 2; // SETTLED, PAID_OUT, FAILED, RETURN_PENDING, RETURNED or RETURN_FAILED
+  string paid_at = 3;           // RFC 3339, when PAID_OUT
+}
+
+message GetPayoutOutcomesResponse {
+  repeated PayoutOutcome outcomes = 1;
+}

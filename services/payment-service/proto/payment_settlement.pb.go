@@ -618,6 +618,438 @@ func (x *GetDisputeTermsResponse) GetCovered() bool {
 	return false
 }
 
+type ListSettlementsDueRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Environment    string                 `protobuf:"bytes,1,opt,name=environment,proto3" json:"environment,omitempty"`                               // TEST or LIVE
+	AfterPaymentId string                 `protobuf:"bytes,2,opt,name=after_payment_id,json=afterPaymentId,proto3" json:"after_payment_id,omitempty"` // the last payment of the previous page; empty = first page
+	Limit          int32                  `protobuf:"varint,3,opt,name=limit,proto3" json:"limit,omitempty"`                                          // 1 to 100
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *ListSettlementsDueRequest) Reset() {
+	*x = ListSettlementsDueRequest{}
+	mi := &file_payment_settlement_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListSettlementsDueRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListSettlementsDueRequest) ProtoMessage() {}
+
+func (x *ListSettlementsDueRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_payment_settlement_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListSettlementsDueRequest.ProtoReflect.Descriptor instead.
+func (*ListSettlementsDueRequest) Descriptor() ([]byte, []int) {
+	return file_payment_settlement_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *ListSettlementsDueRequest) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+func (x *ListSettlementsDueRequest) GetAfterPaymentId() string {
+	if x != nil {
+		return x.AfterPaymentId
+	}
+	return ""
+}
+
+func (x *ListSettlementsDueRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+type SettlementDue struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	PaymentId      string                 `protobuf:"bytes,1,opt,name=payment_id,json=paymentId,proto3" json:"payment_id,omitempty"`
+	CorridorId     string                 `protobuf:"bytes,2,opt,name=corridor_id,json=corridorId,proto3" json:"corridor_id,omitempty"`
+	SourceCurrency string                 `protobuf:"bytes,3,opt,name=source_currency,json=sourceCurrency,proto3" json:"source_currency,omitempty"`
+	SourceAmount   int64                  `protobuf:"varint,4,opt,name=source_amount,json=sourceAmount,proto3" json:"source_amount,omitempty"` // collected less the platform's fee: what there is to exchange
+	TargetCurrency string                 `protobuf:"bytes,5,opt,name=target_currency,json=targetCurrency,proto3" json:"target_currency,omitempty"`
+	TargetAmount   int64                  `protobuf:"varint,6,opt,name=target_amount,json=targetAmount,proto3" json:"target_amount,omitempty"` // what the payout needs
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *SettlementDue) Reset() {
+	*x = SettlementDue{}
+	mi := &file_payment_settlement_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SettlementDue) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SettlementDue) ProtoMessage() {}
+
+func (x *SettlementDue) ProtoReflect() protoreflect.Message {
+	mi := &file_payment_settlement_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SettlementDue.ProtoReflect.Descriptor instead.
+func (*SettlementDue) Descriptor() ([]byte, []int) {
+	return file_payment_settlement_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *SettlementDue) GetPaymentId() string {
+	if x != nil {
+		return x.PaymentId
+	}
+	return ""
+}
+
+func (x *SettlementDue) GetCorridorId() string {
+	if x != nil {
+		return x.CorridorId
+	}
+	return ""
+}
+
+func (x *SettlementDue) GetSourceCurrency() string {
+	if x != nil {
+		return x.SourceCurrency
+	}
+	return ""
+}
+
+func (x *SettlementDue) GetSourceAmount() int64 {
+	if x != nil {
+		return x.SourceAmount
+	}
+	return 0
+}
+
+func (x *SettlementDue) GetTargetCurrency() string {
+	if x != nil {
+		return x.TargetCurrency
+	}
+	return ""
+}
+
+func (x *SettlementDue) GetTargetAmount() int64 {
+	if x != nil {
+		return x.TargetAmount
+	}
+	return 0
+}
+
+type ListSettlementsDueResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Settlements   []*SettlementDue       `protobuf:"bytes,1,rep,name=settlements,proto3" json:"settlements,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListSettlementsDueResponse) Reset() {
+	*x = ListSettlementsDueResponse{}
+	mi := &file_payment_settlement_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListSettlementsDueResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListSettlementsDueResponse) ProtoMessage() {}
+
+func (x *ListSettlementsDueResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_payment_settlement_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListSettlementsDueResponse.ProtoReflect.Descriptor instead.
+func (*ListSettlementsDueResponse) Descriptor() ([]byte, []int) {
+	return file_payment_settlement_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *ListSettlementsDueResponse) GetSettlements() []*SettlementDue {
+	if x != nil {
+		return x.Settlements
+	}
+	return nil
+}
+
+type CompleteSettlementRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PaymentId     string                 `protobuf:"bytes,1,opt,name=payment_id,json=paymentId,proto3" json:"payment_id,omitempty"`
+	ProviderCode  string                 `protobuf:"bytes,2,opt,name=provider_code,json=providerCode,proto3" json:"provider_code,omitempty"` // the partner whose balance pays it out; empty in TEST without a pool
+	Reference     string                 `protobuf:"bytes,3,opt,name=reference,proto3" json:"reference,omitempty"`                           // the pool's ID
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CompleteSettlementRequest) Reset() {
+	*x = CompleteSettlementRequest{}
+	mi := &file_payment_settlement_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CompleteSettlementRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CompleteSettlementRequest) ProtoMessage() {}
+
+func (x *CompleteSettlementRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_payment_settlement_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CompleteSettlementRequest.ProtoReflect.Descriptor instead.
+func (*CompleteSettlementRequest) Descriptor() ([]byte, []int) {
+	return file_payment_settlement_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *CompleteSettlementRequest) GetPaymentId() string {
+	if x != nil {
+		return x.PaymentId
+	}
+	return ""
+}
+
+func (x *CompleteSettlementRequest) GetProviderCode() string {
+	if x != nil {
+		return x.ProviderCode
+	}
+	return ""
+}
+
+func (x *CompleteSettlementRequest) GetReference() string {
+	if x != nil {
+		return x.Reference
+	}
+	return ""
+}
+
+type CompleteSettlementResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CompleteSettlementResponse) Reset() {
+	*x = CompleteSettlementResponse{}
+	mi := &file_payment_settlement_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CompleteSettlementResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CompleteSettlementResponse) ProtoMessage() {}
+
+func (x *CompleteSettlementResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_payment_settlement_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CompleteSettlementResponse.ProtoReflect.Descriptor instead.
+func (*CompleteSettlementResponse) Descriptor() ([]byte, []int) {
+	return file_payment_settlement_proto_rawDescGZIP(), []int{13}
+}
+
+type GetPayoutOutcomesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PaymentIds    []string               `protobuf:"bytes,1,rep,name=payment_ids,json=paymentIds,proto3" json:"payment_ids,omitempty"` // at most 100
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPayoutOutcomesRequest) Reset() {
+	*x = GetPayoutOutcomesRequest{}
+	mi := &file_payment_settlement_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPayoutOutcomesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPayoutOutcomesRequest) ProtoMessage() {}
+
+func (x *GetPayoutOutcomesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_payment_settlement_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPayoutOutcomesRequest.ProtoReflect.Descriptor instead.
+func (*GetPayoutOutcomesRequest) Descriptor() ([]byte, []int) {
+	return file_payment_settlement_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *GetPayoutOutcomesRequest) GetPaymentIds() []string {
+	if x != nil {
+		return x.PaymentIds
+	}
+	return nil
+}
+
+type PayoutOutcome struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	PaymentId        string                 `protobuf:"bytes,1,opt,name=payment_id,json=paymentId,proto3" json:"payment_id,omitempty"`
+	SettlementStatus string                 `protobuf:"bytes,2,opt,name=settlement_status,json=settlementStatus,proto3" json:"settlement_status,omitempty"` // SETTLED, PAID_OUT, FAILED, RETURN_PENDING, RETURNED or RETURN_FAILED
+	PaidAt           string                 `protobuf:"bytes,3,opt,name=paid_at,json=paidAt,proto3" json:"paid_at,omitempty"`                               // RFC 3339, when PAID_OUT
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *PayoutOutcome) Reset() {
+	*x = PayoutOutcome{}
+	mi := &file_payment_settlement_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PayoutOutcome) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PayoutOutcome) ProtoMessage() {}
+
+func (x *PayoutOutcome) ProtoReflect() protoreflect.Message {
+	mi := &file_payment_settlement_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PayoutOutcome.ProtoReflect.Descriptor instead.
+func (*PayoutOutcome) Descriptor() ([]byte, []int) {
+	return file_payment_settlement_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *PayoutOutcome) GetPaymentId() string {
+	if x != nil {
+		return x.PaymentId
+	}
+	return ""
+}
+
+func (x *PayoutOutcome) GetSettlementStatus() string {
+	if x != nil {
+		return x.SettlementStatus
+	}
+	return ""
+}
+
+func (x *PayoutOutcome) GetPaidAt() string {
+	if x != nil {
+		return x.PaidAt
+	}
+	return ""
+}
+
+type GetPayoutOutcomesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Outcomes      []*PayoutOutcome       `protobuf:"bytes,1,rep,name=outcomes,proto3" json:"outcomes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPayoutOutcomesResponse) Reset() {
+	*x = GetPayoutOutcomesResponse{}
+	mi := &file_payment_settlement_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPayoutOutcomesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPayoutOutcomesResponse) ProtoMessage() {}
+
+func (x *GetPayoutOutcomesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_payment_settlement_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPayoutOutcomesResponse.ProtoReflect.Descriptor instead.
+func (*GetPayoutOutcomesResponse) Descriptor() ([]byte, []int) {
+	return file_payment_settlement_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *GetPayoutOutcomesResponse) GetOutcomes() []*PayoutOutcome {
+	if x != nil {
+		return x.Outcomes
+	}
+	return nil
+}
+
 var File_payment_settlement_proto protoreflect.FileDescriptor
 
 const file_payment_settlement_proto_rawDesc = "" +
@@ -676,13 +1108,48 @@ const file_payment_settlement_proto_rawDesc = "" +
 	"\rhold_currency\x18\b \x01(\tR\fholdCurrency\x12\x17\n" +
 	"\afx_rate\x18\t \x01(\tR\x06fxRate\x12\x18\n" +
 	"\acovered\x18\n" +
-	" \x01(\bR\acovered2\xd2\x02\n" +
+	" \x01(\bR\acovered\"}\n" +
+	"\x19ListSettlementsDueRequest\x12 \n" +
+	"\venvironment\x18\x01 \x01(\tR\venvironment\x12(\n" +
+	"\x10after_payment_id\x18\x02 \x01(\tR\x0eafterPaymentId\x12\x14\n" +
+	"\x05limit\x18\x03 \x01(\x05R\x05limit\"\xeb\x01\n" +
+	"\rSettlementDue\x12\x1d\n" +
+	"\n" +
+	"payment_id\x18\x01 \x01(\tR\tpaymentId\x12\x1f\n" +
+	"\vcorridor_id\x18\x02 \x01(\tR\n" +
+	"corridorId\x12'\n" +
+	"\x0fsource_currency\x18\x03 \x01(\tR\x0esourceCurrency\x12#\n" +
+	"\rsource_amount\x18\x04 \x01(\x03R\fsourceAmount\x12'\n" +
+	"\x0ftarget_currency\x18\x05 \x01(\tR\x0etargetCurrency\x12#\n" +
+	"\rtarget_amount\x18\x06 \x01(\x03R\ftargetAmount\"a\n" +
+	"\x1aListSettlementsDueResponse\x12C\n" +
+	"\vsettlements\x18\x01 \x03(\v2!.payment_settlement.SettlementDueR\vsettlements\"}\n" +
+	"\x19CompleteSettlementRequest\x12\x1d\n" +
+	"\n" +
+	"payment_id\x18\x01 \x01(\tR\tpaymentId\x12#\n" +
+	"\rprovider_code\x18\x02 \x01(\tR\fproviderCode\x12\x1c\n" +
+	"\treference\x18\x03 \x01(\tR\treference\"\x1c\n" +
+	"\x1aCompleteSettlementResponse\";\n" +
+	"\x18GetPayoutOutcomesRequest\x12\x1f\n" +
+	"\vpayment_ids\x18\x01 \x03(\tR\n" +
+	"paymentIds\"t\n" +
+	"\rPayoutOutcome\x12\x1d\n" +
+	"\n" +
+	"payment_id\x18\x01 \x01(\tR\tpaymentId\x12+\n" +
+	"\x11settlement_status\x18\x02 \x01(\tR\x10settlementStatus\x12\x17\n" +
+	"\apaid_at\x18\x03 \x01(\tR\x06paidAt\"Z\n" +
+	"\x19GetPayoutOutcomesResponse\x12=\n" +
+	"\boutcomes\x18\x01 \x03(\v2!.payment_settlement.PayoutOutcomeR\boutcomes2\xd2\x02\n" +
 	"\x18PaymentSettlementService\x12g\n" +
 	"\x0eListPayoutsDue\x12).payment_settlement.ListPayoutsDueRequest\x1a*.payment_settlement.ListPayoutsDueResponse\x12j\n" +
 	"\x0fGetUnpaidAmount\x12*.payment_settlement.GetUnpaidAmountRequest\x1a+.payment_settlement.GetUnpaidAmountResponse\x12a\n" +
 	"\fRecordPayout\x12'.payment_settlement.RecordPayoutRequest\x1a(.payment_settlement.RecordPayoutResponse2\x83\x01\n" +
 	"\x15PaymentDisputeService\x12j\n" +
-	"\x0fGetDisputeTerms\x12*.payment_settlement.GetDisputeTermsRequest\x1a+.payment_settlement.GetDisputeTermsResponseB-Z+payment-gateway/payment-service/proto;protob\x06proto3"
+	"\x0fGetDisputeTerms\x12*.payment_settlement.GetDisputeTermsRequest\x1a+.payment_settlement.GetDisputeTermsResponse2\xf5\x02\n" +
+	"\x17PaymentLiquidityService\x12s\n" +
+	"\x12ListSettlementsDue\x12-.payment_settlement.ListSettlementsDueRequest\x1a..payment_settlement.ListSettlementsDueResponse\x12s\n" +
+	"\x12CompleteSettlement\x12-.payment_settlement.CompleteSettlementRequest\x1a..payment_settlement.CompleteSettlementResponse\x12p\n" +
+	"\x11GetPayoutOutcomes\x12,.payment_settlement.GetPayoutOutcomesRequest\x1a-.payment_settlement.GetPayoutOutcomesResponseB-Z+payment-gateway/payment-service/proto;protob\x06proto3"
 
 var (
 	file_payment_settlement_proto_rawDescOnce sync.Once
@@ -696,33 +1163,49 @@ func file_payment_settlement_proto_rawDescGZIP() []byte {
 	return file_payment_settlement_proto_rawDescData
 }
 
-var file_payment_settlement_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_payment_settlement_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_payment_settlement_proto_goTypes = []any{
-	(*ListPayoutsDueRequest)(nil),   // 0: payment_settlement.ListPayoutsDueRequest
-	(*PayoutDue)(nil),               // 1: payment_settlement.PayoutDue
-	(*ListPayoutsDueResponse)(nil),  // 2: payment_settlement.ListPayoutsDueResponse
-	(*GetUnpaidAmountRequest)(nil),  // 3: payment_settlement.GetUnpaidAmountRequest
-	(*GetUnpaidAmountResponse)(nil), // 4: payment_settlement.GetUnpaidAmountResponse
-	(*RecordPayoutRequest)(nil),     // 5: payment_settlement.RecordPayoutRequest
-	(*RecordPayoutResponse)(nil),    // 6: payment_settlement.RecordPayoutResponse
-	(*GetDisputeTermsRequest)(nil),  // 7: payment_settlement.GetDisputeTermsRequest
-	(*GetDisputeTermsResponse)(nil), // 8: payment_settlement.GetDisputeTermsResponse
+	(*ListPayoutsDueRequest)(nil),      // 0: payment_settlement.ListPayoutsDueRequest
+	(*PayoutDue)(nil),                  // 1: payment_settlement.PayoutDue
+	(*ListPayoutsDueResponse)(nil),     // 2: payment_settlement.ListPayoutsDueResponse
+	(*GetUnpaidAmountRequest)(nil),     // 3: payment_settlement.GetUnpaidAmountRequest
+	(*GetUnpaidAmountResponse)(nil),    // 4: payment_settlement.GetUnpaidAmountResponse
+	(*RecordPayoutRequest)(nil),        // 5: payment_settlement.RecordPayoutRequest
+	(*RecordPayoutResponse)(nil),       // 6: payment_settlement.RecordPayoutResponse
+	(*GetDisputeTermsRequest)(nil),     // 7: payment_settlement.GetDisputeTermsRequest
+	(*GetDisputeTermsResponse)(nil),    // 8: payment_settlement.GetDisputeTermsResponse
+	(*ListSettlementsDueRequest)(nil),  // 9: payment_settlement.ListSettlementsDueRequest
+	(*SettlementDue)(nil),              // 10: payment_settlement.SettlementDue
+	(*ListSettlementsDueResponse)(nil), // 11: payment_settlement.ListSettlementsDueResponse
+	(*CompleteSettlementRequest)(nil),  // 12: payment_settlement.CompleteSettlementRequest
+	(*CompleteSettlementResponse)(nil), // 13: payment_settlement.CompleteSettlementResponse
+	(*GetPayoutOutcomesRequest)(nil),   // 14: payment_settlement.GetPayoutOutcomesRequest
+	(*PayoutOutcome)(nil),              // 15: payment_settlement.PayoutOutcome
+	(*GetPayoutOutcomesResponse)(nil),  // 16: payment_settlement.GetPayoutOutcomesResponse
 }
 var file_payment_settlement_proto_depIdxs = []int32{
-	1, // 0: payment_settlement.ListPayoutsDueResponse.payouts:type_name -> payment_settlement.PayoutDue
-	0, // 1: payment_settlement.PaymentSettlementService.ListPayoutsDue:input_type -> payment_settlement.ListPayoutsDueRequest
-	3, // 2: payment_settlement.PaymentSettlementService.GetUnpaidAmount:input_type -> payment_settlement.GetUnpaidAmountRequest
-	5, // 3: payment_settlement.PaymentSettlementService.RecordPayout:input_type -> payment_settlement.RecordPayoutRequest
-	7, // 4: payment_settlement.PaymentDisputeService.GetDisputeTerms:input_type -> payment_settlement.GetDisputeTermsRequest
-	2, // 5: payment_settlement.PaymentSettlementService.ListPayoutsDue:output_type -> payment_settlement.ListPayoutsDueResponse
-	4, // 6: payment_settlement.PaymentSettlementService.GetUnpaidAmount:output_type -> payment_settlement.GetUnpaidAmountResponse
-	6, // 7: payment_settlement.PaymentSettlementService.RecordPayout:output_type -> payment_settlement.RecordPayoutResponse
-	8, // 8: payment_settlement.PaymentDisputeService.GetDisputeTerms:output_type -> payment_settlement.GetDisputeTermsResponse
-	5, // [5:9] is the sub-list for method output_type
-	1, // [1:5] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	1,  // 0: payment_settlement.ListPayoutsDueResponse.payouts:type_name -> payment_settlement.PayoutDue
+	10, // 1: payment_settlement.ListSettlementsDueResponse.settlements:type_name -> payment_settlement.SettlementDue
+	15, // 2: payment_settlement.GetPayoutOutcomesResponse.outcomes:type_name -> payment_settlement.PayoutOutcome
+	0,  // 3: payment_settlement.PaymentSettlementService.ListPayoutsDue:input_type -> payment_settlement.ListPayoutsDueRequest
+	3,  // 4: payment_settlement.PaymentSettlementService.GetUnpaidAmount:input_type -> payment_settlement.GetUnpaidAmountRequest
+	5,  // 5: payment_settlement.PaymentSettlementService.RecordPayout:input_type -> payment_settlement.RecordPayoutRequest
+	7,  // 6: payment_settlement.PaymentDisputeService.GetDisputeTerms:input_type -> payment_settlement.GetDisputeTermsRequest
+	9,  // 7: payment_settlement.PaymentLiquidityService.ListSettlementsDue:input_type -> payment_settlement.ListSettlementsDueRequest
+	12, // 8: payment_settlement.PaymentLiquidityService.CompleteSettlement:input_type -> payment_settlement.CompleteSettlementRequest
+	14, // 9: payment_settlement.PaymentLiquidityService.GetPayoutOutcomes:input_type -> payment_settlement.GetPayoutOutcomesRequest
+	2,  // 10: payment_settlement.PaymentSettlementService.ListPayoutsDue:output_type -> payment_settlement.ListPayoutsDueResponse
+	4,  // 11: payment_settlement.PaymentSettlementService.GetUnpaidAmount:output_type -> payment_settlement.GetUnpaidAmountResponse
+	6,  // 12: payment_settlement.PaymentSettlementService.RecordPayout:output_type -> payment_settlement.RecordPayoutResponse
+	8,  // 13: payment_settlement.PaymentDisputeService.GetDisputeTerms:output_type -> payment_settlement.GetDisputeTermsResponse
+	11, // 14: payment_settlement.PaymentLiquidityService.ListSettlementsDue:output_type -> payment_settlement.ListSettlementsDueResponse
+	13, // 15: payment_settlement.PaymentLiquidityService.CompleteSettlement:output_type -> payment_settlement.CompleteSettlementResponse
+	16, // 16: payment_settlement.PaymentLiquidityService.GetPayoutOutcomes:output_type -> payment_settlement.GetPayoutOutcomesResponse
+	10, // [10:17] is the sub-list for method output_type
+	3,  // [3:10] is the sub-list for method input_type
+	3,  // [3:3] is the sub-list for extension type_name
+	3,  // [3:3] is the sub-list for extension extendee
+	0,  // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_payment_settlement_proto_init() }
@@ -736,9 +1219,9 @@ func file_payment_settlement_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_payment_settlement_proto_rawDesc), len(file_payment_settlement_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   9,
+			NumMessages:   17,
 			NumExtensions: 0,
-			NumServices:   2,
+			NumServices:   3,
 		},
 		GoTypes:           file_payment_settlement_proto_goTypes,
 		DependencyIndexes: file_payment_settlement_proto_depIdxs,

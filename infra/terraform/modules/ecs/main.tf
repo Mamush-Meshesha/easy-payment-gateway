@@ -174,6 +174,15 @@ locals {
       health_path  = ""
       is_public    = false
     }
+    "liquidity-service" = {
+      tier         = "tier3_private"
+      port         = 0
+      grpc_port    = 50069
+      path_pattern = []
+      priority     = 0
+      health_path  = ""
+      is_public    = false
+    }
 
     "transaction-service" = {
       tier         = "tier4_workers"
@@ -527,10 +536,11 @@ resource "aws_ecs_task_definition" "services" {
           { name = "WEBHOOK_SERVICE_ADDR", value = "webhook-service.payment-gateway.internal:50056" },
           { name = "PRICING_SERVICE_ADDR", value = "pricing-service.payment-gateway.internal:50064" },
           { name = "FX_SERVICE_ADDR", value = "fx-service.payment-gateway.internal:50067" },
-          { name = "ROUTING_SERVICE_ADDR", value = "routing-service.payment-gateway.internal:50066" }
+          { name = "ROUTING_SERVICE_ADDR", value = "routing-service.payment-gateway.internal:50066" },
+          { name = "LIQUIDITY_SERVICE_ADDR", value = "liquidity-service.payment-gateway.internal:50069" }
           ],
-          # fx-service and routing-service read their gRPC port from SERVICE_PORT.
-          contains(["fx-service", "routing-service"], each.key) ? [
+          # fx-, routing- and liquidity-service read their gRPC port from SERVICE_PORT.
+          contains(["fx-service", "routing-service", "liquidity-service"], each.key) ? [
             { name = "SERVICE_PORT", value = tostring(each.value.grpc_port) }
           ] : []
         )

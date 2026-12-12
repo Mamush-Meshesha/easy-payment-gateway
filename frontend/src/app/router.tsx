@@ -45,6 +45,7 @@ const AdminDashboard = React.lazy(() => import('../pages/admin/AdminDashboard'))
 const MerchantsManagement = React.lazy(() => import('../pages/admin/MerchantsManagement'));
 const MerchantDetailsAdmin = React.lazy(() => import('../pages/admin/MerchantDetailsAdmin'));
 const ProvidersManagement = React.lazy(() => import('../pages/admin/ProvidersManagement'));
+const Liquidity = React.lazy(() => import('../pages/admin/Liquidity'));
 const NetworkConfig = React.lazy(() => import('../pages/admin/NetworkConfig'));
 const Countries = React.lazy(() => import('../pages/admin/Countries'));
 const PriceList = React.lazy(() => import('../pages/admin/PriceList'));
@@ -145,6 +146,7 @@ export const router = createBrowserRouter([
       { path: 'merchants/:id', element: <MerchantDetailsAdmin /> },
       { path: 'providers', element: <ProvidersManagement /> },
       { path: 'corridors', element: <NetworkConfig /> },
+      { path: 'liquidity', element: <Liquidity /> },
       { path: 'countries', element: <Countries /> },
       { path: 'pricing', element: <PriceList /> },
       { path: 'kpis', element: <CorridorKpis /> },

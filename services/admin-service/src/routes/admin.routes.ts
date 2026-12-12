@@ -8,6 +8,7 @@ import { RiskController } from '../controller/risk.controller';
 import { PricingController } from '../controller/pricing.controller';
 import { CountriesController } from '../controller/countries.controller';
 import { SchemesController } from '../controller/schemes.controller';
+import { LiquidityController } from '../controller/liquidity.controller';
 import { TreasuryController } from '../controller/treasury.controller';
 
 const router = Router();
@@ -23,11 +24,17 @@ router.get('/system/health', requireRole(['SUPER_ADMIN']) as any, (req, res, nex
 // (fx-service) and corridors with per-merchant enablement (routing-service).
 const network = new NetworkController();
 const treasury = new TreasuryController();
+const liquidity = new LiquidityController();
 router.get('/providers', requireRole(['SUPER_ADMIN']) as any, (req, res) => network.listProviders(req, res));
 router.put('/providers/:id/status', requireRole(['SUPER_ADMIN']) as any, (req, res) => network.setProviderStatus(req, res));
 router.get('/fx/positions', requireRole(['SUPER_ADMIN']) as any, (req, res) => treasury.list(req, res));
 router.put('/fx/positions/:environment/:currency/limit', requireRole(['SUPER_ADMIN']) as any, (req, res) => treasury.setLimit(req, res));
 router.post('/fx/trades', requireRole(['SUPER_ADMIN']) as any, (req, res) => treasury.recordTrade(req, res));
+router.get('/liquidity/pools', requireRole(['SUPER_ADMIN']) as any, (req, res) => liquidity.listPools(req, res));
+router.put('/liquidity/pools', requireRole(['SUPER_ADMIN']) as any, (req, res) => liquidity.savePool(req, res));
+router.put('/liquidity/pools/:id/balance', requireRole(['SUPER_ADMIN']) as any, (req, res) => liquidity.recordBalance(req, res));
+router.get('/liquidity/instructions', requireRole(['SUPER_ADMIN']) as any, (req, res) => liquidity.listInstructions(req, res));
+router.post('/liquidity/instructions/:id/resolve', requireRole(['SUPER_ADMIN']) as any, (req, res) => liquidity.resolve(req, res));
 router.get('/fx/rates', requireRole(['SUPER_ADMIN']) as any, (req, res) => network.listFxRates(req, res));
 router.delete('/fx/rates/:source/:target/sources/:name', requireRole(['SUPER_ADMIN']) as any, (req, res) => network.removeFxRateSource(req, res));
 router.put('/fx/rates/:source/:target', requireRole(['SUPER_ADMIN']) as any, (req, res) => network.setFxRate(req, res));

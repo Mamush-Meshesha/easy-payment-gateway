@@ -15,14 +15,47 @@ import (
 	"github.com/google/uuid"
 )
 
+// settle does what liquidity-service does once the money for the payments is there.
+func (a *xbApp) settle(t *testing.T) {
+	t.Helper()
+	repo, ctx := repository.NewSettlementRepository(a.db), context.Background()
+	var envs []string
+	a.db.Model(&domain.Payment{}).Distinct().Pluck("environment", &envs)
+	for _, env := range envs {
+		due, err := repo.ListSettlementsDue(ctx, env, uuid.Nil, 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range due {
+			if err := repo.CompleteSettlement(ctx, d.PaymentID, "telebirr", "pool-1"); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
 func TestSettlement_FourLegsToPaidOut(t *testing.T) {
 	a := newXBApp(t, &mockProvider{status: "SUCCESS"}, true)
 	repo, ctx := repository.NewSettlementRepository(a.db), context.Background()
 	a.create(t, "k1", nil)
+	p, _ := a.only(t)
+	waiting, err := repo.ListSettlementsDue(ctx, p.Environment, uuid.Nil, 10)
+	want := domain.SettlementDue{PaymentID: p.ID, CorridorID: "corridor-ke-et", SourceCurrency: "KES", SourceAmount: p.Amount - p.FeeAmount, TargetCurrency: "ETB", TargetAmount: 95000}
+	if err != nil || len(waiting) != 1 || waiting[0] != want {
+		t.Fatalf("waiting for money %+v %v", waiting, err)
+	}
+	if due, _ := repo.ListPayoutsDue(ctx, p.Environment, uuid.Nil, 10); len(due) != 0 {
+		t.Fatal("paid out before the money is there")
+	}
+	a.settle(t)
+	a.settle(t)
+	if err := repo.CompleteSettlement(ctx, p.ID, "telebirr", "pool-1"); err != nil {
+		t.Fatalf("repeating is harmless: %v", err)
+	}
 	p, legs := a.only(t)
 	s := legs[domain.LegSettlement]
-	if p.SettlementStatus != domain.SettlementSettled || s.Status != domain.LegCompleted || s.Amount != 95000 || s.Currency != "ETB" {
-		t.Fatalf("payment %s %s, leg %+v", p.Environment, p.SettlementStatus, s)
+	if p.SettlementStatus != domain.SettlementSettled || s.Status != domain.LegCompleted || s.CompletedAt == nil || s.Amount != 95000 || s.Currency != "ETB" || s.ProviderCode != "telebirr" {
+		t.Fatalf("payment %s, leg %+v", p.SettlementStatus, s)
 	}
 
 	due, err := repo.ListPayoutsDue(ctx, p.Environment, uuid.Nil, 10)
@@ -61,6 +94,9 @@ func TestSettlement_FourLegsToPaidOut(t *testing.T) {
 	}
 	if n, _ := repo.UnpaidAmount(ctx, p.MerchantID, p.Environment, "ETB"); n != 0 {
 		t.Fatalf("unpaid %d after the payout", n)
+	}
+	if o, err := repo.PayoutOutcomes(ctx, []uuid.UUID{p.ID}); err != nil || len(o) != 1 || o[0].SettlementStatus != domain.SettlementPaidOut || o[0].PaidAt == nil {
+		t.Fatalf("outcome %+v %v", o, err)
 	}
 }
 
@@ -101,6 +137,7 @@ type xbReturn struct {
 func newXBReturn(t *testing.T) *xbReturn {
 	a := newXBApp(t, &mockProvider{status: "SUCCESS", externalRef: "col-1"}, true)
 	a.create(t, "k1", nil)
+	a.settle(t)
 	p, _ := a.only(t)
 	return &xbReturn{xbApp: a, repo: repository.NewSettlementRepository(a.db), id: p.ID}
 }

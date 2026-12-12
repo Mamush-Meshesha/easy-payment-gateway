@@ -11,6 +11,9 @@ service ProviderService {
   rpc Payout (PayoutRequest) returns (PayoutResponse);
   // QueryStatus asks the provider for the final state of an earlier operation.
   rpc QueryStatus (QueryStatusRequest) returns (QueryStatusResponse);
+  // GetBalance reads the float a partner holds for us.
+  // UNIMPLEMENTED: the partner's API does not offer it.
+  rpc GetBalance (GetBalanceRequest) returns (GetBalanceResponse);
   // VerifyCallback authenticates a provider's payment callback and reads it. The
   // caller must still compare the paid amount with its own payment.
   rpc VerifyCallback (VerifyCallbackRequest) returns (VerifyCallbackResponse);
@@ -44,6 +47,20 @@ message ProviderInfo {
   repeated string schemes = 14;   // scheme codes it serves (routing catalog)
   bool async = 15;                // operations finish later (PENDING first)
   int32 refund_window_days = 16;  // 0 = not stated by the provider
+}
+
+message GetBalanceRequest {
+  string provider_id = 1;         // id or code
+  string environment = 2;         // TEST or LIVE
+}
+
+message CurrencyBalance {
+  string currency = 1;
+  int64 amount = 2;               // minor units
+}
+
+message GetBalanceResponse {
+  repeated CurrencyBalance balances = 1;
 }
 
 message RunConformanceRequest {

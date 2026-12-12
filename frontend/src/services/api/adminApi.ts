@@ -215,6 +215,57 @@ export interface FxPosition {
   updatedBy: string | null;
 }
 
+/** Money one partner holds for the platform in one country and currency. Amounts are minor units. */
+export interface LiquidityPool {
+  id: string;
+  environment: 'TEST' | 'LIVE';
+  country: string;
+  currency: string;
+  /** Provider code of who holds the money. */
+  partner: string;
+  minBalance: number;
+  targetBalance: number;
+  maxBalance: number | null;
+  enabled: boolean;
+  balance: number;
+  balanceAt: string | null;
+  /** Promised to payments that are not in the balance yet. */
+  committed: number;
+  /** balance less committed */
+  available: number;
+  state: 'OK' | 'LOW' | 'HIGH' | 'STALE' | 'OFF';
+  /** The partner's API gives the balance; else it is entered from its statement. */
+  reportsBalance: boolean;
+  updatedBy: string | null;
+}
+
+/** Payments of one currency that no pool can pay yet. */
+export interface LiquidityWaiting {
+  country: string;
+  currency: string;
+  amount: number;
+  payments: number;
+  oldest: string;
+}
+
+/** One movement of money between two countries: the rest of a netting cycle. */
+export interface SettlementInstruction {
+  id: string;
+  environment: 'TEST' | 'LIVE';
+  from: { country: string; currency: string; amount: number };
+  to: { country: string; currency: string; amount: number };
+  /** HOLD: no bank is set up for it yet. */
+  route: 'PAPSS' | 'BANK' | 'HOLD';
+  status: 'OPEN' | 'CONFIRMED' | 'REJECTED';
+  payments: number;
+  reference: string | null;
+  soldAmount: number | null;
+  boughtAmount: number | null;
+  resolvedBy: string | null;
+  resolvedAt: string | null;
+  createdAt: string;
+}
+
 /** A currency exchange made at a bank. Amounts are minor units; `id` makes a repeated request harmless. */
 export interface FxTrade {
   id: string;
@@ -467,6 +518,27 @@ export const adminApi = baseApi.injectEndpoints({
       query: () => '/admin/fx/rates',
       providesTags: ['FxRate'],
     }),
+    getLiquidityPools: builder.query<{ pools: LiquidityPool[]; waiting: LiquidityWaiting[] }, string>({
+      query: (environment) => ({ url: '/admin/liquidity/pools', params: { environment } }),
+      providesTags: ['Liquidity'],
+    }),
+    saveLiquidityPool: builder.mutation<LiquidityPool, Pick<LiquidityPool, 'environment' | 'country' | 'currency' | 'partner' | 'minBalance' | 'targetBalance' | 'maxBalance' | 'enabled'>>({
+      query: (body) => ({ url: '/admin/liquidity/pools', method: 'PUT', body }),
+      invalidatesTags: ['Liquidity'],
+    }),
+    recordPoolBalance: builder.mutation<LiquidityPool, { id: string; balance: number }>({
+      query: ({ id, balance }) => ({ url: `/admin/liquidity/pools/${id}/balance`, method: 'PUT', body: { balance } }),
+      invalidatesTags: ['Liquidity'],
+    }),
+    getSettlementInstructions: builder.query<SettlementInstruction[], string>({
+      query: (environment) => ({ url: '/admin/liquidity/instructions', params: { environment } }),
+      transformResponse: (r: { data: SettlementInstruction[] }) => r.data,
+      providesTags: ['Liquidity'],
+    }),
+    resolveInstruction: builder.mutation<SettlementInstruction, { id: string; outcome: 'CONFIRMED' | 'REJECTED'; reference: string; soldAmount?: number; boughtAmount?: number }>({
+      query: ({ id, ...body }) => ({ url: `/admin/liquidity/instructions/${id}/resolve`, method: 'POST', body }),
+      invalidatesTags: ['Liquidity', 'FxPosition'],
+    }),
     getFxPositions: builder.query<FxPosition[], string>({
       query: (environment) => ({ url: '/admin/fx/positions', params: { environment } }),
       transformResponse: (r: { data: FxPosition[] }) => r.data,
@@ -617,6 +689,11 @@ export const {
   useGetFxRatesQuery,
   useSetFxRateMutation,
   useGetFxPositionsQuery,
+  useGetLiquidityPoolsQuery,
+  useSaveLiquidityPoolMutation,
+  useRecordPoolBalanceMutation,
+  useGetSettlementInstructionsQuery,
+  useResolveInstructionMutation,
   useSetPositionLimitMutation,
   useRecordFxTradeMutation,
   useSetCorridorSpreadMutation,

@@ -59,6 +59,7 @@ func newRefundWorld(t *testing.T) *refundWorld {
 	a := newXBApp(t, &mockProvider{status: "SUCCESS", externalRef: "col-1"}, true)
 	a.db.AutoMigrate(&domain.Refund{}, &domain.RefundStateHistory{})
 	a.create(t, "k1", nil)
+	a.settle(t)
 	repo := repository.NewSettlementRepository(a.db)
 	p, _ := a.only(t)
 	for _, s := range []string{domain.LegPending, domain.LegCompleted} {

@@ -76,7 +76,7 @@ func (x VerifyCallbackResponse_Outcome) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use VerifyCallbackResponse_Outcome.Descriptor instead.
 func (VerifyCallbackResponse_Outcome) EnumDescriptor() ([]byte, []int) {
-	return file_provider_proto_rawDescGZIP(), []int{5, 0}
+	return file_provider_proto_rawDescGZIP(), []int{8, 0}
 }
 
 type ProviderInfo struct {
@@ -245,6 +245,154 @@ func (x *ProviderInfo) GetRefundWindowDays() int32 {
 	return 0
 }
 
+type GetBalanceRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ProviderId    string                 `protobuf:"bytes,1,opt,name=provider_id,json=providerId,proto3" json:"provider_id,omitempty"` // id or code
+	Environment   string                 `protobuf:"bytes,2,opt,name=environment,proto3" json:"environment,omitempty"`                 // TEST or LIVE
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetBalanceRequest) Reset() {
+	*x = GetBalanceRequest{}
+	mi := &file_provider_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetBalanceRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetBalanceRequest) ProtoMessage() {}
+
+func (x *GetBalanceRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_provider_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetBalanceRequest.ProtoReflect.Descriptor instead.
+func (*GetBalanceRequest) Descriptor() ([]byte, []int) {
+	return file_provider_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *GetBalanceRequest) GetProviderId() string {
+	if x != nil {
+		return x.ProviderId
+	}
+	return ""
+}
+
+func (x *GetBalanceRequest) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+type CurrencyBalance struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Currency      string                 `protobuf:"bytes,1,opt,name=currency,proto3" json:"currency,omitempty"`
+	Amount        int64                  `protobuf:"varint,2,opt,name=amount,proto3" json:"amount,omitempty"` // minor units
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CurrencyBalance) Reset() {
+	*x = CurrencyBalance{}
+	mi := &file_provider_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CurrencyBalance) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CurrencyBalance) ProtoMessage() {}
+
+func (x *CurrencyBalance) ProtoReflect() protoreflect.Message {
+	mi := &file_provider_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CurrencyBalance.ProtoReflect.Descriptor instead.
+func (*CurrencyBalance) Descriptor() ([]byte, []int) {
+	return file_provider_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *CurrencyBalance) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *CurrencyBalance) GetAmount() int64 {
+	if x != nil {
+		return x.Amount
+	}
+	return 0
+}
+
+type GetBalanceResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Balances      []*CurrencyBalance     `protobuf:"bytes,1,rep,name=balances,proto3" json:"balances,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetBalanceResponse) Reset() {
+	*x = GetBalanceResponse{}
+	mi := &file_provider_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetBalanceResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetBalanceResponse) ProtoMessage() {}
+
+func (x *GetBalanceResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_provider_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetBalanceResponse.ProtoReflect.Descriptor instead.
+func (*GetBalanceResponse) Descriptor() ([]byte, []int) {
+	return file_provider_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *GetBalanceResponse) GetBalances() []*CurrencyBalance {
+	if x != nil {
+		return x.Balances
+	}
+	return nil
+}
+
 type RunConformanceRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ProviderId    string                 `protobuf:"bytes,1,opt,name=provider_id,json=providerId,proto3" json:"provider_id,omitempty"` // code
@@ -256,7 +404,7 @@ type RunConformanceRequest struct {
 
 func (x *RunConformanceRequest) Reset() {
 	*x = RunConformanceRequest{}
-	mi := &file_provider_proto_msgTypes[1]
+	mi := &file_provider_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -268,7 +416,7 @@ func (x *RunConformanceRequest) String() string {
 func (*RunConformanceRequest) ProtoMessage() {}
 
 func (x *RunConformanceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_provider_proto_msgTypes[1]
+	mi := &file_provider_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -281,7 +429,7 @@ func (x *RunConformanceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunConformanceRequest.ProtoReflect.Descriptor instead.
 func (*RunConformanceRequest) Descriptor() ([]byte, []int) {
-	return file_provider_proto_rawDescGZIP(), []int{1}
+	return file_provider_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *RunConformanceRequest) GetProviderId() string {
@@ -318,7 +466,7 @@ type ConformanceCheck struct {
 
 func (x *ConformanceCheck) Reset() {
 	*x = ConformanceCheck{}
-	mi := &file_provider_proto_msgTypes[2]
+	mi := &file_provider_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -330,7 +478,7 @@ func (x *ConformanceCheck) String() string {
 func (*ConformanceCheck) ProtoMessage() {}
 
 func (x *ConformanceCheck) ProtoReflect() protoreflect.Message {
-	mi := &file_provider_proto_msgTypes[2]
+	mi := &file_provider_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -343,7 +491,7 @@ func (x *ConformanceCheck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConformanceCheck.ProtoReflect.Descriptor instead.
 func (*ConformanceCheck) Descriptor() ([]byte, []int) {
-	return file_provider_proto_rawDescGZIP(), []int{2}
+	return file_provider_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ConformanceCheck) GetName() string {
@@ -392,7 +540,7 @@ type RunConformanceResponse struct {
 
 func (x *RunConformanceResponse) Reset() {
 	*x = RunConformanceResponse{}
-	mi := &file_provider_proto_msgTypes[3]
+	mi := &file_provider_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -404,7 +552,7 @@ func (x *RunConformanceResponse) String() string {
 func (*RunConformanceResponse) ProtoMessage() {}
 
 func (x *RunConformanceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_provider_proto_msgTypes[3]
+	mi := &file_provider_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -417,7 +565,7 @@ func (x *RunConformanceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunConformanceResponse.ProtoReflect.Descriptor instead.
 func (*RunConformanceResponse) Descriptor() ([]byte, []int) {
-	return file_provider_proto_rawDescGZIP(), []int{3}
+	return file_provider_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *RunConformanceResponse) GetChecks() []*ConformanceCheck {
@@ -447,7 +595,7 @@ type VerifyCallbackRequest struct {
 
 func (x *VerifyCallbackRequest) Reset() {
 	*x = VerifyCallbackRequest{}
-	mi := &file_provider_proto_msgTypes[4]
+	mi := &file_provider_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -459,7 +607,7 @@ func (x *VerifyCallbackRequest) String() string {
 func (*VerifyCallbackRequest) ProtoMessage() {}
 
 func (x *VerifyCallbackRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_provider_proto_msgTypes[4]
+	mi := &file_provider_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -472,7 +620,7 @@ func (x *VerifyCallbackRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VerifyCallbackRequest.ProtoReflect.Descriptor instead.
 func (*VerifyCallbackRequest) Descriptor() ([]byte, []int) {
-	return file_provider_proto_rawDescGZIP(), []int{4}
+	return file_provider_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *VerifyCallbackRequest) GetProviderId() string {
@@ -520,7 +668,7 @@ type VerifyCallbackResponse struct {
 
 func (x *VerifyCallbackResponse) Reset() {
 	*x = VerifyCallbackResponse{}
-	mi := &file_provider_proto_msgTypes[5]
+	mi := &file_provider_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -532,7 +680,7 @@ func (x *VerifyCallbackResponse) String() string {
 func (*VerifyCallbackResponse) ProtoMessage() {}
 
 func (x *VerifyCallbackResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_provider_proto_msgTypes[5]
+	mi := &file_provider_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -545,7 +693,7 @@ func (x *VerifyCallbackResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VerifyCallbackResponse.ProtoReflect.Descriptor instead.
 func (*VerifyCallbackResponse) Descriptor() ([]byte, []int) {
-	return file_provider_proto_rawDescGZIP(), []int{5}
+	return file_provider_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *VerifyCallbackResponse) GetOutcome() VerifyCallbackResponse_Outcome {
@@ -619,7 +767,7 @@ type ListProvidersRequest struct {
 
 func (x *ListProvidersRequest) Reset() {
 	*x = ListProvidersRequest{}
-	mi := &file_provider_proto_msgTypes[6]
+	mi := &file_provider_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -631,7 +779,7 @@ func (x *ListProvidersRequest) String() string {
 func (*ListProvidersRequest) ProtoMessage() {}
 
 func (x *ListProvidersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_provider_proto_msgTypes[6]
+	mi := &file_provider_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -644,7 +792,7 @@ func (x *ListProvidersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListProvidersRequest.ProtoReflect.Descriptor instead.
 func (*ListProvidersRequest) Descriptor() ([]byte, []int) {
-	return file_provider_proto_rawDescGZIP(), []int{6}
+	return file_provider_proto_rawDescGZIP(), []int{9}
 }
 
 type ListProvidersResponse struct {
@@ -656,7 +804,7 @@ type ListProvidersResponse struct {
 
 func (x *ListProvidersResponse) Reset() {
 	*x = ListProvidersResponse{}
-	mi := &file_provider_proto_msgTypes[7]
+	mi := &file_provider_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -668,7 +816,7 @@ func (x *ListProvidersResponse) String() string {
 func (*ListProvidersResponse) ProtoMessage() {}
 
 func (x *ListProvidersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_provider_proto_msgTypes[7]
+	mi := &file_provider_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -681,7 +829,7 @@ func (x *ListProvidersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListProvidersResponse.ProtoReflect.Descriptor instead.
 func (*ListProvidersResponse) Descriptor() ([]byte, []int) {
-	return file_provider_proto_rawDescGZIP(), []int{7}
+	return file_provider_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ListProvidersResponse) GetProviders() []*ProviderInfo {
@@ -703,7 +851,7 @@ type SetProviderStatusRequest struct {
 
 func (x *SetProviderStatusRequest) Reset() {
 	*x = SetProviderStatusRequest{}
-	mi := &file_provider_proto_msgTypes[8]
+	mi := &file_provider_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -715,7 +863,7 @@ func (x *SetProviderStatusRequest) String() string {
 func (*SetProviderStatusRequest) ProtoMessage() {}
 
 func (x *SetProviderStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_provider_proto_msgTypes[8]
+	mi := &file_provider_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -728,7 +876,7 @@ func (x *SetProviderStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetProviderStatusRequest.ProtoReflect.Descriptor instead.
 func (*SetProviderStatusRequest) Descriptor() ([]byte, []int) {
-	return file_provider_proto_rawDescGZIP(), []int{8}
+	return file_provider_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *SetProviderStatusRequest) GetProviderId() string {
@@ -775,7 +923,7 @@ type ProviderResult struct {
 
 func (x *ProviderResult) Reset() {
 	*x = ProviderResult{}
-	mi := &file_provider_proto_msgTypes[9]
+	mi := &file_provider_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -787,7 +935,7 @@ func (x *ProviderResult) String() string {
 func (*ProviderResult) ProtoMessage() {}
 
 func (x *ProviderResult) ProtoReflect() protoreflect.Message {
-	mi := &file_provider_proto_msgTypes[9]
+	mi := &file_provider_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -800,7 +948,7 @@ func (x *ProviderResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProviderResult.ProtoReflect.Descriptor instead.
 func (*ProviderResult) Descriptor() ([]byte, []int) {
-	return file_provider_proto_rawDescGZIP(), []int{9}
+	return file_provider_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ProviderResult) GetStatus() string {
@@ -847,7 +995,7 @@ type ProviderStatusRequest struct {
 
 func (x *ProviderStatusRequest) Reset() {
 	*x = ProviderStatusRequest{}
-	mi := &file_provider_proto_msgTypes[10]
+	mi := &file_provider_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -859,7 +1007,7 @@ func (x *ProviderStatusRequest) String() string {
 func (*ProviderStatusRequest) ProtoMessage() {}
 
 func (x *ProviderStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_provider_proto_msgTypes[10]
+	mi := &file_provider_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -872,7 +1020,7 @@ func (x *ProviderStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProviderStatusRequest.ProtoReflect.Descriptor instead.
 func (*ProviderStatusRequest) Descriptor() ([]byte, []int) {
-	return file_provider_proto_rawDescGZIP(), []int{10}
+	return file_provider_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ProviderStatusRequest) GetProviderId() string {
@@ -892,7 +1040,7 @@ type ProviderStatusResponse struct {
 
 func (x *ProviderStatusResponse) Reset() {
 	*x = ProviderStatusResponse{}
-	mi := &file_provider_proto_msgTypes[11]
+	mi := &file_provider_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -904,7 +1052,7 @@ func (x *ProviderStatusResponse) String() string {
 func (*ProviderStatusResponse) ProtoMessage() {}
 
 func (x *ProviderStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_provider_proto_msgTypes[11]
+	mi := &file_provider_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -917,7 +1065,7 @@ func (x *ProviderStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProviderStatusResponse.ProtoReflect.Descriptor instead.
 func (*ProviderStatusResponse) Descriptor() ([]byte, []int) {
-	return file_provider_proto_rawDescGZIP(), []int{11}
+	return file_provider_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ProviderStatusResponse) GetIsActive() bool {
@@ -952,7 +1100,7 @@ type InitiatePaymentRequest struct {
 
 func (x *InitiatePaymentRequest) Reset() {
 	*x = InitiatePaymentRequest{}
-	mi := &file_provider_proto_msgTypes[12]
+	mi := &file_provider_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -964,7 +1112,7 @@ func (x *InitiatePaymentRequest) String() string {
 func (*InitiatePaymentRequest) ProtoMessage() {}
 
 func (x *InitiatePaymentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_provider_proto_msgTypes[12]
+	mi := &file_provider_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -977,7 +1125,7 @@ func (x *InitiatePaymentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InitiatePaymentRequest.ProtoReflect.Descriptor instead.
 func (*InitiatePaymentRequest) Descriptor() ([]byte, []int) {
-	return file_provider_proto_rawDescGZIP(), []int{12}
+	return file_provider_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *InitiatePaymentRequest) GetPaymentId() string {
@@ -1049,7 +1197,7 @@ type InitiatePaymentResponse struct {
 
 func (x *InitiatePaymentResponse) Reset() {
 	*x = InitiatePaymentResponse{}
-	mi := &file_provider_proto_msgTypes[13]
+	mi := &file_provider_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1061,7 +1209,7 @@ func (x *InitiatePaymentResponse) String() string {
 func (*InitiatePaymentResponse) ProtoMessage() {}
 
 func (x *InitiatePaymentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_provider_proto_msgTypes[13]
+	mi := &file_provider_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1074,7 +1222,7 @@ func (x *InitiatePaymentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InitiatePaymentResponse.ProtoReflect.Descriptor instead.
 func (*InitiatePaymentResponse) Descriptor() ([]byte, []int) {
-	return file_provider_proto_rawDescGZIP(), []int{13}
+	return file_provider_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *InitiatePaymentResponse) GetStatus() string {
@@ -1127,7 +1275,7 @@ type InitiateRefundRequest struct {
 
 func (x *InitiateRefundRequest) Reset() {
 	*x = InitiateRefundRequest{}
-	mi := &file_provider_proto_msgTypes[14]
+	mi := &file_provider_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1139,7 +1287,7 @@ func (x *InitiateRefundRequest) String() string {
 func (*InitiateRefundRequest) ProtoMessage() {}
 
 func (x *InitiateRefundRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_provider_proto_msgTypes[14]
+	mi := &file_provider_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1152,7 +1300,7 @@ func (x *InitiateRefundRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InitiateRefundRequest.ProtoReflect.Descriptor instead.
 func (*InitiateRefundRequest) Descriptor() ([]byte, []int) {
-	return file_provider_proto_rawDescGZIP(), []int{14}
+	return file_provider_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *InitiateRefundRequest) GetRefundId() string {
@@ -1215,7 +1363,7 @@ type InitiateRefundResponse struct {
 
 func (x *InitiateRefundResponse) Reset() {
 	*x = InitiateRefundResponse{}
-	mi := &file_provider_proto_msgTypes[15]
+	mi := &file_provider_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1227,7 +1375,7 @@ func (x *InitiateRefundResponse) String() string {
 func (*InitiateRefundResponse) ProtoMessage() {}
 
 func (x *InitiateRefundResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_provider_proto_msgTypes[15]
+	mi := &file_provider_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1240,7 +1388,7 @@ func (x *InitiateRefundResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InitiateRefundResponse.ProtoReflect.Descriptor instead.
 func (*InitiateRefundResponse) Descriptor() ([]byte, []int) {
-	return file_provider_proto_rawDescGZIP(), []int{15}
+	return file_provider_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *InitiateRefundResponse) GetStatus() string {
@@ -1283,7 +1431,7 @@ type PayoutRequest struct {
 
 func (x *PayoutRequest) Reset() {
 	*x = PayoutRequest{}
-	mi := &file_provider_proto_msgTypes[16]
+	mi := &file_provider_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1295,7 +1443,7 @@ func (x *PayoutRequest) String() string {
 func (*PayoutRequest) ProtoMessage() {}
 
 func (x *PayoutRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_provider_proto_msgTypes[16]
+	mi := &file_provider_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1308,7 +1456,7 @@ func (x *PayoutRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PayoutRequest.ProtoReflect.Descriptor instead.
 func (*PayoutRequest) Descriptor() ([]byte, []int) {
-	return file_provider_proto_rawDescGZIP(), []int{16}
+	return file_provider_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *PayoutRequest) GetPayoutId() string {
@@ -1397,7 +1545,7 @@ type PayoutResponse struct {
 
 func (x *PayoutResponse) Reset() {
 	*x = PayoutResponse{}
-	mi := &file_provider_proto_msgTypes[17]
+	mi := &file_provider_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1409,7 +1557,7 @@ func (x *PayoutResponse) String() string {
 func (*PayoutResponse) ProtoMessage() {}
 
 func (x *PayoutResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_provider_proto_msgTypes[17]
+	mi := &file_provider_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1422,7 +1570,7 @@ func (x *PayoutResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PayoutResponse.ProtoReflect.Descriptor instead.
 func (*PayoutResponse) Descriptor() ([]byte, []int) {
-	return file_provider_proto_rawDescGZIP(), []int{17}
+	return file_provider_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *PayoutResponse) GetResult() *ProviderResult {
@@ -1445,7 +1593,7 @@ type QueryStatusRequest struct {
 
 func (x *QueryStatusRequest) Reset() {
 	*x = QueryStatusRequest{}
-	mi := &file_provider_proto_msgTypes[18]
+	mi := &file_provider_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1457,7 +1605,7 @@ func (x *QueryStatusRequest) String() string {
 func (*QueryStatusRequest) ProtoMessage() {}
 
 func (x *QueryStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_provider_proto_msgTypes[18]
+	mi := &file_provider_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1470,7 +1618,7 @@ func (x *QueryStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryStatusRequest.ProtoReflect.Descriptor instead.
 func (*QueryStatusRequest) Descriptor() ([]byte, []int) {
-	return file_provider_proto_rawDescGZIP(), []int{18}
+	return file_provider_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *QueryStatusRequest) GetProviderId() string {
@@ -1517,7 +1665,7 @@ type QueryStatusResponse struct {
 
 func (x *QueryStatusResponse) Reset() {
 	*x = QueryStatusResponse{}
-	mi := &file_provider_proto_msgTypes[19]
+	mi := &file_provider_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1529,7 +1677,7 @@ func (x *QueryStatusResponse) String() string {
 func (*QueryStatusResponse) ProtoMessage() {}
 
 func (x *QueryStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_provider_proto_msgTypes[19]
+	mi := &file_provider_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1542,7 +1690,7 @@ func (x *QueryStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryStatusResponse.ProtoReflect.Descriptor instead.
 func (*QueryStatusResponse) Descriptor() ([]byte, []int) {
-	return file_provider_proto_rawDescGZIP(), []int{19}
+	return file_provider_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *QueryStatusResponse) GetResult() *ProviderResult {
@@ -1578,7 +1726,16 @@ const file_provider_proto_rawDesc = "" +
 	"operations\x12\x18\n" +
 	"\aschemes\x18\x0e \x03(\tR\aschemes\x12\x14\n" +
 	"\x05async\x18\x0f \x01(\bR\x05async\x12,\n" +
-	"\x12refund_window_days\x18\x10 \x01(\x05R\x10refundWindowDays\"l\n" +
+	"\x12refund_window_days\x18\x10 \x01(\x05R\x10refundWindowDays\"V\n" +
+	"\x11GetBalanceRequest\x12\x1f\n" +
+	"\vprovider_id\x18\x01 \x01(\tR\n" +
+	"providerId\x12 \n" +
+	"\venvironment\x18\x02 \x01(\tR\venvironment\"E\n" +
+	"\x0fCurrencyBalance\x12\x1a\n" +
+	"\bcurrency\x18\x01 \x01(\tR\bcurrency\x12\x16\n" +
+	"\x06amount\x18\x02 \x01(\x03R\x06amount\"K\n" +
+	"\x12GetBalanceResponse\x125\n" +
+	"\bbalances\x18\x01 \x03(\v2\x19.provider.CurrencyBalanceR\bbalances\"l\n" +
 	"\x15RunConformanceRequest\x12\x1f\n" +
 	"\vprovider_id\x18\x01 \x01(\tR\n" +
 	"providerId\x12\x16\n" +
@@ -1701,13 +1858,15 @@ const file_provider_proto_rawDesc = "" +
 	"\fexternal_ref\x18\x04 \x01(\tR\vexternalRef\x12 \n" +
 	"\venvironment\x18\x05 \x01(\tR\venvironment\"G\n" +
 	"\x13QueryStatusResponse\x120\n" +
-	"\x06result\x18\x01 \x01(\v2\x18.provider.ProviderResultR\x06result2\xec\x05\n" +
+	"\x06result\x18\x01 \x01(\v2\x18.provider.ProviderResultR\x06result2\xb5\x06\n" +
 	"\x0fProviderService\x12V\n" +
 	"\x11GetProviderStatus\x12\x1f.provider.ProviderStatusRequest\x1a .provider.ProviderStatusResponse\x12V\n" +
 	"\x0fInitiatePayment\x12 .provider.InitiatePaymentRequest\x1a!.provider.InitiatePaymentResponse\x12S\n" +
 	"\x0eInitiateRefund\x12\x1f.provider.InitiateRefundRequest\x1a .provider.InitiateRefundResponse\x12;\n" +
 	"\x06Payout\x12\x17.provider.PayoutRequest\x1a\x18.provider.PayoutResponse\x12J\n" +
-	"\vQueryStatus\x12\x1c.provider.QueryStatusRequest\x1a\x1d.provider.QueryStatusResponse\x12S\n" +
+	"\vQueryStatus\x12\x1c.provider.QueryStatusRequest\x1a\x1d.provider.QueryStatusResponse\x12G\n" +
+	"\n" +
+	"GetBalance\x12\x1b.provider.GetBalanceRequest\x1a\x1c.provider.GetBalanceResponse\x12S\n" +
 	"\x0eVerifyCallback\x12\x1f.provider.VerifyCallbackRequest\x1a .provider.VerifyCallbackResponse\x12S\n" +
 	"\x0eRunConformance\x12\x1f.provider.RunConformanceRequest\x1a .provider.RunConformanceResponse\x12P\n" +
 	"\rListProviders\x12\x1e.provider.ListProvidersRequest\x1a\x1f.provider.ListProvidersResponse\x12O\n" +
@@ -1726,61 +1885,67 @@ func file_provider_proto_rawDescGZIP() []byte {
 }
 
 var file_provider_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_provider_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
+var file_provider_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
 var file_provider_proto_goTypes = []any{
 	(VerifyCallbackResponse_Outcome)(0), // 0: provider.VerifyCallbackResponse.Outcome
 	(*ProviderInfo)(nil),                // 1: provider.ProviderInfo
-	(*RunConformanceRequest)(nil),       // 2: provider.RunConformanceRequest
-	(*ConformanceCheck)(nil),            // 3: provider.ConformanceCheck
-	(*RunConformanceResponse)(nil),      // 4: provider.RunConformanceResponse
-	(*VerifyCallbackRequest)(nil),       // 5: provider.VerifyCallbackRequest
-	(*VerifyCallbackResponse)(nil),      // 6: provider.VerifyCallbackResponse
-	(*ListProvidersRequest)(nil),        // 7: provider.ListProvidersRequest
-	(*ListProvidersResponse)(nil),       // 8: provider.ListProvidersResponse
-	(*SetProviderStatusRequest)(nil),    // 9: provider.SetProviderStatusRequest
-	(*ProviderResult)(nil),              // 10: provider.ProviderResult
-	(*ProviderStatusRequest)(nil),       // 11: provider.ProviderStatusRequest
-	(*ProviderStatusResponse)(nil),      // 12: provider.ProviderStatusResponse
-	(*InitiatePaymentRequest)(nil),      // 13: provider.InitiatePaymentRequest
-	(*InitiatePaymentResponse)(nil),     // 14: provider.InitiatePaymentResponse
-	(*InitiateRefundRequest)(nil),       // 15: provider.InitiateRefundRequest
-	(*InitiateRefundResponse)(nil),      // 16: provider.InitiateRefundResponse
-	(*PayoutRequest)(nil),               // 17: provider.PayoutRequest
-	(*PayoutResponse)(nil),              // 18: provider.PayoutResponse
-	(*QueryStatusRequest)(nil),          // 19: provider.QueryStatusRequest
-	(*QueryStatusResponse)(nil),         // 20: provider.QueryStatusResponse
-	nil,                                 // 21: provider.VerifyCallbackRequest.HeadersEntry
+	(*GetBalanceRequest)(nil),           // 2: provider.GetBalanceRequest
+	(*CurrencyBalance)(nil),             // 3: provider.CurrencyBalance
+	(*GetBalanceResponse)(nil),          // 4: provider.GetBalanceResponse
+	(*RunConformanceRequest)(nil),       // 5: provider.RunConformanceRequest
+	(*ConformanceCheck)(nil),            // 6: provider.ConformanceCheck
+	(*RunConformanceResponse)(nil),      // 7: provider.RunConformanceResponse
+	(*VerifyCallbackRequest)(nil),       // 8: provider.VerifyCallbackRequest
+	(*VerifyCallbackResponse)(nil),      // 9: provider.VerifyCallbackResponse
+	(*ListProvidersRequest)(nil),        // 10: provider.ListProvidersRequest
+	(*ListProvidersResponse)(nil),       // 11: provider.ListProvidersResponse
+	(*SetProviderStatusRequest)(nil),    // 12: provider.SetProviderStatusRequest
+	(*ProviderResult)(nil),              // 13: provider.ProviderResult
+	(*ProviderStatusRequest)(nil),       // 14: provider.ProviderStatusRequest
+	(*ProviderStatusResponse)(nil),      // 15: provider.ProviderStatusResponse
+	(*InitiatePaymentRequest)(nil),      // 16: provider.InitiatePaymentRequest
+	(*InitiatePaymentResponse)(nil),     // 17: provider.InitiatePaymentResponse
+	(*InitiateRefundRequest)(nil),       // 18: provider.InitiateRefundRequest
+	(*InitiateRefundResponse)(nil),      // 19: provider.InitiateRefundResponse
+	(*PayoutRequest)(nil),               // 20: provider.PayoutRequest
+	(*PayoutResponse)(nil),              // 21: provider.PayoutResponse
+	(*QueryStatusRequest)(nil),          // 22: provider.QueryStatusRequest
+	(*QueryStatusResponse)(nil),         // 23: provider.QueryStatusResponse
+	nil,                                 // 24: provider.VerifyCallbackRequest.HeadersEntry
 }
 var file_provider_proto_depIdxs = []int32{
-	3,  // 0: provider.RunConformanceResponse.checks:type_name -> provider.ConformanceCheck
-	21, // 1: provider.VerifyCallbackRequest.headers:type_name -> provider.VerifyCallbackRequest.HeadersEntry
-	0,  // 2: provider.VerifyCallbackResponse.outcome:type_name -> provider.VerifyCallbackResponse.Outcome
-	1,  // 3: provider.ListProvidersResponse.providers:type_name -> provider.ProviderInfo
-	10, // 4: provider.PayoutResponse.result:type_name -> provider.ProviderResult
-	10, // 5: provider.QueryStatusResponse.result:type_name -> provider.ProviderResult
-	11, // 6: provider.ProviderService.GetProviderStatus:input_type -> provider.ProviderStatusRequest
-	13, // 7: provider.ProviderService.InitiatePayment:input_type -> provider.InitiatePaymentRequest
-	15, // 8: provider.ProviderService.InitiateRefund:input_type -> provider.InitiateRefundRequest
-	17, // 9: provider.ProviderService.Payout:input_type -> provider.PayoutRequest
-	19, // 10: provider.ProviderService.QueryStatus:input_type -> provider.QueryStatusRequest
-	5,  // 11: provider.ProviderService.VerifyCallback:input_type -> provider.VerifyCallbackRequest
-	2,  // 12: provider.ProviderService.RunConformance:input_type -> provider.RunConformanceRequest
-	7,  // 13: provider.ProviderService.ListProviders:input_type -> provider.ListProvidersRequest
-	9,  // 14: provider.ProviderService.SetProviderStatus:input_type -> provider.SetProviderStatusRequest
-	12, // 15: provider.ProviderService.GetProviderStatus:output_type -> provider.ProviderStatusResponse
-	14, // 16: provider.ProviderService.InitiatePayment:output_type -> provider.InitiatePaymentResponse
-	16, // 17: provider.ProviderService.InitiateRefund:output_type -> provider.InitiateRefundResponse
-	18, // 18: provider.ProviderService.Payout:output_type -> provider.PayoutResponse
-	20, // 19: provider.ProviderService.QueryStatus:output_type -> provider.QueryStatusResponse
-	6,  // 20: provider.ProviderService.VerifyCallback:output_type -> provider.VerifyCallbackResponse
-	4,  // 21: provider.ProviderService.RunConformance:output_type -> provider.RunConformanceResponse
-	8,  // 22: provider.ProviderService.ListProviders:output_type -> provider.ListProvidersResponse
-	1,  // 23: provider.ProviderService.SetProviderStatus:output_type -> provider.ProviderInfo
-	15, // [15:24] is the sub-list for method output_type
-	6,  // [6:15] is the sub-list for method input_type
-	6,  // [6:6] is the sub-list for extension type_name
-	6,  // [6:6] is the sub-list for extension extendee
-	0,  // [0:6] is the sub-list for field type_name
+	3,  // 0: provider.GetBalanceResponse.balances:type_name -> provider.CurrencyBalance
+	6,  // 1: provider.RunConformanceResponse.checks:type_name -> provider.ConformanceCheck
+	24, // 2: provider.VerifyCallbackRequest.headers:type_name -> provider.VerifyCallbackRequest.HeadersEntry
+	0,  // 3: provider.VerifyCallbackResponse.outcome:type_name -> provider.VerifyCallbackResponse.Outcome
+	1,  // 4: provider.ListProvidersResponse.providers:type_name -> provider.ProviderInfo
+	13, // 5: provider.PayoutResponse.result:type_name -> provider.ProviderResult
+	13, // 6: provider.QueryStatusResponse.result:type_name -> provider.ProviderResult
+	14, // 7: provider.ProviderService.GetProviderStatus:input_type -> provider.ProviderStatusRequest
+	16, // 8: provider.ProviderService.InitiatePayment:input_type -> provider.InitiatePaymentRequest
+	18, // 9: provider.ProviderService.InitiateRefund:input_type -> provider.InitiateRefundRequest
+	20, // 10: provider.ProviderService.Payout:input_type -> provider.PayoutRequest
+	22, // 11: provider.ProviderService.QueryStatus:input_type -> provider.QueryStatusRequest
+	2,  // 12: provider.ProviderService.GetBalance:input_type -> provider.GetBalanceRequest
+	8,  // 13: provider.ProviderService.VerifyCallback:input_type -> provider.VerifyCallbackRequest
+	5,  // 14: provider.ProviderService.RunConformance:input_type -> provider.RunConformanceRequest
+	10, // 15: provider.ProviderService.ListProviders:input_type -> provider.ListProvidersRequest
+	12, // 16: provider.ProviderService.SetProviderStatus:input_type -> provider.SetProviderStatusRequest
+	15, // 17: provider.ProviderService.GetProviderStatus:output_type -> provider.ProviderStatusResponse
+	17, // 18: provider.ProviderService.InitiatePayment:output_type -> provider.InitiatePaymentResponse
+	19, // 19: provider.ProviderService.InitiateRefund:output_type -> provider.InitiateRefundResponse
+	21, // 20: provider.ProviderService.Payout:output_type -> provider.PayoutResponse
+	23, // 21: provider.ProviderService.QueryStatus:output_type -> provider.QueryStatusResponse
+	4,  // 22: provider.ProviderService.GetBalance:output_type -> provider.GetBalanceResponse
+	9,  // 23: provider.ProviderService.VerifyCallback:output_type -> provider.VerifyCallbackResponse
+	7,  // 24: provider.ProviderService.RunConformance:output_type -> provider.RunConformanceResponse
+	11, // 25: provider.ProviderService.ListProviders:output_type -> provider.ListProvidersResponse
+	1,  // 26: provider.ProviderService.SetProviderStatus:output_type -> provider.ProviderInfo
+	17, // [17:27] is the sub-list for method output_type
+	7,  // [7:17] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_provider_proto_init() }
@@ -1788,14 +1953,14 @@ func file_provider_proto_init() {
 	if File_provider_proto != nil {
 		return
 	}
-	file_provider_proto_msgTypes[14].OneofWrappers = []any{}
+	file_provider_proto_msgTypes[17].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_provider_proto_rawDesc), len(file_provider_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   21,
+			NumMessages:   24,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

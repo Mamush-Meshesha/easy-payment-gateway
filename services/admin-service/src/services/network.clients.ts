@@ -40,6 +40,11 @@ export const paymentReadClient = process.env.PAYMENT_SERVICE_ADDR
   ? new (load('payment_read.proto').payment_read.PaymentReadService)(process.env.PAYMENT_SERVICE_ADDR, creds)
   : null;
 
+// Pools and settlement instructions (liquidity-service).
+export const liquidityClient = process.env.LIQUIDITY_SERVICE_ADDR
+  ? new (load('liquidity.proto').liquidity.LiquidityService)(process.env.LIQUIDITY_SERVICE_ADDR, creds)
+  : null;
+
 // Treasury trades are booked in the ledger (ledger-service).
 export const ledgerClient = process.env.LEDGER_SERVICE_ADDR
   ? new (load('ledger.proto').ledger.LedgerService)(process.env.LEDGER_SERVICE_ADDR, creds)

@@ -31,6 +31,32 @@ type PayoutUpdate struct {
 	FundsHeld    bool  // the money has left the merchant's available balance
 }
 
+// SettlementDue is a collected payment that waits for money in the merchant's country.
+type SettlementDue struct {
+	PaymentID      uuid.UUID
+	CorridorID     string
+	SourceCurrency string
+	SourceAmount   int64 // collected less the platform's fee
+	TargetCurrency string
+	TargetAmount   int64 // what the payout needs
+}
+
+// PayoutOutcome is what became of a settled payment.
+type PayoutOutcome struct {
+	PaymentID        uuid.UUID
+	SettlementStatus string
+	PaidAt           *time.Time
+}
+
+// LiquidityRepository is the settlement side, for liquidity-service.
+type LiquidityRepository interface {
+	// ListSettlementsDue returns payments whose SETTLEMENT leg is pending, by ID after the given one.
+	ListSettlementsDue(ctx context.Context, environment string, after uuid.UUID, limit int) ([]SettlementDue, error)
+	// CompleteSettlement lets the payment's payout start. ErrInvalidState: nothing is pending.
+	CompleteSettlement(ctx context.Context, paymentID uuid.UUID, partner, reference string) error
+	PayoutOutcomes(ctx context.Context, paymentIDs []uuid.UUID) ([]PayoutOutcome, error)
+}
+
 // SettlementRepository is the payout side of cross-border payments.
 type SettlementRepository interface {
 	// ListPayoutsDue returns settled payments that need a first or another payout, by payment ID, after the given one.

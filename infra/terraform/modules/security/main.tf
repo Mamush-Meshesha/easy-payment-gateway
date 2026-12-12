@@ -303,6 +303,14 @@ resource "aws_security_group" "tier3_private" {
     security_groups = [aws_security_group.tier2_admin.id]
   }
 
+  ingress {
+    description     = "Liquidity gRPC from Tier 2 Admin"
+    from_port       = 50069
+    to_port         = 50069
+    protocol        = "tcp"
+    security_groups = [aws_security_group.tier2_admin.id]
+  }
+
   # ----------------------------------------------------------------------------
   # Risk Service:
   # gRPC (50054) called strictly by Tier 1 (payment-service)

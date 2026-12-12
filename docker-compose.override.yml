@@ -78,6 +78,15 @@ services:
       - go_mod_cache:/go/pkg/mod
       - go_build_cache:/root/.cache/go-build
 
+  liquidity-service:
+    <<: *go-dev
+    build: !reset null
+    working_dir: /app/services/liquidity-service
+    volumes:
+      - .:/app
+      - go_mod_cache:/go/pkg/mod
+      - go_build_cache:/root/.cache/go-build
+
   fx-service:
     <<: *go-dev
     build: !reset null

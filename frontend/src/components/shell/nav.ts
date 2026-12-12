@@ -91,6 +91,7 @@ export const ADMIN_NAV: NavSection[] = [
       { to: '/admin/kyc', label: 'KYC review', icon: FileCheck, keywords: 'verification' },
       { to: '/admin/providers', label: 'Providers', icon: Server, keywords: 'acquirers telebirr' },
       { to: '/admin/corridors', label: 'Corridors & FX', icon: Globe, keywords: 'cross-border exchange rates fx' },
+      { to: '/admin/liquidity', label: 'Liquidity', icon: Landmark, keywords: 'pools float prefunding netting settlement instructions papss bank' },
       { to: '/admin/countries', label: 'Countries', icon: Flag, keywords: 'africa registry regulator licence papss currency' },
       { to: '/admin/pricing', label: 'Pricing', icon: Percent, keywords: 'fees price list rates tiers mdr' },
       { to: '/admin/kpis', label: 'Corridor KPIs', icon: Target, keywords: 'baseline settlement time cost pilot' },

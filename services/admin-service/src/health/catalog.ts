@@ -35,6 +35,8 @@ export function healthTargets(): HealthTarget[] {
     { id: 'provider-service', name: 'Providers', group: 'service', critical: true, check: { kind: 'tcp', address: env('PROVIDER_SERVICE_ADDR', 'provider-service:50055') } },
     { id: 'risk-service', name: 'Risk', group: 'service', critical: true, check: { kind: 'tcp', address: env('RISK_SERVICE_ADDR', 'risk-service:50054') } },
     { id: 'routing-service', name: 'Routing', group: 'service', critical: true, check: { kind: 'tcp', address: env('ROUTING_SERVICE_ADDR', 'routing-service:50066') } },
+    // Without it collected cross-border payments wait and nobody is paid out.
+    { id: 'liquidity-service', name: 'Liquidity', group: 'service', critical: false, check: { kind: 'tcp', address: env('LIQUIDITY_SERVICE_ADDR', 'liquidity-service:50069') } },
     { id: 'fx-service', name: 'FX', group: 'service', critical: false, check: { kind: 'tcp', address: env('FX_SERVICE_ADDR', 'fx-service:50067') } },
     { id: 'pricing-service', name: 'Pricing', group: 'service', critical: true, check: { kind: 'tcp', address: env('PRICING_SERVICE_ADDR', 'pricing-service:50064') } },
     { id: 'webhook-service', name: 'Webhooks', group: 'service', critical: false, check: { kind: 'tcp', address: env('WEBHOOK_SERVICE_ADDR', 'webhook-service:50056') } },
