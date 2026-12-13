@@ -1,427 +1,227 @@
-import React, { useState, useEffect } from 'react';
-import { useParams, Link } from 'react-router-dom';
-import { ArrowLeft, Loader2, Save, Shield, CreditCard, Activity, Snowflake, ToggleLeft, ToggleRight, DollarSign, AlertTriangle, CheckCircle2, Sliders } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
+import { useState } from 'react';
 import toast from 'react-hot-toast';
-import { apiFetch } from '../../lib/api';
-import '../merchant/DashboardShared.css';
+import { Link, useParams } from 'react-router-dom';
+import { CopyableText, DateTime, ErrorState, KeyValueList, PageHeader, PageLoader, Panel, StatusBadge, Timeline } from '@/components/patterns';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
+import { Textarea } from '@/components/ui/textarea';
+import { describeError } from '@/lib/errors';
+import { humanizeStatus } from '@/lib/status';
+import {
+  useChangeMerchantStatusMutation,
+  useGetAdminMerchantQuery,
+  useGetCorridorsQuery,
+  useSetMerchantCorridorMutation,
+  type AdminMerchant,
+} from '@/services/api/adminApi';
 
-interface ProviderRouting {
-  provider: string;
-  name: string;
-  enabled: boolean;
-  priority: number;
+const MIN_REASON = 5;
+
+/** What each allowed move is called, and what it does, from the current status. */
+function actionFor(from: string, to: string) {
+  if (to === 'SUSPENDED')
+    return { label: 'Suspend', destructive: true, effect: 'Its API keys and checkout stop working and its ledger accounts are frozen until it is reactivated.' };
+  if (from === 'SUSPENDED') return { label: 'Reactivate', destructive: false, effect: 'Its API keys and checkout work again and its ledger accounts are unfrozen.' };
+  return { label: 'Approve', destructive: false, effect: 'It can use its API keys and checkout. Live mode still needs a verified business.' };
 }
 
-interface FeeSchedule {
-  feeType: string;
-  percentageFee: number;
-  fixedFee: number;
-  minimumFee: number;
-  maximumFee: number;
-}
+export default function MerchantDetailsAdmin() {
+  const { id = '' } = useParams();
+  const { data: m, isLoading, error, refetch } = useGetAdminMerchantQuery(id);
+  const [target, setTarget] = useState<string | null>(null);
 
-const MerchantDetailsAdmin: React.FC = () => {
-  const { id } = useParams<{ id: string }>();
-  const [merchant, setMerchant] = useState<any>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState('');
-  
-  // Limits form state
-  const [isUpdatingLimits, setIsUpdatingLimits] = useState(false);
-  const [limitSuccess, setLimitSuccess] = useState('');
-  const [limits, setLimits] = useState({
-    currency: 'ETB',
-    minAmount: 100,
-    maxAmount: 100000
-  });
-
-  // Emergency Freeze state
-  const [isFreezing, setIsFreezing] = useState(false);
-
-  // Provider Routing Overrides
-  const [providers, setProviders] = useState<ProviderRouting[]>([
-    { provider: 'TELEBIRR', name: 'Telebirr Mobile Money', enabled: true, priority: 1 },
-    { provider: 'CBEBIRR', name: 'Commercial Bank of Ethiopia (CBE Birr)', enabled: true, priority: 2 },
-    { provider: 'AWASH', name: 'Awash Bank Birr', enabled: true, priority: 3 },
-    { provider: 'BOA', name: 'Bank of Abyssinia', enabled: true, priority: 4 },
-    { provider: 'STRIPE', name: 'International Cards (Visa/Mastercard)', enabled: false, priority: 5 },
-  ]);
-  const [isUpdatingProviders, setIsUpdatingProviders] = useState(false);
-
-  // Custom Fee Schedule
-  const [fees, setFees] = useState<FeeSchedule>({
-    feeType: 'PERCENTAGE_AND_FIXED',
-    percentageFee: 0.018,
-    fixedFee: 100,
-    minimumFee: 100,
-    maximumFee: 50000,
-  });
-  const [isUpdatingFees, setIsUpdatingFees] = useState(false);
-
-  useEffect(() => {
-    const loadMerchantData = async () => {
-      try {
-        const [merchantData, provData, feeData] = await Promise.all([
-          apiFetch(`/api/v1/admin/merchants/${id}`),
-          apiFetch(`/api/v1/admin/merchants/${id}/providers`).catch(() => null),
-          apiFetch(`/api/v1/admin/merchants/${id}/fees`).catch(() => null),
-        ]);
-        
-        setMerchant(merchantData);
-        if (provData && Array.isArray(provData)) {
-          setProviders(provData);
-        }
-        if (feeData && feeData.percentageFee !== undefined) {
-          setFees(feeData);
-        }
-      } catch (err: any) {
-        setError(err.message || 'Failed to load merchant details');
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    loadMerchantData();
-  }, [id]);
-
-  const handleUpdateLimits = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsUpdatingLimits(true);
-    setLimitSuccess('');
-    try {
-      await apiFetch(`/api/v1/admin/merchants/${id}/limit`, {
-        method: 'PUT',
-        body: JSON.stringify({
-          currency: limits.currency,
-          minAmount: Number(limits.minAmount),
-          maxAmount: Number(limits.maxAmount)
-        })
-      });
-      setLimitSuccess('Transaction limits updated successfully');
-      toast.success('Transaction limits saved');
-      setTimeout(() => setLimitSuccess(''), 3000);
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to update limits');
-    } finally {
-      setIsUpdatingLimits(false);
-    }
-  };
-
-  const handleFreezeToggle = async () => {
-    const isCurrentlyFrozen = merchant.status === 'FROZEN' || merchant.status === 'SUSPENDED';
-    const actionLabel = isCurrentlyFrozen ? 'Unfreeze Merchant' : 'Emergency Compliance Account Freeze';
-    
-    if (!window.confirm(`Are you sure you want to execute ${actionLabel} for this merchant? Outbound payouts and card authorizations will be affected immediately.`)) {
-      return;
-    }
-
-    setIsFreezing(true);
-    try {
-      if (isCurrentlyFrozen) {
-        await apiFetch(`/api/v1/admin/merchants/${id}/approve`, { method: 'PATCH' });
-        setMerchant({ ...merchant, status: 'ACTIVE' });
-        toast.success('Merchant account unfrozen and returned to ACTIVE status');
-      } else {
-        await apiFetch(`/api/v1/admin/merchants/${id}/freeze`, {
-          method: 'POST',
-          body: JSON.stringify({ reason: 'Compliance risk review / Fraud spike detected' }),
-        });
-        setMerchant({ ...merchant, status: 'FROZEN' });
-        toast.error('Merchant frozen. Ledger accounts and outbound payouts halted immediately.');
-      }
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to execute status change');
-    } finally {
-      setIsFreezing(false);
-    }
-  };
-
-  const handleToggleProvider = (idx: number) => {
-    const updated = [...providers];
-    updated[idx].enabled = !updated[idx].enabled;
-    setProviders(updated);
-  };
-
-  const handleSaveProviders = async () => {
-    setIsUpdatingProviders(true);
-    try {
-      await apiFetch(`/api/v1/admin/merchants/${id}/providers`, {
-        method: 'PUT',
-        body: JSON.stringify(providers),
-      });
-      toast.success('Provider routing rules updated successfully');
-    } catch (e: any) {
-      toast.error('Failed to update provider routing');
-    } finally {
-      setIsUpdatingProviders(false);
-    }
-  };
-
-  const handleSaveFees = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsUpdatingFees(true);
-    try {
-      await apiFetch(`/api/v1/admin/merchants/${id}/fees`, {
-        method: 'PUT',
-        body: JSON.stringify(fees),
-      });
-      toast.success('Custom negotiated fee schedule applied');
-    } catch (e: any) {
-      toast.error('Failed to update fees schedule');
-    } finally {
-      setIsUpdatingFees(false);
-    }
-  };
-
-  if (isLoading) {
-    return (
-      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '60vh' }}>
-        <Loader2 size={32} style={{ color: 'var(--brand-primary)', animation: 'spin 1s linear infinite' }} />
-      </div>
-    );
-  }
-
-  if (error || !merchant) {
-    return (
-      <div style={{ padding: '2rem', color: '#ef4444', textAlign: 'center' }}>
-        <h2>Error Loading Merchant</h2>
-        <p>{error}</p>
-        <Link to="/admin/merchants" className="dashboard-btn-secondary" style={{ display: 'inline-block', marginTop: '1rem' }}>
-          Back to Merchants
-        </Link>
-      </div>
-    );
-  }
-
-  const isFrozen = merchant.status === 'FROZEN' || merchant.status === 'SUSPENDED';
+  if (isLoading) return <PageLoader />;
+  if (error || !m) return <ErrorState error={error} onRetry={refetch} />;
 
   return (
-    <div className="font-sans animate-in fade-in duration-300">
-      <div className="dashboard-page-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-          <Link to="/admin/merchants" style={{ color: 'var(--text-secondary)', display: 'flex', alignItems: 'center' }}>
-            <ArrowLeft size={20} />
-          </Link>
-          <div>
-            <h1 className="dashboard-page-title" style={{ margin: 0, fontSize: '1.5rem' }}>
-              {merchant.legal_name || merchant.legalName || merchant.businessName || 'Merchant Overview'}
-            </h1>
-            <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Tenant ID: {merchant.id}</span>
-          </div>
-        </div>
-        
-        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-          <span className={`dashboard-status-badge dashboard-status-badge--${
-            merchant.status === 'ACTIVE' ? 'success' : isFrozen ? 'failed' : 'pending'
-          }`}>
-            {merchant.status || 'UNKNOWN'}
-          </span>
-          
-          <button
-            onClick={handleFreezeToggle}
-            disabled={isFreezing}
-            className={`px-4 py-2 rounded-xl text-xs font-bold text-white transition-all shadow-sm flex items-center gap-1.5 ${
-              isFrozen
-                ? 'bg-emerald-600 hover:bg-emerald-700'
-                : 'bg-red-600 hover:bg-red-700 active:scale-95'
-            }`}
-          >
-            {isFreezing ? (
-              <Loader2 size={14} className="animate-spin" />
-            ) : isFrozen ? (
-              <CheckCircle2 size={14} />
-            ) : (
-              <Snowflake size={14} />
-            )}
-            {isFrozen ? 'Unfreeze Account' : 'Emergency Freeze'}
-          </button>
-        </div>
+    <>
+      <Link to="/admin/merchants" className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+        <ArrowLeft className="size-4" aria-hidden /> Merchants
+      </Link>
+      <PageHeader
+        title={m.displayName || m.legalName}
+        description={<StatusBadge status={m.status} />}
+        actions={m.allowedStatuses.map((to) => {
+          const a = actionFor(m.status, to);
+          return (
+            <Button key={to} variant={a.destructive ? 'destructive' : 'default'} onClick={() => setTarget(to)}>
+              {a.label}
+            </Button>
+          );
+        })}
+      />
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Panel title="Business">
+          <KeyValueList
+            items={[
+              { label: 'Legal name', value: m.legalName },
+              { label: 'Name at checkout', value: m.displayName || '—' },
+              { label: 'Merchant ID', value: <CopyableText value={m.id} /> },
+              { label: 'Country', value: m.country },
+              { label: 'Default currency', value: m.defaultCurrency },
+              { label: 'Joined', value: <DateTime value={m.createdAt} /> },
+            ]}
+          />
+        </Panel>
+
+        <Panel title="Verification and integration">
+          <KeyValueList
+            items={[
+              {
+                label: 'Business verification',
+                value: m.kyc ? (
+                  <span className="flex flex-wrap items-center gap-2">
+                    <StatusBadge status={m.kyc.status} />
+                    <Link to={`/admin/kyc/${m.kyc.id}`} className="text-xs font-medium text-primary hover:underline">
+                      Open review
+                    </Link>
+                  </span>
+                ) : (
+                  'Not started'
+                ),
+              },
+              { label: 'Live mode', value: m.liveEnabled ? `Allowed, tier ${m.kycTier}` : 'Not allowed until verified' },
+              { label: 'Active API keys', value: `${m.integration.activeKeys.TEST} test · ${m.integration.activeKeys.LIVE} live` },
+              { label: 'Webhooks', value: `${m.integration.webhooks.TEST} test · ${m.integration.webhooks.LIVE} live` },
+            ]}
+          />
+        </Panel>
       </div>
 
-      {isFrozen && (
-        <div style={{ background: '#fef2f2', border: '1px solid #fecaca', padding: '1rem', borderRadius: '12px', marginTop: '1.5rem', display: 'flex', gap: '1rem', alignItems: 'center' }}>
-          <AlertTriangle color="#ef4444" size={24} style={{ flexShrink: 0 }} />
-          <div>
-            <h4 style={{ margin: 0, fontSize: '0.9rem', color: '#991b1b', fontWeight: 700 }}>Emergency Compliance Hold Active</h4>
-            <p style={{ margin: '0.25rem 0 0', fontSize: '0.8rem', color: '#b91c1c' }}>
-              Outbound settlements, automated payouts, and customer checkout sessions are currently blocked on the core ledger.
-            </p>
-          </div>
-        </div>
-      )}
+      <MerchantCorridors merchantId={m.id} kycTier={m.kycTier} />
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '2rem', marginTop: '2rem' }}>
-        {/* Profile Card */}
-        <div className="dashboard-card">
-          <h2 style={{ fontSize: '1.1rem', marginBottom: '1.5rem', display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 700 }}>
-            <Shield size={18} style={{ color: 'var(--brand-primary)' }} />
-            Tenant Profile & Compliance
-          </h2>
-          
-          <div className="dashboard-form-group">
-            <label>Legal Business Name</label>
-            <input type="text" className="dashboard-form-input" value={merchant.legal_name || merchant.legalName || merchant.businessName || 'N/A'} readOnly style={{ background: 'var(--bg-color)', color: 'var(--text-muted)' }} />
-          </div>
-          <div className="dashboard-form-group">
-            <label>Operating Country & Currency</label>
-            <input type="text" className="dashboard-form-input" value={`${merchant.country || 'ETH'} — ${merchant.defaultCurrency || 'ETB'}`} readOnly style={{ background: 'var(--bg-color)', color: 'var(--text-muted)' }} />
-          </div>
-          <div className="dashboard-form-group">
-            <label>Compliance Account Status</label>
-            <input type="text" className="dashboard-form-input" value={merchant.status || 'UNKNOWN'} readOnly style={{ background: 'var(--bg-color)', color: 'var(--text-muted)' }} />
-          </div>
-        </div>
+      <Panel title="Status history" description="Every status change, with who made it and why." className="mt-6">
+        {m.history.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No status changes recorded yet.</p>
+        ) : (
+          <Timeline
+            events={m.history.map((h) => ({
+              id: h.id,
+              title: `${humanizeStatus(h.fromStatus)} → ${humanizeStatus(h.toStatus)}`,
+              at: h.createdAt,
+              status: h.toStatus,
+              description: (
+                <>
+                  {h.reason}
+                  <span className="block text-xs text-muted-foreground">By {h.actorId}</span>
+                </>
+              ),
+            }))}
+          />
+        )}
+      </Panel>
 
-        {/* Limits & Compliance */}
-        <div className="dashboard-card">
-          <h2 style={{ fontSize: '1.1rem', marginBottom: '1.5rem', display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 700 }}>
-            <Activity size={18} style={{ color: '#f59e0b' }} />
-            Transaction Velocity & Limits
-          </h2>
-          
-          <form onSubmit={handleUpdateLimits}>
-            <div className="dashboard-form-group">
-              <label>Currency</label>
-              <select className="dashboard-form-input" value={limits.currency} onChange={(e) => setLimits({...limits, currency: e.target.value})}>
-                <option value="ETB">ETB - Ethiopian Birr</option>
-                <option value="USD">USD - US Dollar</option>
-              </select>
-            </div>
-            
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-              <div className="dashboard-form-group">
-                <label>Min Transaction (ETB)</label>
-                <input type="number" className="dashboard-form-input" value={limits.minAmount} onChange={(e) => setLimits({...limits, minAmount: e.target.value as any})} />
-              </div>
-              <div className="dashboard-form-group">
-                <label>Max Single Charge (ETB)</label>
-                <input type="number" className="dashboard-form-input" value={limits.maxAmount} onChange={(e) => setLimits({...limits, maxAmount: e.target.value as any})} />
-              </div>
-            </div>
-
-            {limitSuccess && <div style={{ color: '#10b981', marginBottom: '1rem', fontSize: '0.9rem' }}>{limitSuccess}</div>}
-
-            <button type="submit" className="dashboard-primary-btn" disabled={isUpdatingLimits} style={{ width: '100%', display: 'flex', justifyContent: 'center' }}>
-              {isUpdatingLimits ? <Loader2 size={18} className="spin" /> : <><Save size={18} /> Update Limits</>}
-            </button>
-          </form>
-        </div>
-
-        {/* Provider Routing Overrides */}
-        <div className="dashboard-card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
-            <h2 style={{ fontSize: '1.1rem', display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 700, margin: 0 }}>
-              <Sliders size={18} style={{ color: '#6366f1' }} />
-              Provider Routing Overrides
-            </h2>
-            <button
-              onClick={handleSaveProviders}
-              disabled={isUpdatingProviders}
-              className="dashboard-primary-btn"
-              style={{ padding: '0.4rem 0.8rem', fontSize: '0.8rem' }}
-            >
-              {isUpdatingProviders ? <Loader2 size={14} className="spin" /> : 'Save Routing'}
-            </button>
-          </div>
-          <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '1rem' }}>
-            Select which payment acquiring channels are authorized for this merchant.
-          </p>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-            {providers.map((p, idx) => (
-              <div
-                key={p.provider}
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  padding: '0.75rem 1rem',
-                  borderRadius: '10px',
-                  background: 'var(--bg-color)',
-                  border: '1px solid var(--border-subtle)',
-                }}
-              >
-                <div>
-                  <div style={{ fontWeight: 600, fontSize: '0.85rem' }}>{p.name}</div>
-                  <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Priority: {p.priority}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleToggleProvider(idx)}
-                  style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
-                >
-                  {p.enabled ? (
-                    <ToggleRight size={28} color="#10b981" />
-                  ) : (
-                    <ToggleLeft size={28} color="#94a3b8" />
-                  )}
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Custom Negotiated Fee Schedules */}
-        <div className="dashboard-card">
-          <h2 style={{ fontSize: '1.1rem', marginBottom: '1.25rem', display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 700 }}>
-            <DollarSign size={18} style={{ color: '#10b981' }} />
-            Negotiated Contract Fee Schedule
-          </h2>
-          <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '1rem' }}>
-            Override default platform fee (2.5% + 2.00 ETB) with tailored rates for this enterprise tenant.
-          </p>
-
-          <form onSubmit={handleSaveFees}>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-              <div className="dashboard-form-group">
-                <label>Percentage Rate (%)</label>
-                <input
-                  type="number"
-                  step="0.001"
-                  className="dashboard-form-input"
-                  value={fees.percentageFee * 100}
-                  onChange={(e) => setFees({ ...fees, percentageFee: parseFloat(e.target.value) / 100 })}
-                />
-              </div>
-              <div className="dashboard-form-group">
-                <label>Fixed Fee (Cents)</label>
-                <input
-                  type="number"
-                  className="dashboard-form-input"
-                  value={fees.fixedFee}
-                  onChange={(e) => setFees({ ...fees, fixedFee: parseInt(e.target.value) })}
-                />
-              </div>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-              <div className="dashboard-form-group">
-                <label>Minimum Fee (Cents)</label>
-                <input
-                  type="number"
-                  className="dashboard-form-input"
-                  value={fees.minimumFee}
-                  onChange={(e) => setFees({ ...fees, minimumFee: parseInt(e.target.value) })}
-                />
-              </div>
-              <div className="dashboard-form-group">
-                <label>Maximum Fee Cap (Cents)</label>
-                <input
-                  type="number"
-                  className="dashboard-form-input"
-                  value={fees.maximumFee}
-                  onChange={(e) => setFees({ ...fees, maximumFee: parseInt(e.target.value) })}
-                />
-              </div>
-            </div>
-
-            <button type="submit" className="dashboard-primary-btn" disabled={isUpdatingFees} style={{ width: '100%', display: 'flex', justifyContent: 'center', marginTop: '0.5rem' }}>
-              {isUpdatingFees ? <Loader2 size={18} className="spin" /> : <><Save size={18} /> Save Fee Schedule</>}
-            </button>
-          </form>
-        </div>
-      </div>
-    </div>
+      {target && <StatusDialog merchant={m} to={target} onClose={() => setTarget(null)} />}
+    </>
   );
-};
+}
 
-export default MerchantDetailsAdmin;
+function StatusDialog({ merchant, to, onClose }: { merchant: AdminMerchant; to: string; onClose: () => void }) {
+  const [reason, setReason] = useState('');
+  const [change, { isLoading }] = useChangeMerchantStatusMutation();
+  const action = actionFor(merchant.status, to);
+  const valid = reason.trim().length >= MIN_REASON;
+
+  const submit = async () => {
+    try {
+      await change({ id: merchant.id, status: to, reason: reason.trim() }).unwrap();
+      toast.success(`${merchant.displayName || merchant.legalName}: ${humanizeStatus(to).toLowerCase()}`);
+      onClose();
+    } catch (e) {
+      toast.error(describeError(e).message);
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && !isLoading && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>
+            {action.label} {merchant.displayName || merchant.legalName}?
+          </DialogTitle>
+          <DialogDescription>{action.effect}</DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-1.5">
+          <Label htmlFor="status-reason">Reason</Label>
+          <Textarea id="status-reason" value={reason} onChange={(e) => setReason(e.target.value)} rows={3} placeholder="Recorded in the merchant's status history" />
+          <p className="text-xs text-muted-foreground">At least {MIN_REASON} characters.</p>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={isLoading}>
+            Cancel
+          </Button>
+          <Button variant={action.destructive ? 'destructive' : 'default'} onClick={submit} disabled={!valid || isLoading}>
+            {isLoading ? 'Saving…' : action.label}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Which cross-border corridors this merchant may take payments on (none by default). */
+function MerchantCorridors({ merchantId, kycTier }: { merchantId: string; kycTier: AdminMerchant['kycTier'] }) {
+  const all = useGetCorridorsQuery();
+  const mine = useGetCorridorsQuery({ merchantId });
+  const [setCorridor, { isLoading }] = useSetMerchantCorridorMutation();
+  const enabled = new Set((mine.data ?? []).map((c) => c.id));
+
+  const toggle = async (corridorId: string, on: boolean, label: string) => {
+    try {
+      await setCorridor({ corridorId, merchantId, enabled: on }).unwrap();
+      toast.success(`${label} ${on ? 'enabled' : 'disabled'} for this merchant.`);
+    } catch (err) {
+      toast.error(describeError(err).message);
+    }
+  };
+
+  return (
+    <Panel
+      title="Cross-border corridors"
+      description={
+        <>
+          Payments from abroad are refused unless the corridor is enabled here. Manage corridors in{' '}
+          <Link to="/admin/corridors" className="text-primary hover:underline">
+            Corridors & FX
+          </Link>
+          .
+        </>
+      }
+      className="mt-6"
+      flush
+    >
+      {all.error || mine.error ? (
+        <ErrorState error={all.error ?? mine.error} onRetry={() => (all.refetch(), mine.refetch())} />
+      ) : (all.data ?? []).length === 0 ? (
+        <p className="p-4 text-sm text-muted-foreground sm:px-5">{all.isLoading ? 'Loading…' : 'No corridors exist yet.'}</p>
+      ) : (
+        <ul className="divide-y">
+          {(all.data ?? []).map((c) => {
+            const label = `${c.srcCountry} → ${c.dstCountry} (${c.srcCurrency} → ${c.dstCurrency})`;
+            return (
+              <li key={c.id} className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
+                <span className="grid">
+                  <span className="text-sm font-medium">{label}</span>
+                  {!c.enabled && <span className="text-xs text-muted-foreground">The corridor itself is disabled</span>}
+                  {kycTier < c.minKycTier && (
+                    <span className="text-xs text-muted-foreground">Test payments only: live needs tier {c.minKycTier}, this merchant {kycTier ? `has tier ${kycTier}` : 'is not verified'}</span>
+                  )}
+                </span>
+                <Switch
+                  aria-label={`Enable ${label}`}
+                  checked={enabled.has(c.id)}
+                  disabled={isLoading || mine.isFetching}
+                  onCheckedChange={(on) => toggle(c.id, on, label)}
+                />
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Panel>
+  );
+}

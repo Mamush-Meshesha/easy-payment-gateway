@@ -25,6 +25,23 @@ export declare function requireMerchant(reqCtx: RequestContext | null, targetMer
  * Extracts SPIFFE identity from a gRPC call.
  */
 export declare function extractIdentity(call: grpc.ServerUnaryCall<any, any>): Identity;
+/**
+ * Plaintext gRPC is allowed only with ALLOW_INSECURE_GRPC=true outside staging
+ * and production (ENVIRONMENT or NODE_ENV). Anything else needs mTLS, so a
+ * missing setting can never turn TLS off. Same rule as go-grpc-auth.
+ */
+export declare function insecureGrpcAllowed(): boolean;
+/** Server credentials from MTLS_* env. Throws when certificates are missing or unreadable, unless plaintext is allowed. */
+export declare function serverCredentialsFromEnv(): grpc.ServerCredentials;
+/** Client credentials from MTLS_* env. Throws when certificates are missing or unreadable, unless plaintext is allowed. */
+export declare function clientCredentialsFromEnv(): grpc.ChannelCredentials;
+/**
+ * PEM data from an MTLS_* setting: a file path (local, docker compose) or the
+ * PEM itself (ECS injects it from Secrets Manager), told apart by the header.
+ */
+export declare function readPem(pathOrPem: string): Buffer;
+/** True when the setting holds PEM contents or names an existing file. */
+export declare function pemAvailable(pathOrPem: string | undefined): boolean;
 export declare function createServerCredentials(caCertPath: string, serverCertPath: string, serverKeyPath: string): grpc.ServerCredentials;
 export declare function createClientCredentials(caCertPath: string, clientCertPath: string, clientKeyPath: string): grpc.ChannelCredentials;
 export declare function applyAuthInterceptor<ReqT, ResT>(handler: grpc.handleUnaryCall<ReqT, ResT>, policy: PolicyFunc, fullMethod: string): grpc.handleUnaryCall<ReqT, ResT>;

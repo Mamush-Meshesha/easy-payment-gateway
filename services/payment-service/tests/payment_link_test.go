@@ -2,6 +2,7 @@ package tests
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -65,11 +66,11 @@ func TestEMVCoQRGenerator(t *testing.T) {
 func TestPaymentLinkLifecycle(t *testing.T) {
 	db := setupTestDB(t)
 	repo := repository.NewPaymentLinkRepository(db)
-	linkHandler := handlerhttp.NewPaymentLinkHandler(repo)
-
-	r := router.SetupRouter(&handlerhttp.PaymentHandler{}, linkHandler)
-
 	merchantID := uuid.Must(uuid.NewV7())
+	keys := keyValidator{"key-a": merchantID, "key-b": uuid.Must(uuid.NewV7())}
+	linkHandler := handlerhttp.NewPaymentLinkHandler(repo, keys)
+
+	r := router.SetupRouter(&handlerhttp.PaymentHandler{}, nil, linkHandler)
 
 	var createdLink domain.PaymentLink
 
@@ -87,7 +88,7 @@ func TestPaymentLinkLifecycle(t *testing.T) {
 
 		req, _ := http.NewRequest("POST", "/api/v1/payment-links", bytes.NewBuffer(bodyBytes))
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("X-Merchant-Id", merchantID.String())
+		req.Header.Set("X-API-Key", "key-a")
 
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, req)
@@ -121,8 +122,22 @@ func TestPaymentLinkLifecycle(t *testing.T) {
 	})
 
 	t.Run("DeactivatePaymentLink archives link and blocks public access", func(t *testing.T) {
+		// Another merchant cannot read or deactivate it.
+		for _, method := range []string{"GET", "PATCH"} {
+			path := "/api/v1/payment-links/" + createdLink.ID.String()
+			if method == "PATCH" {
+				path += "/deactivate"
+			}
+			other, _ := http.NewRequest(method, path, nil)
+			other.Header.Set("X-API-Key", "key-b")
+			wo := httptest.NewRecorder()
+			r.ServeHTTP(wo, other)
+			require.Equal(t, http.StatusNotFound, wo.Code, method)
+		}
+
 		// Deactivate
 		deactReq, _ := http.NewRequest("PATCH", "/api/v1/payment-links/"+createdLink.ID.String()+"/deactivate", nil)
+		deactReq.Header.Set("X-API-Key", "key-a")
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, deactReq)
 		require.Equal(t, http.StatusOK, w.Code)
@@ -155,4 +170,33 @@ func TestPaymentLinkLifecycle(t *testing.T) {
 		r.ServeHTTP(w, req)
 		assert.Equal(t, http.StatusGone, w.Code)
 	})
+}
+
+// keyValidator maps API keys to merchants.
+type keyValidator map[string]uuid.UUID
+
+func (k keyValidator) ValidateApiKey(_ context.Context, apiKey string) (bool, uuid.UUID, string, error) {
+	id, ok := k[apiKey]
+	return ok, id, "TEST", nil
+}
+
+func TestPaymentLinks_RequireAPIKey(t *testing.T) {
+	db := setupTestDB(t)
+	r := router.SetupRouter(&handlerhttp.PaymentHandler{}, nil, handlerhttp.NewPaymentLinkHandler(repository.NewPaymentLinkRepository(db), keyValidator{}))
+	body := []byte(`{"title":"x","amount":100,"currency":"ETB"}`)
+
+	for _, hdr := range []map[string]string{
+		{},                                  // nothing
+		{"X-Merchant-Id": uuid.NewString()}, // a merchant header is not authentication
+		{"X-API-Key": "unknown"},            // invalid key
+	} {
+		req, _ := http.NewRequest("POST", "/api/v1/payment-links", bytes.NewBuffer(body))
+		req.Header.Set("Content-Type", "application/json")
+		for k, v := range hdr {
+			req.Header.Set(k, v)
+		}
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		assert.Equal(t, http.StatusUnauthorized, w.Code, "headers %v", hdr)
+	}
 }

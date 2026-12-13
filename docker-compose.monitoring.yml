@@ -1,0 +1,71 @@
+# Metrics, alerts and the dashboard. Needs the stack's network and database.
+#   make monitoring
+# Secrets are files: the password of the database user `monitoring`
+# (infra/monitoring/role.sql) and the address alerts are posted to.
+name: payment-gateway-monitoring
+
+services:
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.21.1
+    restart: always
+    command: [--extend.query-path=/etc/queries.yml]
+    environment:
+      DATA_SOURCE_URI: ${MONITORING_DATABASE:-postgres:5432/payment_gateway?sslmode=disable}
+      DATA_SOURCE_USER: monitoring
+      DATA_SOURCE_PASS_FILE: /run/secrets/monitoring_password
+    volumes:
+      - ./infra/monitoring/queries.yml:/etc/queries.yml:ro
+    secrets: [monitoring_password]
+    networks: [stack]
+    mem_limit: 64m
+
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    restart: always
+    command: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.retention.time=90d]
+    volumes:
+      - ./infra/prometheus:/etc/prometheus:ro
+      - prometheus_data:/prometheus
+    ports: ["127.0.0.1:9090:9090"]
+    networks: [stack]
+    mem_limit: 512m
+
+  alertmanager:
+    image: prom/alertmanager:v0.35.1
+    restart: always
+    volumes:
+      - ./infra/monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    secrets: [alert_webhook]
+    ports: ["127.0.0.1:9093:9093"]
+    networks: [stack]
+    mem_limit: 64m
+
+  grafana:
+    image: grafana/grafana-oss:13.0.2
+    restart: always
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_password
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/provisioning/dashboards/corridors.json
+    volumes:
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana_data:/var/lib/grafana
+    secrets: [grafana_password]
+    ports: ["127.0.0.1:3030:3000"]
+    networks: [stack]
+    mem_limit: 512m
+
+secrets:
+  monitoring_password: {file: "${MONITORING_PASSWORD_FILE:?a file with the password of the database user monitoring}"}
+  alert_webhook: {file: "${ALERT_WEBHOOK_FILE:?a file with the address alerts are posted to}"}
+  grafana_password: {file: "${GRAFANA_PASSWORD_FILE:?a file with the password of the dashboard}"}
+
+networks:
+  stack:
+    external: true
+    name: ${STACK_NETWORK:-payment-gateway_payment_network}
+
+volumes:
+  prometheus_data:
+  grafana_data:

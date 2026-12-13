@@ -2,211 +2,86 @@ package service
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"payment-gateway/pricing-service/internal/domain"
-
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/mock"
 )
 
-// MockPricingRepository is a mock implementation of domain.PricingRepository
-type MockPricingRepository struct {
-	mock.Mock
+type fakeRepo struct {
+	price *domain.Price
+	err   error
+	got   struct {
+		merchant, corridor, currency, method string
+		volume                               int64
+	}
 }
 
-func (m *MockPricingRepository) GetProfileByMerchantID(ctx context.Context, merchantID string) (*domain.PricingProfile, error) {
-	args := m.Called(ctx, merchantID)
-	if args.Get(0) == nil {
-		return nil, args.Error(1)
-	}
-	return args.Get(0).(*domain.PricingProfile), args.Error(1)
+func (f *fakeRepo) FindPrice(_ context.Context, merchantID, corridorID, currency, method string, volume int64) (*domain.Price, error) {
+	f.got.merchant, f.got.corridor, f.got.currency, f.got.method, f.got.volume = merchantID, corridorID, currency, method, volume
+	return f.price, f.err
 }
 
-func (m *MockPricingRepository) CreateProfile(ctx context.Context, profile *domain.PricingProfile) error {
-	args := m.Called(ctx, profile)
-	return args.Error(0)
+func TestCalculateFee_IntegerMath(t *testing.T) {
+	cases := []struct {
+		name          string
+		amount        int64
+		bps, fixed    int64
+		fee, merchant int64
+	}{
+		{"2.9% + 30 of 10000", 10000, 290, 30, 320, 9680},
+		{"half rounds up: 1.5% of 100 = 1.5", 100, 150, 0, 2, 98},
+		{"below half rounds down: 1.5% of 99 = 1.485", 99, 150, 0, 1, 98},
+		{"fixed only", 5000, 0, 250, 250, 4750},
+		{"fee capped at amount", 20, 290, 30, 20, 0},
+		{"large amount, no overflow", 900_000_000_000_000, 290, 0, 26_100_000_000_000, 873_900_000_000_000},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e := NewPricingEngine(&fakeRepo{price: &domain.Price{ID: "p1", RateBps: tc.bps, FixedFee: tc.fixed}}, NewSettings(&memSettings{}))
+			r, err := e.CalculateFee(context.Background(), domain.CalculateFeeRequest{MerchantID: "m", Amount: tc.amount, Currency: "ETB"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if r.TotalFee != tc.fee || r.PlatformCut != tc.fee || r.MerchantCut != tc.merchant {
+				t.Fatalf("fee=%d platform=%d merchant=%d, want %d/%d", r.TotalFee, r.PlatformCut, r.MerchantCut, tc.fee, tc.merchant)
+			}
+		})
+	}
 }
 
-func (m *MockPricingRepository) UpdateProfile(ctx context.Context, profile *domain.PricingProfile) error {
-	args := m.Called(ctx, profile)
-	return args.Error(0)
+func TestCalculateFee_NoPriceRefuses(t *testing.T) {
+	e := NewPricingEngine(&fakeRepo{}, NewSettings(&memSettings{}))
+	_, err := e.CalculateFee(context.Background(), domain.CalculateFeeRequest{MerchantID: "m", Amount: 1000, Currency: "XOF"})
+	if !errors.Is(err, domain.ErrNoPrice) {
+		t.Fatalf("err = %v, want ErrNoPrice (no default fee)", err)
+	}
 }
 
-func TestPricingEngine_CalculateFee_NoProfile(t *testing.T) {
-	mockRepo := new(MockPricingRepository)
-	engine := NewPricingEngine(mockRepo)
-
-	ctx := context.Background()
-	merchantID := "no-profile-merchant"
-
-	// Return nil to simulate no profile existing
-	mockRepo.On("GetProfileByMerchantID", ctx, merchantID).Return(nil, nil)
-
-	req := domain.CalculateFeeRequest{
-		MerchantID:    merchantID,
-		PaymentMethod: "VISA",
-		Amount:        10000, // $100.00
-		Currency:      "USD",
+func TestCalculateFee_PassesScopeAndVolume(t *testing.T) {
+	repo := &fakeRepo{price: &domain.Price{ID: "p1", RateBps: 100}}
+	e := NewPricingEngine(repo, NewSettings(&memSettings{}))
+	_, err := e.CalculateFee(context.Background(), domain.CalculateFeeRequest{
+		MerchantID: "m1", Amount: 1000, Currency: " kes ", PaymentMethod: "mpesa", RollingVolume: 5_000_000,
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
-
-	resp, err := engine.CalculateFee(ctx, req)
-
-	assert.NoError(t, err)
-	assert.NotNil(t, resp)
-
-	// Default fee is 2.9% + $0.30 (30 cents)
-	// 10000 * 0.029 = 290
-	// 290 + 30 = 320
-	expectedFee := int64(320)
-	assert.Equal(t, expectedFee, resp.TotalFee)
-	assert.Equal(t, expectedFee, resp.PlatformCut)
-	assert.Equal(t, int64(10000)-expectedFee, resp.MerchantCut)
-	assert.Empty(t, resp.AppliedRules)
+	if repo.got.merchant != "m1" || repo.got.currency != "KES" || repo.got.method != "MPESA" || repo.got.volume != 5_000_000 {
+		t.Fatalf("lookup = %+v", repo.got)
+	}
 }
 
-func TestPricingEngine_CalculateFee_BaseProfile(t *testing.T) {
-	mockRepo := new(MockPricingRepository)
-	engine := NewPricingEngine(mockRepo)
-
-	ctx := context.Background()
-	merchantID := "base-profile-merchant"
-
-	// Base rate of 1.5% + $0.15
-	profile := &domain.PricingProfile{
-		ID:         "prof-1",
-		MerchantID: merchantID,
-		BaseRate:   0.015,
-		BaseFixed:  15,
-		Rules:      []domain.FeeRule{},
+func TestCalculateFee_InvalidRequests(t *testing.T) {
+	e := NewPricingEngine(&fakeRepo{price: &domain.Price{}}, NewSettings(&memSettings{}))
+	for _, req := range []domain.CalculateFeeRequest{
+		{Amount: 0, Currency: "ETB"},
+		{Amount: -5, Currency: "ETB"},
+		{Amount: 100, Currency: "ET"},
+		{Amount: 100, Currency: "ETB", RollingVolume: -1},
+	} {
+		if _, err := e.CalculateFee(context.Background(), req); !errors.Is(err, domain.ErrInvalidRequest) {
+			t.Errorf("%+v: err = %v, want ErrInvalidRequest", req, err)
+		}
 	}
-
-	mockRepo.On("GetProfileByMerchantID", ctx, merchantID).Return(profile, nil)
-
-	req := domain.CalculateFeeRequest{
-		MerchantID:    merchantID,
-		PaymentMethod: "MASTERCARD",
-		Amount:        10000, // $100.00
-		Currency:      "USD",
-	}
-
-	resp, err := engine.CalculateFee(ctx, req)
-
-	assert.NoError(t, err)
-	assert.NotNil(t, resp)
-
-	// 10000 * 0.015 = 150
-	// 150 + 15 = 165
-	expectedFee := int64(165)
-	assert.Equal(t, expectedFee, resp.TotalFee)
-	assert.Equal(t, int64(10000)-expectedFee, resp.MerchantCut)
-	assert.Empty(t, resp.AppliedRules)
-}
-
-func TestPricingEngine_CalculateFee_WithMethodRule(t *testing.T) {
-	mockRepo := new(MockPricingRepository)
-	engine := NewPricingEngine(mockRepo)
-
-	ctx := context.Background()
-	merchantID := "rule-merchant"
-
-	// Base rate of 1.5% + $0.15, but AMEX has a mixed override of 3.0% + $0.20
-	profile := &domain.PricingProfile{
-		ID:         "prof-1",
-		MerchantID: merchantID,
-		BaseRate:   0.015,
-		BaseFixed:  15,
-		Rules: []domain.FeeRule{
-			{
-				ID:             "rule-amex",
-				ProfileID:      "prof-1",
-				RuleType:       domain.FeeRuleTypeMixed,
-				ConditionField: "METHOD",
-				ConditionOp:    "EQUALS",
-				ConditionValue: "AMEX",
-				RateOverride:   0.03,
-				FixedOverride:  20,
-			},
-		},
-	}
-
-	mockRepo.On("GetProfileByMerchantID", ctx, merchantID).Return(profile, nil)
-
-	// Test case: AMEX (hits rule)
-	reqAmex := domain.CalculateFeeRequest{
-		MerchantID:    merchantID,
-		PaymentMethod: "AMEX",
-		Amount:        10000,
-	}
-
-	respAmex, err := engine.CalculateFee(ctx, reqAmex)
-	assert.NoError(t, err)
-
-	// 10000 * 0.03 = 300
-	// 300 + 20 = 320
-	expectedAmexFee := int64(320)
-	assert.Equal(t, expectedAmexFee, respAmex.TotalFee)
-	assert.Contains(t, respAmex.AppliedRules, "Rule ID: rule-amex")
-
-	// Test case: VISA (misses rule, uses base)
-	reqVisa := domain.CalculateFeeRequest{
-		MerchantID:    merchantID,
-		PaymentMethod: "VISA",
-		Amount:        10000,
-	}
-
-	respVisa, err := engine.CalculateFee(ctx, reqVisa)
-	assert.NoError(t, err)
-
-	// 10000 * 0.015 = 150
-	// 150 + 15 = 165
-	expectedVisaFee := int64(165)
-	assert.Equal(t, expectedVisaFee, respVisa.TotalFee)
-	assert.Empty(t, respVisa.AppliedRules)
-}
-
-func TestPricingEngine_CalculateFee_FeeCannotExceedAmount(t *testing.T) {
-	mockRepo := new(MockPricingRepository)
-	engine := NewPricingEngine(mockRepo)
-
-	ctx := context.Background()
-	merchantID := "micro-txn-merchant"
-
-	// Default fee is 2.9% + $0.30
-	mockRepo.On("GetProfileByMerchantID", ctx, merchantID).Return(nil, nil)
-
-	// Charge is only $0.25
-	req := domain.CalculateFeeRequest{
-		MerchantID:    merchantID,
-		PaymentMethod: "VISA",
-		Amount:        25,
-	}
-
-	resp, err := engine.CalculateFee(ctx, req)
-
-	assert.NoError(t, err)
-	// Base rate would be 25 * 0.029 = 0.725
-	// Total would be 0 + 30 = 30 cents, but charge is 25 cents.
-	assert.Equal(t, int64(25), resp.TotalFee)
-	assert.Equal(t, int64(0), resp.MerchantCut)
-}
-
-func TestPricingEngine_CalculateFee_RepositoryError(t *testing.T) {
-	mockRepo := new(MockPricingRepository)
-	engine := NewPricingEngine(mockRepo)
-
-	ctx := context.Background()
-	merchantID := "error-merchant"
-
-	mockRepo.On("GetProfileByMerchantID", ctx, merchantID).Return(nil, assert.AnError)
-
-	req := domain.CalculateFeeRequest{
-		MerchantID: merchantID,
-		Amount:     1000,
-	}
-
-	resp, err := engine.CalculateFee(ctx, req)
-	assert.Error(t, err)
-	assert.Nil(t, resp)
-	assert.Contains(t, err.Error(), "failed to fetch pricing profile")
 }

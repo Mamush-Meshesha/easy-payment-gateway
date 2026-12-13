@@ -69,26 +69,6 @@ func (e *RoutingEngine) LookupBIN(bin string) BINInfo {
 		}
 	}
 
-	// Domestic Ethiopian Mobile Wallet (Telebirr 09xx, 2519xx)
-	if strings.HasPrefix(clean, "09") || strings.HasPrefix(clean, "2519") || strings.HasPrefix(clean, "telebirr") {
-		return BINInfo{
-			Scheme:   CardScheme("telebirr_wallet"),
-			CardType: CardTypeDebit,
-			Country:  "ET",
-			Issuer:   "Ethio Telecom",
-		}
-	}
-
-	// Domestic Ethiopian Mobile Wallet (Safaricom M-PESA 07xx, 2517xx)
-	if strings.HasPrefix(clean, "07") || strings.HasPrefix(clean, "2517") || strings.HasPrefix(clean, "mpesa") {
-		return BINInfo{
-			Scheme:   CardScheme("mpesa_wallet"),
-			CardType: CardTypeDebit,
-			Country:  "ET",
-			Issuer:   "Safaricom Ethiopia",
-		}
-	}
-
 	// Visa
 	if strings.HasPrefix(clean, "4") {
 		return BINInfo{
@@ -180,11 +160,6 @@ func (e *RoutingEngine) DetermineOptimalRoute(bin, currency string, amount int64
 		fallbackProvider = "telebirr"
 		reason = "domestic_interbank_switch"
 		estimatedFee = 40 // 0.40
-	} else if binInfo.Scheme == CardScheme("mpesa_wallet") {
-		primaryProvider = "mpesa"
-		fallbackProvider = "telebirr"
-		reason = "safaricom_mobile_network"
-		estimatedFee = 50
 	} else {
 		// Domestic Mobile / Local ETB default
 		primaryProvider = "telebirr"

@@ -20,10 +20,20 @@ const _ = grpc.SupportPackageIsVersion9
 
 const (
 	LedgerService_RecordJournalEntry_FullMethodName           = "/ledger.LedgerService/RecordJournalEntry"
+	LedgerService_RecordCrossBorderEntry_FullMethodName       = "/ledger.LedgerService/RecordCrossBorderEntry"
+	LedgerService_RecordReturn_FullMethodName                 = "/ledger.LedgerService/RecordReturn"
+	LedgerService_ListFxPositions_FullMethodName              = "/ledger.LedgerService/ListFxPositions"
+	LedgerService_RecordFxTrade_FullMethodName                = "/ledger.LedgerService/RecordFxTrade"
+	LedgerService_ListPayables_FullMethodName                 = "/ledger.LedgerService/ListPayables"
+	LedgerService_PayPayable_FullMethodName                   = "/ledger.LedgerService/PayPayable"
 	LedgerService_GetLedgerEntriesByReferences_FullMethodName = "/ledger.LedgerService/GetLedgerEntriesByReferences"
+	LedgerService_RecordPartnerEntries_FullMethodName         = "/ledger.LedgerService/RecordPartnerEntries"
+	LedgerService_GetPartnerBalance_FullMethodName            = "/ledger.LedgerService/GetPartnerBalance"
 	LedgerService_ReserveFunds_FullMethodName                 = "/ledger.LedgerService/ReserveFunds"
 	LedgerService_ReleaseReservedFunds_FullMethodName         = "/ledger.LedgerService/ReleaseReservedFunds"
 	LedgerService_CompleteSettlement_FullMethodName           = "/ledger.LedgerService/CompleteSettlement"
+	LedgerService_GetMerchantStatement_FullMethodName         = "/ledger.LedgerService/GetMerchantStatement"
+	LedgerService_GetOrCreateMerchantAccount_FullMethodName   = "/ledger.LedgerService/GetOrCreateMerchantAccount"
 	LedgerService_GetLedgerBalances_FullMethodName            = "/ledger.LedgerService/GetLedgerBalances"
 	LedgerService_GetLedgerEntriesPaginated_FullMethodName    = "/ledger.LedgerService/GetLedgerEntriesPaginated"
 )
@@ -33,11 +43,35 @@ const (
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type LedgerServiceClient interface {
 	RecordJournalEntry(ctx context.Context, in *RecordJournalEntryRequest, opts ...grpc.CallOption) (*RecordJournalEntryResponse, error)
+	// RecordCrossBorderEntry posts a cross-border payment as two entries in one
+	// transaction, each balanced in its own currency, linked through FX_POSITION.
+	RecordCrossBorderEntry(ctx context.Context, in *RecordCrossBorderEntryRequest, opts ...grpc.CallOption) (*RecordCrossBorderEntryResponse, error)
+	// RecordReturn books a cross-border payment going back to its payer after the
+	// payout failed for good. Both steps are idempotent by payment.
+	RecordReturn(ctx context.Context, in *RecordReturnRequest, opts ...grpc.CallOption) (*RecordReturnResponse, error)
+	// ListFxPositions returns the FX_POSITION balance of every currency.
+	ListFxPositions(ctx context.Context, in *ListFxPositionsRequest, opts ...grpc.CallOption) (*ListFxPositionsResponse, error)
+	// RecordFxTrade books a currency exchange that treasury made at a bank. It
+	// brings the positions of both currencies back. Idempotent by trade_id.
+	RecordFxTrade(ctx context.Context, in *RecordFxTradeRequest, opts ...grpc.CallOption) (*RecordFxTradeResponse, error)
+	// ListPayables returns what the platform owes its partners (revenue shares)
+	// and the tax offices.
+	ListPayables(ctx context.Context, in *ListPayablesRequest, opts ...grpc.CallOption) (*ListPayablesResponse, error)
+	// PayPayable books a bank payment of such a debt. Idempotent by payment_id.
+	PayPayable(ctx context.Context, in *PayPayableRequest, opts ...grpc.CallOption) (*PayPayableResponse, error)
 	GetLedgerEntriesByReferences(ctx context.Context, in *GetLedgerEntriesRequest, opts ...grpc.CallOption) (*GetLedgerEntriesResponse, error)
+	// Books what partners' statements say, for reconciliation-service.
+	RecordPartnerEntries(ctx context.Context, in *RecordPartnerEntriesRequest, opts ...grpc.CallOption) (*RecordPartnerEntriesResponse, error)
+	GetPartnerBalance(ctx context.Context, in *GetPartnerBalanceRequest, opts ...grpc.CallOption) (*GetPartnerBalanceResponse, error)
 	// Settlement Financial Operations
 	ReserveFunds(ctx context.Context, in *ReserveFundsRequest, opts ...grpc.CallOption) (*ReserveFundsResponse, error)
 	ReleaseReservedFunds(ctx context.Context, in *ReleaseReservedFundsRequest, opts ...grpc.CallOption) (*ReleaseReservedFundsResponse, error)
 	CompleteSettlement(ctx context.Context, in *CompleteSettlementRequest, opts ...grpc.CallOption) (*CompleteSettlementResponse, error)
+	// GetMerchantStatement sums a merchant's ledger for a period, for settlement
+	// calculations and statements (settlement-service only).
+	GetMerchantStatement(ctx context.Context, in *GetMerchantStatementRequest, opts ...grpc.CallOption) (*GetMerchantStatementResponse, error)
+	// Merchant Account Management
+	GetOrCreateMerchantAccount(ctx context.Context, in *GetOrCreateMerchantAccountRequest, opts ...grpc.CallOption) (*GetOrCreateMerchantAccountResponse, error)
 	// BFF Read APIs — caller MUST provide valid RequestContext with merchant_id
 	GetLedgerBalances(ctx context.Context, in *GetLedgerBalancesRequest, opts ...grpc.CallOption) (*GetLedgerBalancesResponse, error)
 	GetLedgerEntriesPaginated(ctx context.Context, in *GetLedgerEntriesPaginatedRequest, opts ...grpc.CallOption) (*GetLedgerEntriesPaginatedResponse, error)
@@ -61,10 +95,90 @@ func (c *ledgerServiceClient) RecordJournalEntry(ctx context.Context, in *Record
 	return out, nil
 }
 
+func (c *ledgerServiceClient) RecordCrossBorderEntry(ctx context.Context, in *RecordCrossBorderEntryRequest, opts ...grpc.CallOption) (*RecordCrossBorderEntryResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RecordCrossBorderEntryResponse)
+	err := c.cc.Invoke(ctx, LedgerService_RecordCrossBorderEntry_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *ledgerServiceClient) RecordReturn(ctx context.Context, in *RecordReturnRequest, opts ...grpc.CallOption) (*RecordReturnResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RecordReturnResponse)
+	err := c.cc.Invoke(ctx, LedgerService_RecordReturn_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *ledgerServiceClient) ListFxPositions(ctx context.Context, in *ListFxPositionsRequest, opts ...grpc.CallOption) (*ListFxPositionsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListFxPositionsResponse)
+	err := c.cc.Invoke(ctx, LedgerService_ListFxPositions_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *ledgerServiceClient) RecordFxTrade(ctx context.Context, in *RecordFxTradeRequest, opts ...grpc.CallOption) (*RecordFxTradeResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RecordFxTradeResponse)
+	err := c.cc.Invoke(ctx, LedgerService_RecordFxTrade_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *ledgerServiceClient) ListPayables(ctx context.Context, in *ListPayablesRequest, opts ...grpc.CallOption) (*ListPayablesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListPayablesResponse)
+	err := c.cc.Invoke(ctx, LedgerService_ListPayables_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *ledgerServiceClient) PayPayable(ctx context.Context, in *PayPayableRequest, opts ...grpc.CallOption) (*PayPayableResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PayPayableResponse)
+	err := c.cc.Invoke(ctx, LedgerService_PayPayable_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *ledgerServiceClient) GetLedgerEntriesByReferences(ctx context.Context, in *GetLedgerEntriesRequest, opts ...grpc.CallOption) (*GetLedgerEntriesResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GetLedgerEntriesResponse)
 	err := c.cc.Invoke(ctx, LedgerService_GetLedgerEntriesByReferences_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *ledgerServiceClient) RecordPartnerEntries(ctx context.Context, in *RecordPartnerEntriesRequest, opts ...grpc.CallOption) (*RecordPartnerEntriesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RecordPartnerEntriesResponse)
+	err := c.cc.Invoke(ctx, LedgerService_RecordPartnerEntries_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *ledgerServiceClient) GetPartnerBalance(ctx context.Context, in *GetPartnerBalanceRequest, opts ...grpc.CallOption) (*GetPartnerBalanceResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetPartnerBalanceResponse)
+	err := c.cc.Invoke(ctx, LedgerService_GetPartnerBalance_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -101,6 +215,26 @@ func (c *ledgerServiceClient) CompleteSettlement(ctx context.Context, in *Comple
 	return out, nil
 }
 
+func (c *ledgerServiceClient) GetMerchantStatement(ctx context.Context, in *GetMerchantStatementRequest, opts ...grpc.CallOption) (*GetMerchantStatementResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetMerchantStatementResponse)
+	err := c.cc.Invoke(ctx, LedgerService_GetMerchantStatement_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *ledgerServiceClient) GetOrCreateMerchantAccount(ctx context.Context, in *GetOrCreateMerchantAccountRequest, opts ...grpc.CallOption) (*GetOrCreateMerchantAccountResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetOrCreateMerchantAccountResponse)
+	err := c.cc.Invoke(ctx, LedgerService_GetOrCreateMerchantAccount_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *ledgerServiceClient) GetLedgerBalances(ctx context.Context, in *GetLedgerBalancesRequest, opts ...grpc.CallOption) (*GetLedgerBalancesResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GetLedgerBalancesResponse)
@@ -126,11 +260,35 @@ func (c *ledgerServiceClient) GetLedgerEntriesPaginated(ctx context.Context, in 
 // for forward compatibility.
 type LedgerServiceServer interface {
 	RecordJournalEntry(context.Context, *RecordJournalEntryRequest) (*RecordJournalEntryResponse, error)
+	// RecordCrossBorderEntry posts a cross-border payment as two entries in one
+	// transaction, each balanced in its own currency, linked through FX_POSITION.
+	RecordCrossBorderEntry(context.Context, *RecordCrossBorderEntryRequest) (*RecordCrossBorderEntryResponse, error)
+	// RecordReturn books a cross-border payment going back to its payer after the
+	// payout failed for good. Both steps are idempotent by payment.
+	RecordReturn(context.Context, *RecordReturnRequest) (*RecordReturnResponse, error)
+	// ListFxPositions returns the FX_POSITION balance of every currency.
+	ListFxPositions(context.Context, *ListFxPositionsRequest) (*ListFxPositionsResponse, error)
+	// RecordFxTrade books a currency exchange that treasury made at a bank. It
+	// brings the positions of both currencies back. Idempotent by trade_id.
+	RecordFxTrade(context.Context, *RecordFxTradeRequest) (*RecordFxTradeResponse, error)
+	// ListPayables returns what the platform owes its partners (revenue shares)
+	// and the tax offices.
+	ListPayables(context.Context, *ListPayablesRequest) (*ListPayablesResponse, error)
+	// PayPayable books a bank payment of such a debt. Idempotent by payment_id.
+	PayPayable(context.Context, *PayPayableRequest) (*PayPayableResponse, error)
 	GetLedgerEntriesByReferences(context.Context, *GetLedgerEntriesRequest) (*GetLedgerEntriesResponse, error)
+	// Books what partners' statements say, for reconciliation-service.
+	RecordPartnerEntries(context.Context, *RecordPartnerEntriesRequest) (*RecordPartnerEntriesResponse, error)
+	GetPartnerBalance(context.Context, *GetPartnerBalanceRequest) (*GetPartnerBalanceResponse, error)
 	// Settlement Financial Operations
 	ReserveFunds(context.Context, *ReserveFundsRequest) (*ReserveFundsResponse, error)
 	ReleaseReservedFunds(context.Context, *ReleaseReservedFundsRequest) (*ReleaseReservedFundsResponse, error)
 	CompleteSettlement(context.Context, *CompleteSettlementRequest) (*CompleteSettlementResponse, error)
+	// GetMerchantStatement sums a merchant's ledger for a period, for settlement
+	// calculations and statements (settlement-service only).
+	GetMerchantStatement(context.Context, *GetMerchantStatementRequest) (*GetMerchantStatementResponse, error)
+	// Merchant Account Management
+	GetOrCreateMerchantAccount(context.Context, *GetOrCreateMerchantAccountRequest) (*GetOrCreateMerchantAccountResponse, error)
 	// BFF Read APIs — caller MUST provide valid RequestContext with merchant_id
 	GetLedgerBalances(context.Context, *GetLedgerBalancesRequest) (*GetLedgerBalancesResponse, error)
 	GetLedgerEntriesPaginated(context.Context, *GetLedgerEntriesPaginatedRequest) (*GetLedgerEntriesPaginatedResponse, error)
@@ -147,8 +305,32 @@ type UnimplementedLedgerServiceServer struct{}
 func (UnimplementedLedgerServiceServer) RecordJournalEntry(context.Context, *RecordJournalEntryRequest) (*RecordJournalEntryResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method RecordJournalEntry not implemented")
 }
+func (UnimplementedLedgerServiceServer) RecordCrossBorderEntry(context.Context, *RecordCrossBorderEntryRequest) (*RecordCrossBorderEntryResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method RecordCrossBorderEntry not implemented")
+}
+func (UnimplementedLedgerServiceServer) RecordReturn(context.Context, *RecordReturnRequest) (*RecordReturnResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method RecordReturn not implemented")
+}
+func (UnimplementedLedgerServiceServer) ListFxPositions(context.Context, *ListFxPositionsRequest) (*ListFxPositionsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListFxPositions not implemented")
+}
+func (UnimplementedLedgerServiceServer) RecordFxTrade(context.Context, *RecordFxTradeRequest) (*RecordFxTradeResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method RecordFxTrade not implemented")
+}
+func (UnimplementedLedgerServiceServer) ListPayables(context.Context, *ListPayablesRequest) (*ListPayablesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListPayables not implemented")
+}
+func (UnimplementedLedgerServiceServer) PayPayable(context.Context, *PayPayableRequest) (*PayPayableResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method PayPayable not implemented")
+}
 func (UnimplementedLedgerServiceServer) GetLedgerEntriesByReferences(context.Context, *GetLedgerEntriesRequest) (*GetLedgerEntriesResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetLedgerEntriesByReferences not implemented")
+}
+func (UnimplementedLedgerServiceServer) RecordPartnerEntries(context.Context, *RecordPartnerEntriesRequest) (*RecordPartnerEntriesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method RecordPartnerEntries not implemented")
+}
+func (UnimplementedLedgerServiceServer) GetPartnerBalance(context.Context, *GetPartnerBalanceRequest) (*GetPartnerBalanceResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetPartnerBalance not implemented")
 }
 func (UnimplementedLedgerServiceServer) ReserveFunds(context.Context, *ReserveFundsRequest) (*ReserveFundsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ReserveFunds not implemented")
@@ -158,6 +340,12 @@ func (UnimplementedLedgerServiceServer) ReleaseReservedFunds(context.Context, *R
 }
 func (UnimplementedLedgerServiceServer) CompleteSettlement(context.Context, *CompleteSettlementRequest) (*CompleteSettlementResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CompleteSettlement not implemented")
+}
+func (UnimplementedLedgerServiceServer) GetMerchantStatement(context.Context, *GetMerchantStatementRequest) (*GetMerchantStatementResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetMerchantStatement not implemented")
+}
+func (UnimplementedLedgerServiceServer) GetOrCreateMerchantAccount(context.Context, *GetOrCreateMerchantAccountRequest) (*GetOrCreateMerchantAccountResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetOrCreateMerchantAccount not implemented")
 }
 func (UnimplementedLedgerServiceServer) GetLedgerBalances(context.Context, *GetLedgerBalancesRequest) (*GetLedgerBalancesResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetLedgerBalances not implemented")
@@ -204,6 +392,114 @@ func _LedgerService_RecordJournalEntry_Handler(srv interface{}, ctx context.Cont
 	return interceptor(ctx, in, info, handler)
 }
 
+func _LedgerService_RecordCrossBorderEntry_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RecordCrossBorderEntryRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(LedgerServiceServer).RecordCrossBorderEntry(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: LedgerService_RecordCrossBorderEntry_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(LedgerServiceServer).RecordCrossBorderEntry(ctx, req.(*RecordCrossBorderEntryRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _LedgerService_RecordReturn_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RecordReturnRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(LedgerServiceServer).RecordReturn(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: LedgerService_RecordReturn_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(LedgerServiceServer).RecordReturn(ctx, req.(*RecordReturnRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _LedgerService_ListFxPositions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListFxPositionsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(LedgerServiceServer).ListFxPositions(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: LedgerService_ListFxPositions_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(LedgerServiceServer).ListFxPositions(ctx, req.(*ListFxPositionsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _LedgerService_RecordFxTrade_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RecordFxTradeRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(LedgerServiceServer).RecordFxTrade(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: LedgerService_RecordFxTrade_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(LedgerServiceServer).RecordFxTrade(ctx, req.(*RecordFxTradeRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _LedgerService_ListPayables_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListPayablesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(LedgerServiceServer).ListPayables(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: LedgerService_ListPayables_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(LedgerServiceServer).ListPayables(ctx, req.(*ListPayablesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _LedgerService_PayPayable_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PayPayableRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(LedgerServiceServer).PayPayable(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: LedgerService_PayPayable_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(LedgerServiceServer).PayPayable(ctx, req.(*PayPayableRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _LedgerService_GetLedgerEntriesByReferences_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GetLedgerEntriesRequest)
 	if err := dec(in); err != nil {
@@ -218,6 +514,42 @@ func _LedgerService_GetLedgerEntriesByReferences_Handler(srv interface{}, ctx co
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(LedgerServiceServer).GetLedgerEntriesByReferences(ctx, req.(*GetLedgerEntriesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _LedgerService_RecordPartnerEntries_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RecordPartnerEntriesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(LedgerServiceServer).RecordPartnerEntries(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: LedgerService_RecordPartnerEntries_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(LedgerServiceServer).RecordPartnerEntries(ctx, req.(*RecordPartnerEntriesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _LedgerService_GetPartnerBalance_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetPartnerBalanceRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(LedgerServiceServer).GetPartnerBalance(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: LedgerService_GetPartnerBalance_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(LedgerServiceServer).GetPartnerBalance(ctx, req.(*GetPartnerBalanceRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -276,6 +608,42 @@ func _LedgerService_CompleteSettlement_Handler(srv interface{}, ctx context.Cont
 	return interceptor(ctx, in, info, handler)
 }
 
+func _LedgerService_GetMerchantStatement_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetMerchantStatementRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(LedgerServiceServer).GetMerchantStatement(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: LedgerService_GetMerchantStatement_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(LedgerServiceServer).GetMerchantStatement(ctx, req.(*GetMerchantStatementRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _LedgerService_GetOrCreateMerchantAccount_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetOrCreateMerchantAccountRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(LedgerServiceServer).GetOrCreateMerchantAccount(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: LedgerService_GetOrCreateMerchantAccount_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(LedgerServiceServer).GetOrCreateMerchantAccount(ctx, req.(*GetOrCreateMerchantAccountRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _LedgerService_GetLedgerBalances_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GetLedgerBalancesRequest)
 	if err := dec(in); err != nil {
@@ -324,8 +692,40 @@ var LedgerService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _LedgerService_RecordJournalEntry_Handler,
 		},
 		{
+			MethodName: "RecordCrossBorderEntry",
+			Handler:    _LedgerService_RecordCrossBorderEntry_Handler,
+		},
+		{
+			MethodName: "RecordReturn",
+			Handler:    _LedgerService_RecordReturn_Handler,
+		},
+		{
+			MethodName: "ListFxPositions",
+			Handler:    _LedgerService_ListFxPositions_Handler,
+		},
+		{
+			MethodName: "RecordFxTrade",
+			Handler:    _LedgerService_RecordFxTrade_Handler,
+		},
+		{
+			MethodName: "ListPayables",
+			Handler:    _LedgerService_ListPayables_Handler,
+		},
+		{
+			MethodName: "PayPayable",
+			Handler:    _LedgerService_PayPayable_Handler,
+		},
+		{
 			MethodName: "GetLedgerEntriesByReferences",
 			Handler:    _LedgerService_GetLedgerEntriesByReferences_Handler,
+		},
+		{
+			MethodName: "RecordPartnerEntries",
+			Handler:    _LedgerService_RecordPartnerEntries_Handler,
+		},
+		{
+			MethodName: "GetPartnerBalance",
+			Handler:    _LedgerService_GetPartnerBalance_Handler,
 		},
 		{
 			MethodName: "ReserveFunds",
@@ -338,6 +738,14 @@ var LedgerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CompleteSettlement",
 			Handler:    _LedgerService_CompleteSettlement_Handler,
+		},
+		{
+			MethodName: "GetMerchantStatement",
+			Handler:    _LedgerService_GetMerchantStatement_Handler,
+		},
+		{
+			MethodName: "GetOrCreateMerchantAccount",
+			Handler:    _LedgerService_GetOrCreateMerchantAccount_Handler,
 		},
 		{
 			MethodName: "GetLedgerBalances",

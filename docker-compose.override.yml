@@ -1,117 +1,222 @@
-version: '3.8'
+# Dev mode: code changes reload in seconds, no image rebuilds.
+#   make dev-up                          # whole stack in dev mode
+#   make dev-restart s=merchant-service  # after a Prisma schema or package change
+# Node services run their mounted src with `node --watch` (scripts/dev/ts-register.js, no type check:
+# run tsc separately for type errors). Go services rebuild into a cached volume and
+# restart on change (scripts/dev/go-watch.sh). Images are only needed for
+# node_modules: rebuild one (scripts/build-images.sh <svc>) only after a dependency change.
 
-# This override file enables Hot Reloading for all services.
-# When you run `docker compose up`, Docker merges this with docker-compose.yml.
+x-node-watch: &node-watch ["node", "--watch", "-r", "/app/scripts/dev/ts-register.js", "src/app.ts"]
+
+x-go-dev: &go-dev
+  image: golang:alpine
+  command: ["/app/scripts/dev/go-watch.sh"]
+  environment:
+    GOFLAGS: -buildvcs=false
 
 services:
-  # ==========================================
-  # Node.js TypeScript Services (nodemon)
-  # ==========================================
   auth-service:
     volumes:
-      - ./services/auth-service/src:/app/services/auth-service/src
-      - ./packages:/app/packages
-    command: ["npx", "nodemon", "--watch", "src", "--ext", "ts", "--exec", "ts-node", "src/app.ts"]
-    
-  merchant-service:
-    volumes:
-      - ./services/merchant-service/src:/app/services/merchant-service/src
-      - ./packages:/app/packages
-    environment:
-      - NODE_PATH=/app/services/merchant-service/node_modules
-    command: ["npx", "nodemon", "--watch", "src", "--ext", "ts", "--exec", "ts-node", "src/app.ts"]
-    
-  notification-service:
-    volumes:
-      - ./services/notification-service/src:/app/services/notification-service/src
-      - ./packages:/app/packages
-    command: ["npx", "nodemon", "--watch", "src", "--ext", "ts", "--exec", "ts-node", "src/app.ts"]
-
-  reporting-service:
-    volumes:
-      - ./services/reporting-service/src:/app/services/reporting-service/src
-      - ./packages:/app/packages
-    command: ["npx", "nodemon", "--watch", "src", "--ext", "ts", "--exec", "ts-node", "src/app.ts"]
+      - ./services/auth-service/src:/app/services/auth-service/src:ro
+      - ./packages:/app/packages:ro
+      - ./scripts/dev:/app/scripts/dev:ro
+    command: *node-watch
 
   admin-service:
     volumes:
-      - ./services/admin-service/src:/app/services/admin-service/src
-      - ./packages:/app/packages
-    command: ["npx", "nodemon", "--watch", "src", "--ext", "ts", "--exec", "ts-node", "src/app.ts"]
+      - ./services/admin-service/src:/app/services/admin-service/src:ro
+      - ./packages:/app/packages:ro
+      - ./scripts/dev:/app/scripts/dev:ro
+    command: *node-watch
 
   dashboard-service:
     volumes:
-      - ./services/dashboard-service/src:/app/services/dashboard-service/src
-      - ./packages:/app/packages
-    command: ["npx", "nodemon", "--watch", "src", "--ext", "ts", "--exec", "ts-node", "src/app.ts"]
+      - ./services/dashboard-service/src:/app/services/dashboard-service/src:ro
+      - ./packages:/app/packages:ro
+      - ./scripts/dev:/app/scripts/dev:ro
+    command: *node-watch
 
-  # ==========================================
-  # Go Lang Services
-  # (Bypasses Dockerfile multi-stage build)
-  # ==========================================
-  payment-service:
-    image: golang:alpine
-    working_dir: /app/services/payment-service
+  merchant-service:
+    volumes:
+      - ./services/merchant-service/src:/app/services/merchant-service/src:ro
+      - ./services/merchant-service/prisma:/app/services/merchant-service/prisma:ro
+      - ./packages:/app/packages:ro
+      - ./scripts/dev:/app/scripts/dev:ro
+    command: ["sh", "-c", "export DATABASE_URL=\"$${DATABASE_URL}&schema=merchant\" && npx prisma db push && exec node --watch -r /app/scripts/dev/ts-register.js src/app.ts"]
+
+  notification-service:
+    volumes:
+      - ./services/notification-service/src:/app/services/notification-service/src:ro
+      - ./services/notification-service/prisma:/app/services/notification-service/prisma:ro
+      - ./packages:/app/packages:ro
+      - ./scripts/dev:/app/scripts/dev:ro
+    command: ["sh", "-c", "export DATABASE_URL=\"$${DATABASE_URL}&schema=notification\" && npx prisma db push && exec node --watch -r /app/scripts/dev/ts-register.js src/app.ts"]
+
+  reporting-service:
+    volumes:
+      - ./services/reporting-service/src:/app/services/reporting-service/src:ro
+      - ./services/reporting-service/prisma:/app/services/reporting-service/prisma:ro
+      - ./packages:/app/packages:ro
+      - ./scripts/dev:/app/scripts/dev:ro
+    command: ["sh", "-c", "export DATABASE_URL=\"$${DATABASE_URL}&schema=reporting\" && npx prisma db push && exec node --watch -r /app/scripts/dev/ts-register.js src/app.ts"]
+
+  billing-service:
+    <<: *go-dev
+    build: !reset null
+    working_dir: /app/services/billing-service
     volumes:
       - .:/app
       - go_mod_cache:/go/pkg/mod
-    command: ["sh", "-c", "go run ./cmd/server"]
+      - go_build_cache:/root/.cache/go-build
 
-  transaction-service:
-    image: golang:alpine
-    working_dir: /app/services/transaction-service
+  dispute-service:
+    <<: *go-dev
+    build: !reset null
+    working_dir: /app/services/dispute-service
     volumes:
       - .:/app
       - go_mod_cache:/go/pkg/mod
-    command: ["sh", "-c", "go run ./cmd/server"]
+      - go_build_cache:/root/.cache/go-build
 
-  provider-service:
-    image: golang:alpine
-    working_dir: /app/services/provider-service
+  compliance-service:
+    <<: *go-dev
+    build: !reset null
+    working_dir: /app/services/compliance-service
     volumes:
       - .:/app
       - go_mod_cache:/go/pkg/mod
-    command: ["sh", "-c", "go run ./cmd/server"]
+      - go_build_cache:/root/.cache/go-build
 
-  webhook-service:
-    image: golang:alpine
-    working_dir: /app/services/webhook-service
+  liquidity-service:
+    <<: *go-dev
+    build: !reset null
+    working_dir: /app/services/liquidity-service
     volumes:
       - .:/app
       - go_mod_cache:/go/pkg/mod
-    command: ["sh", "-c", "go run ./cmd/server"]
+      - go_build_cache:/root/.cache/go-build
+
+  fx-service:
+    <<: *go-dev
+    build: !reset null
+    working_dir: /app/services/fx-service
+    volumes:
+      - .:/app
+      - go_mod_cache:/go/pkg/mod
+      - go_build_cache:/root/.cache/go-build
 
   ledger-service:
-    image: golang:alpine
+    <<: *go-dev
+    build: !reset null
     working_dir: /app/services/ledger-service
     volumes:
       - .:/app
       - go_mod_cache:/go/pkg/mod
-    command: ["sh", "-c", "go run ./cmd/server"]
+      - go_build_cache:/root/.cache/go-build
 
-  risk-service:
-    image: golang:alpine
-    working_dir: /app/services/risk-service
+  payment-service:
+    <<: *go-dev
+    build: !reset null
+    working_dir: /app/services/payment-service
     volumes:
       - .:/app
       - go_mod_cache:/go/pkg/mod
-    command: ["sh", "-c", "go run ./cmd/server"]
+      - go_build_cache:/root/.cache/go-build
+
+  pricing-service:
+    <<: *go-dev
+    build: !reset null
+    working_dir: /app/services/pricing-service
+    volumes:
+      - .:/app
+      - go_mod_cache:/go/pkg/mod
+      - go_build_cache:/root/.cache/go-build
+
+  provider-service:
+    <<: *go-dev
+    build: !reset null
+    working_dir: /app/services/provider-service
+    volumes:
+      - .:/app
+      - go_mod_cache:/go/pkg/mod
+      - go_build_cache:/root/.cache/go-build
 
   reconciliation-service:
-    image: golang:alpine
+    <<: *go-dev
+    build: !reset null
     working_dir: /app/services/reconciliation-service
     volumes:
       - .:/app
       - go_mod_cache:/go/pkg/mod
-    command: ["sh", "-c", "go run ./cmd/server"]
+      - go_build_cache:/root/.cache/go-build
+
+  risk-service:
+    <<: *go-dev
+    build: !reset null
+    working_dir: /app/services/risk-service
+    volumes:
+      - .:/app
+      - go_mod_cache:/go/pkg/mod
+      - go_build_cache:/root/.cache/go-build
+
+  routing-service:
+    <<: *go-dev
+    build: !reset null
+    working_dir: /app/services/routing-service
+    volumes:
+      - .:/app
+      - go_mod_cache:/go/pkg/mod
+      - go_build_cache:/root/.cache/go-build
 
   settlement-service:
-    image: golang:alpine
+    <<: *go-dev
+    build: !reset null
     working_dir: /app/services/settlement-service
     volumes:
       - .:/app
       - go_mod_cache:/go/pkg/mod
-    command: ["sh", "-c", "go run ./cmd/server"]
+      - go_build_cache:/root/.cache/go-build
+
+  transaction-service:
+    <<: *go-dev
+    build: !reset null
+    working_dir: /app/services/transaction-service
+    volumes:
+      - .:/app
+      - go_mod_cache:/go/pkg/mod
+      - go_build_cache:/root/.cache/go-build
+
+  webhook-service:
+    <<: *go-dev
+    build: !reset null
+    working_dir: /app/services/webhook-service
+    volumes:
+      - .:/app
+      - go_mod_cache:/go/pkg/mod
+      - go_build_cache:/root/.cache/go-build
+
+  # The current schema, not the one in an older image, and never a change that loses data.
+  migrate-auth:
+    volumes:
+      - ./services/auth-service/prisma:/app/services/auth-service/prisma:ro
+    command: ["npx", "prisma", "db", "push", "--skip-generate"]
+  migrate-merchant:
+    volumes:
+      - ./services/merchant-service/prisma:/app/services/merchant-service/prisma:ro
+    command: ["npx", "prisma", "db", "push", "--skip-generate"]
+  migrate-admin:
+    volumes:
+      - ./services/admin-service/prisma:/app/services/admin-service/prisma:ro
+    command: ["npx", "prisma", "db", "push", "--skip-generate"]
+  migrate-notification:
+    volumes:
+      - ./services/notification-service/prisma:/app/services/notification-service/prisma:ro
+    command: ["npx", "prisma", "db", "push", "--skip-generate"]
+  migrate-reporting:
+    volumes:
+      - ./services/reporting-service/prisma:/app/services/reporting-service/prisma:ro
+    command: ["npx", "prisma", "db", "push", "--skip-generate"]
 
 volumes:
   go_mod_cache:
+  go_build_cache:

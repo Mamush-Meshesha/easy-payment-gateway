@@ -2,46 +2,40 @@ package integration
 
 import (
 	"context"
-	"fmt"
 	"log"
 
-	"github.com/google/uuid"
 	"payment-gateway/provider-service/internal/domain"
 )
 
-// CardAcquiringAdapter interfaces with card networks (Visa, Mastercard, EthSwitch)
-// to authorize and capture vaulted card payments.
+// CardAcquiringAdapter is a placeholder for a card acquirer (Visa, Mastercard,
+// EthSwitch). No acquirer is integrated yet, so every LIVE call is refused:
+// returning SUCCESS here would credit merchants for money that never moved.
+// TEST payments never reach this adapter (provider service uses the mock).
 type CardAcquiringAdapter struct {
+	noCallbacks
 	acquirerName string
 }
 
 func NewCardAcquiringAdapter(acquirerName string) domain.ProviderAdapter {
-	if acquirerName == "" {
-		acquirerName = "GlobalCardAcquirer"
-	}
 	return &CardAcquiringAdapter{acquirerName: acquirerName}
 }
 
-func (a *CardAcquiringAdapter) InitiatePayment(ctx context.Context, paymentID string, amount int64, currency string, environment string) (string, error) {
-	log.Printf("[%s] Authorizing Card Payment: ID=%s, Amount=%d, Currency=%s (Env: %s)",
-		a.acquirerName, paymentID, amount, currency, environment)
-
-	// Amount validation
-	if amount <= 0 {
-		return "FAILED", fmt.Errorf("invalid card charge amount: %d", amount)
-	}
-
-	// In production, this calls Visa Direct / CyberSource / Stripe Acquiring API
-	// using the detokenized PAN from vault-service over mTLS.
-	authCode := fmt.Sprintf("AUTH_%s", uuid.New().String()[:8])
-	log.Printf("[%s] Authorization successful for Payment %s: AuthCode=%s", a.acquirerName, paymentID, authCode)
-
-	return "SUCCESS", nil
+func (a *CardAcquiringAdapter) Collect(ctx context.Context, req domain.CollectRequest) (domain.Result, error) {
+	log.Printf("[%s] refused card payment %s: acquirer not integrated", a.acquirerName, req.Ref)
+	return failed(domain.ErrProviderNotIntegrated)
 }
 
-func (a *CardAcquiringAdapter) InitiateRefund(ctx context.Context, refundID string, amount int64, currency string, environment string) (string, error) {
-	log.Printf("[%s] Card Refund Issued: RefundID=%s, Amount=%d %s",
-		a.acquirerName, refundID, amount, currency)
-
-	return "SUCCESS", nil
+func (a *CardAcquiringAdapter) Payout(ctx context.Context, req domain.PayoutRequest) (domain.Result, error) {
+	return failed(domain.ErrProviderNotIntegrated)
 }
+
+func (a *CardAcquiringAdapter) Refund(ctx context.Context, req domain.RefundRequest) (domain.Result, error) {
+	log.Printf("[%s] refused card refund %s: acquirer not integrated", a.acquirerName, req.Ref)
+	return failed(domain.ErrProviderNotIntegrated)
+}
+
+func (a *CardAcquiringAdapter) QueryStatus(ctx context.Context, req domain.QueryRequest) (domain.Result, error) {
+	return unknown(domain.ErrProviderNotIntegrated)
+}
+
+func (a *CardAcquiringAdapter) Capabilities() domain.Capabilities { return domain.Capabilities{} }

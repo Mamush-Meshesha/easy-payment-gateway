@@ -1,3 +1,7 @@
+# PLANNED — heuristic stub, not a trained model. risk-service calls it only when
+# RISK_ML_ADDR is set; leave that unset outside local experiments. Its scores
+# (e.g. +0.40 for any IP outside 192.168.x) are placeholders and would challenge
+# real customers.
 import sys
 import os
 import time

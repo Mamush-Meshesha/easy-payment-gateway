@@ -6,16 +6,53 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"io"
+	"log"
+	"os"
+	"sync"
 )
 
-// In a real production system, this would be AWS KMS or HashiCorp Vault.
-// For this enterprise local cluster, we use AES-GCM with a statically generated key.
-var mockMasterKey = []byte("paymentgateway32byteaessupersecu") // 32 bytes for AES-256
+var (
+	masterKeyOnce sync.Once
+	masterKey     []byte
+)
+
+// getMasterKey retrieves the AES-256 master key from environment variables.
+// In production or staging, VAULT_MASTER_KEY is strictly required.
+func getMasterKey() ([]byte, error) {
+	var initErr error
+	masterKeyOnce.Do(func() {
+		raw := os.Getenv("VAULT_MASTER_KEY")
+		if raw == "" {
+			env := os.Getenv("ENV")
+			if env == "production" || env == "staging" {
+				initErr = errors.New("FATAL: VAULT_MASTER_KEY environment variable is required in production/staging")
+				return
+			}
+			log.Println("WARNING: VAULT_MASTER_KEY not set. Using ephemeral dev key for local environment.")
+			raw = "paymentgateway32byteaessupersecu"
+		}
+		if len(raw) != 32 {
+			initErr = fmt.Errorf("VAULT_MASTER_KEY must be exactly 32 bytes for AES-256 (got %d bytes)", len(raw))
+			return
+		}
+		masterKey = []byte(raw)
+	})
+	if initErr != nil {
+		return nil, initErr
+	}
+	return masterKey, nil
+}
 
 // Encrypt encrypts a plaintext string and returns a base64 encoded ciphertext
 func Encrypt(plaintext string) (string, error) {
-	block, err := aes.NewCipher(mockMasterKey)
+	key, err := getMasterKey()
+	if err != nil {
+		return "", err
+	}
+
+	block, err := aes.NewCipher(key)
 	if err != nil {
 		return "", err
 	}
@@ -41,7 +78,12 @@ func Decrypt(encoded string) (string, error) {
 		return "", err
 	}
 
-	block, err := aes.NewCipher(mockMasterKey)
+	key, err := getMasterKey()
+	if err != nil {
+		return "", err
+	}
+
+	block, err := aes.NewCipher(key)
 	if err != nil {
 		return "", err
 	}

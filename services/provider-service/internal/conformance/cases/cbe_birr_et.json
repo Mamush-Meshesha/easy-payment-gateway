@@ -1,0 +1,87 @@
+{
+  "provider": "cbebirr",
+  "scheme": "cbe_birr_et",
+  "country": "ET",
+  "currency": "ETB",
+  "config": {
+    "PROVIDERS_ENABLED": "cbebirr",
+    "CBE_BIRR_BASE_URL": "{{base}}",
+    "CBE_BIRR_APP_ID": "kit",
+    "CBE_BIRR_APP_KEY": "kit",
+    "CBE_BIRR_SHORT_CODE": "1",
+    "CBE_BIRR_SECRET_KEY": "kit",
+    "CBE_BIRR_NOTIFY_URL": "https://gateway.example/api/v1/payments/callbacks/cbebirr"
+  },
+  "common": [],
+  "cases": {
+    "collect_success": {
+      "recordedAt": "",
+      "amount": 3000,
+      "http": [
+        {
+          "path": "/api/v1/cbebirr/payment",
+          "status": 200,
+          "money": true,
+          "expect": [
+            "\"amount\":\"30.00\""
+          ],
+          "body": {}
+        }
+      ],
+      "callback": {
+        "sign": "HMAC_HEADER",
+        "header": "X-CBE-Signature",
+        "secretKey": "CBE_BIRR_SECRET_KEY",
+        "paidAmount": "30.00",
+        "body": {
+          "orderId": "{{ref}}",
+          "cbeTransactionId": "CBE1",
+          "status": "SUCCESS",
+          "amount": "30.00",
+          "currency": "ETB"
+        }
+      }
+    },
+    "collect_declined": {
+      "recordedAt": "",
+      "amount": 3000,
+      "http": [
+        {
+          "path": "/api/v1/cbebirr/payment",
+          "status": 200,
+          "money": true,
+          "expect": [
+            "\"amount\":\"30.00\""
+          ],
+          "body": {}
+        }
+      ],
+      "callback": {
+        "sign": "HMAC_HEADER",
+        "header": "X-CBE-Signature",
+        "secretKey": "CBE_BIRR_SECRET_KEY",
+        "paidAmount": "30.00",
+        "body": {
+          "orderId": "{{ref}}",
+          "cbeTransactionId": "CBE1",
+          "status": "FAILED",
+          "amount": "30.00",
+          "currency": "ETB"
+        }
+      }
+    },
+    "collect_rejected": {
+      "recordedAt": "",
+      "amount": 3000,
+      "http": [
+        {
+          "path": "/api/v1/cbebirr/payment",
+          "status": 400,
+          "money": true,
+          "expect": [],
+          "body": {}
+        }
+      ]
+    }
+  }
+}

@@ -1,6 +1,6 @@
 import * as React from "react"
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
-import { cn } from "cn"
+import { cn } from "@/lib/utils"
 
 import { Button } from "@/components/ui/button"
 import { XIcon } from "lucide-react"
@@ -37,6 +37,24 @@ function DialogOverlay({
   )
 }
 
+/**
+ * Our dialogs are usually opened from state, with no Dialog.Trigger, so Base UI has
+ * nowhere to send focus when they close. Remember what had focus when the dialog
+ * first rendered and return focus there, unless focus already went somewhere else.
+ */
+function useReturnFocus() {
+  const [opener] = React.useState(() => (typeof document === "undefined" ? null : (document.activeElement as HTMLElement | null)))
+  React.useEffect(
+    () => () => {
+      requestAnimationFrame(() => {
+        const lost = !document.activeElement || document.activeElement === document.body
+        if (lost && opener?.isConnected) opener.focus()
+      })
+    },
+    [opener]
+  )
+}
+
 function DialogContent({
   className,
   children,
@@ -45,6 +63,7 @@ function DialogContent({
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean
 }) {
+  useReturnFocus()
   return (
     <DialogPortal>
       <DialogOverlay />

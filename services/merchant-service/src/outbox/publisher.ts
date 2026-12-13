@@ -37,7 +37,8 @@ export class OutboxPublisher {
           // Send to a topic derived from event type, e.g. "merchant.events"
           const topic = event.eventType.startsWith('merchant.') ? 'merchant.events' : 'default.events';
           
-          await this.producer.publish(topic, event.payload);
+          // Keyed by merchant so one merchant's events stay in order (e.g. suspend, then reactivate).
+          await this.producer.publish(topic, event.payload, undefined, event.aggregateId);
           
           await prisma.outboxEvent.update({
             where: { id: event.id },

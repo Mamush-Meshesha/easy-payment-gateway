@@ -24,6 +24,8 @@ model Merchant {
   preferences     MerchantPreference?
   paymentMethods  MerchantPaymentMethod[]
   kycProfile      KycProfile?
+  payoutDestinations PayoutDestination[]
+  statusChanges   MerchantStatusChange[]
 }
 
 model ApiKey {
@@ -154,6 +156,28 @@ model MerchantPaymentMethod {
   @@unique([merchantId, methodCode])
 }
 
+// Where settlement pays the merchant, one destination per currency.
+// A bank account number is stored encrypted (accountRef), never in clear.
+// Settlement does not pay to banks until a bank rail exists.
+model PayoutDestination {
+  id           String   @id @default(uuid())
+  merchantId   String
+  currency     String   @db.VarChar(3)
+  country      String   @db.VarChar(2)
+  method       String // MOBILE_MONEY, BANK
+  providerCode String // provider that pays out, e.g. "mpesa"; the scheme for a bank, e.g. "bank_ke"
+  accountRef   String // payee MSISDN, or the encrypted account number or IBAN
+  accountLast4 String? // BANK only, to show which account it is
+  bankCode     String? // BANK only: SWIFT/BIC or the national bank code
+  accountName  String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@unique([merchantId, currency])
+}
+
 model KycProfile {
   id             String    @id @default(uuid())
   merchantId     String    @unique
@@ -181,6 +205,12 @@ model KycProfile {
 
   merchant  Merchant      @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   documents KycDocument[]
+
+  submittedAt     DateTime? // last time it was sent for review
+  rejectionReason String? // why the last review was rejected, shown to the merchant
+  reviewedAt      DateTime? // when an admin last approved or rejected it
+  reviewedBy      String? // the admin (user id) who did
+  tier            Int       @default(1) // 1 to 3, how deep the check was; counts only while VERIFIED
 }
 
 model KycDocument {
@@ -194,4 +224,25 @@ model KycDocument {
   updatedAt          DateTime @updatedAt
 
   kycProfile KycProfile @relation(fields: [kycProfileId], references: [id], onDelete: Cascade)
+
+  // s3Uri holds the object key in document storage (encrypted at rest).
+  fileName    String?
+  contentType String?
+  sizeBytes   Int?
+}
+
+// Who changed a merchant's status, when and why. Written in the same
+// transaction as the change; never updated.
+model MerchantStatusChange {
+  id         String   @id @default(uuid())
+  merchantId String
+  fromStatus String
+  toStatus   String
+  reason     String
+  actorId    String
+  createdAt  DateTime @default(now())
+
+  merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@index([merchantId, createdAt])
 }

@@ -47,11 +47,11 @@ describe('Reporting Service — e2e', () => {
     jest.clearAllMocks();
   });
 
-  describe('GET /api/v1/reports/payments', () => {
+  describe('GET /api/v1/reporting/payments', () => {
     it('returns paginated payments for the authenticated merchant', async () => {
       (prisma.paymentProjection.findMany as jest.Mock).mockResolvedValue(mockPayments);
       const res = await request(app)
-        .get('/api/v1/reports/payments')
+        .get('/api/v1/reporting/payments')
         .set('Authorization', `Bearer ${merchantToken}`);
 
       expect(res.status).toBe(200);
@@ -64,7 +64,7 @@ describe('Reporting Service — e2e', () => {
     it('enforces tenant isolation — cannot see other merchants payments', async () => {
       (prisma.paymentProjection.findMany as jest.Mock).mockResolvedValue([]);
       const res = await request(app)
-        .get('/api/v1/reports/payments')
+        .get('/api/v1/reporting/payments')
         .set('Authorization', `Bearer ${otherMerchantToken}`);
 
       expect(res.status).toBe(200);
@@ -72,11 +72,11 @@ describe('Reporting Service — e2e', () => {
     });
   });
 
-  describe('GET /api/v1/reports/payments/export.csv', () => {
+  describe('GET /api/v1/reporting/payments/export.csv', () => {
     it('exports CSV data for the authenticated merchant', async () => {
       (prisma.paymentProjection.findMany as jest.Mock).mockResolvedValue(mockPayments);
       const res = await request(app)
-        .get('/api/v1/reports/payments/export.csv')
+        .get('/api/v1/reporting/payments/export.csv')
         .set('Authorization', `Bearer ${merchantToken}`);
 
       expect(res.status).toBe(200);

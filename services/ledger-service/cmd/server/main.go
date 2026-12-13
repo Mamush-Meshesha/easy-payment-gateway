@@ -16,7 +16,6 @@ import (
 	"payment-gateway/ledger-service/internal/service"
 	pb "payment-gateway/ledger-service/proto"
 
-	"google.golang.org/grpc"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 )
@@ -43,6 +42,9 @@ func main() {
 	if err != nil {
 		log.Fatalf("failed to connect to database: %v", err)
 	}
+	if err := observability.LimitDB(db); err != nil {
+		log.Fatalf("database connections: %v", err)
+	}
 
 	// Auto Migrate (Will be replaced with raw SQL migrations in Phase 13/v2)
 	db.AutoMigrate(&domain.Account{}, &domain.JournalEntry{}, &domain.JournalLine{}, &domain.OutboxEvent{})
@@ -63,24 +65,9 @@ func main() {
 	}
 
 	// mTLS and Interceptor Setup
-	caCert := os.Getenv("MTLS_CA_CERT")
-	serverCert := os.Getenv("MTLS_SERVER_CERT")
-	serverKey := os.Getenv("MTLS_SERVER_KEY")
-
-	var grpcServer *grpc.Server
-	if caCert != "" && serverCert != "" && serverKey != "" {
-		creds, err := grpcauth.LoadServerTLSCredentials(caCert, serverCert, serverKey)
-		if err == nil {
-			grpcServer = grpc.NewServer(
-				grpc.Creds(creds),
-				grpc.UnaryInterceptor(grpcauth.AuthInterceptor(grpcauth.GlobalPolicy)),
-			)
-		} else {
-			log.Printf("TLS credentials could not be loaded: %v, falling back to insecure", err)
-		}
-	}
-	if grpcServer == nil {
-		grpcServer = grpc.NewServer()
+	grpcServer, err := grpcauth.NewServerFromEnv(grpcauth.GlobalPolicy)
+	if err != nil {
+		log.Fatalf("gRPC server: %v", err)
 	}
 
 	pb.RegisterLedgerServiceServer(grpcServer, ledgerGrpcHandler)

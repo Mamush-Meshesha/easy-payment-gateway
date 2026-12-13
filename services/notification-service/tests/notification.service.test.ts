@@ -1,110 +1,72 @@
-import { NotificationService } from '../src/services/notification.service';
-import { EmailSender } from '../src/services/email.sender';
-import { PrismaClient } from '@prisma/client';
+import { Prisma } from '@prisma/client';
+import { NotificationService, CreateNotificationCommand } from '../src/services/notification.service';
 
 jest.mock('../src/dal/prisma', () => ({
   __esModule: true,
   default: {
     notificationLog: {
-      findUnique: jest.fn(),
       create: jest.fn(),
-      update: jest.fn(),
+      findMany: jest.fn(),
+      count: jest.fn(),
     },
   },
 }));
 
-jest.mock('../src/services/email.sender');
-
 import prisma from '../src/dal/prisma';
 
+const cmd: CreateNotificationCommand = {
+  eventId: 'payment-1:SUCCEEDED',
+  deliveryKey: 'payment-1:SUCCEEDED:EMAIL',
+  merchantId: 'merchant-A',
+  recipientEmail: 'customer@example.com',
+  channel: 'EMAIL',
+  templateId: 'payment.succeeded',
+  subject: 'Payment Successful',
+  payload: { paymentId: 'payment-1', amount: 1000, currency: 'ETB' },
+};
+
 describe('NotificationService', () => {
-  let service: NotificationService;
-  let mockEmailSender: jest.Mocked<EmailSender>;
+  const service = new NotificationService();
 
-  beforeEach(() => {
-    jest.clearAllMocks();
-    mockEmailSender = new (EmailSender as any)() as jest.Mocked<EmailSender>;
-    mockEmailSender.send = jest.fn().mockResolvedValue(undefined);
-    service = new NotificationService(mockEmailSender);
-  });
+  beforeEach(() => jest.clearAllMocks());
 
-  it('dispatches an email notification for payment.succeeded', async () => {
-    (prisma.notificationLog.findUnique as jest.Mock).mockResolvedValue(null);
+  it('stores a new notification as PENDING for the worker to deliver', async () => {
     (prisma.notificationLog.create as jest.Mock).mockResolvedValue({ id: 'log-1' });
-    (prisma.notificationLog.update as jest.Mock).mockResolvedValue({});
 
-    await service.dispatch({
-      eventId: 'payment-1:SUCCEEDED',
-      merchantId: 'merchant-A',
-      recipientEmail: 'customer@example.com',
-      channel: 'EMAIL',
-      templateId: 'payment.succeeded',
-      subject: 'Payment Successful',
-      payload: { paymentId: 'payment-1', amount: 1000, currency: 'ETB' },
+    await service.createNotification(cmd);
+
+    expect(prisma.notificationLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ deliveryKey: cmd.deliveryKey, merchantId: 'merchant-A', status: 'PENDING' }),
     });
-
-    expect(mockEmailSender.send).toHaveBeenCalledTimes(1);
-    expect(prisma.notificationLog.update).toHaveBeenCalledWith(
-      expect.objectContaining({ data: expect.objectContaining({ status: 'SENT' }) })
-    );
   });
 
-  it('skips duplicate events (idempotency)', async () => {
-    (prisma.notificationLog.findUnique as jest.Mock).mockResolvedValue({ id: 'existing', status: 'SENT' });
+  it('treats a duplicate delivery key as success (idempotent replay)', async () => {
+    (prisma.notificationLog.create as jest.Mock).mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError('Unique constraint failed', { code: 'P2002', clientVersion: 'test' }),
+    );
 
-    await service.dispatch({
-      eventId: 'payment-1:SUCCEEDED',
-      merchantId: 'merchant-A',
-      channel: 'EMAIL',
-      templateId: 'payment.succeeded',
-      payload: {},
+    await expect(service.createNotification(cmd)).resolves.toBeUndefined();
+  });
+
+  it('rethrows any other database error so the event is retried', async () => {
+    (prisma.notificationLog.create as jest.Mock).mockRejectedValue(new Error('connection refused'));
+
+    await expect(service.createNotification(cmd)).rejects.toThrow('connection refused');
+  });
+
+  it('lists only the given merchant\'s notifications, newest first', async () => {
+    (prisma.notificationLog.findMany as jest.Mock).mockResolvedValue([{ id: 'log-1' }]);
+    (prisma.notificationLog.count as jest.Mock).mockResolvedValue(1);
+
+    const result = await service.getNotificationsPaginated('merchant-A', 20, 40);
+
+    expect(result).toEqual({ data: [{ id: 'log-1' }], total: 1 });
+    expect(prisma.notificationLog.findMany).toHaveBeenCalledWith({
+      where: { merchantId: 'merchant-A' },
+      orderBy: { createdAt: 'desc' },
+      take: 20,
+      skip: 40,
     });
-
-    expect(mockEmailSender.send).not.toHaveBeenCalled();
-    expect(prisma.notificationLog.create).not.toHaveBeenCalled();
-  });
-
-  it('marks notification FAILED and rethrows when email send fails', async () => {
-    (prisma.notificationLog.findUnique as jest.Mock).mockResolvedValue(null);
-    (prisma.notificationLog.create as jest.Mock).mockResolvedValue({ id: 'log-1' });
-    (prisma.notificationLog.update as jest.Mock).mockResolvedValue({});
-    mockEmailSender.send.mockRejectedValue(new Error('SMTP connection refused'));
-
-    await expect(
-      service.dispatch({
-        eventId: 'payment-2:FAILED',
-        merchantId: 'merchant-A',
-        recipientEmail: 'customer@example.com',
-        channel: 'EMAIL',
-        templateId: 'payment.failed',
-        payload: { paymentId: 'payment-2', amount: 500, currency: 'ETB' },
-      })
-    ).rejects.toThrow('SMTP connection refused');
-
-    expect(prisma.notificationLog.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({
-          status: 'FAILED',
-          failureReason: 'SMTP connection refused',
-        }),
-      })
-    );
-  });
-
-  it('throws if channel is EMAIL but no recipientEmail is provided', async () => {
-    (prisma.notificationLog.findUnique as jest.Mock).mockResolvedValue(null);
-    (prisma.notificationLog.create as jest.Mock).mockResolvedValue({ id: 'log-1' });
-    (prisma.notificationLog.update as jest.Mock).mockResolvedValue({});
-
-    await expect(
-      service.dispatch({
-        eventId: 'payment-3:SUCCEEDED',
-        merchantId: 'merchant-A',
-        channel: 'EMAIL',
-        templateId: 'payment.succeeded',
-        payload: {},
-        // No recipientEmail
-      })
-    ).rejects.toThrow('recipientEmail is required');
+    expect(prisma.notificationLog.count).toHaveBeenCalledWith({ where: { merchantId: 'merchant-A' } });
   });
 });

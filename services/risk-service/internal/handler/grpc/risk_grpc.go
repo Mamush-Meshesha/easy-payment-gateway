@@ -6,8 +6,6 @@ import (
 	pb "payment-gateway/risk-service/proto"
 
 	"github.com/google/uuid"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
 	mlpb "payment-gateway/risk-service/proto/ml"
 )
 
@@ -17,13 +15,9 @@ type RiskGrpcServer struct {
 	mlClient mlpb.RiskMLServiceClient
 }
 
-func NewRiskGrpcServer(service domain.RiskService) *RiskGrpcServer {
-	mlAddr := "localhost:50068"
-	conn, err := grpc.Dial(mlAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
-	var mlClient mlpb.RiskMLServiceClient
-	if err == nil {
-		mlClient = mlpb.NewRiskMLServiceClient(conn)
-	}
+// NewRiskGrpcServer builds the server. mlClient is optional: nil means the
+// rules engine alone decides (see RISK_ML_ADDR in main).
+func NewRiskGrpcServer(service domain.RiskService, mlClient mlpb.RiskMLServiceClient) *RiskGrpcServer {
 	return &RiskGrpcServer{service: service, mlClient: mlClient}
 }
 
@@ -52,6 +46,7 @@ func (s *RiskGrpcServer) CheckRisk(ctx context.Context, req *pb.CheckRiskRequest
 		CustomerID:    req.CustomerId,
 		IPAddress:     req.IpAddress,
 		PaymentMethod: req.PaymentMethod,
+		Environment:   req.Environment,
 	}
 
 	res, err := s.service.CheckRisk(ctx, svcReq)
@@ -84,10 +79,15 @@ func (s *RiskGrpcServer) CheckRisk(ctx context.Context, req *pb.CheckRiskRequest
 		})
 		if err == nil && mlRes != nil {
 			riskScore = mlRes.ProbabilityScore
+			// ML only escalates: it never softens what the rules decided
+			// (a rules BLOCK or REVIEW stays as it is).
 			if riskScore >= 0.8 {
+				// An existing BLOCK keeps its own reason (e.g. a rule error).
+				if res.Action != domain.ActionBlock {
+					res.Reason = "ML_HIGH_RISK_BLOCK"
+				}
 				res.Action = domain.ActionBlock
-				res.Reason = "ML_HIGH_RISK_BLOCK"
-			} else if riskScore >= 0.4 {
+			} else if riskScore >= 0.4 && (res.Action == domain.ActionAllow || res.Action == domain.ActionFlag) {
 				res.Action = "CHALLENGE"
 				res.Reason = "ML_ELEVATED_RISK_3DS2"
 				requires3ds = true
@@ -104,6 +104,7 @@ func (s *RiskGrpcServer) CheckRisk(ctx context.Context, req *pb.CheckRiskRequest
 		ID:              res.DecisionID,
 		PaymentID:       paymentID,
 		MerchantID:      merchantID,
+		Environment:     req.Environment,
 		TriggeredRuleID: ruleID,
 		ActionTaken:     res.Action,
 		Reason:          res.Reason,

@@ -1,27 +1,35 @@
 import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { useSelector } from 'react-redux';
-import type { RootState } from '../../store/store';
+import { PageLoader } from '@/components/patterns/PageLoader';
+import { useAppSelector } from '@/hooks/useSession';
+import { homePath } from '@/lib/session';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
+  /** Roles allowed at the active merchant (or SUPER_ADMIN for the admin console). */
   allowedRoles?: string[];
+  /** The admin console: requires a platform admin, whatever merchant is active. */
+  platformAdmin?: boolean;
 }
 
-const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, allowedRoles }) => {
-  const { isAuthenticated, user, isInitialized } = useSelector((state: RootState) => state.auth);
+const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, allowedRoles, platformAdmin }) => {
+  const { isAuthenticated, user, isInitialized } = useAppSelector((state) => state.auth);
   const location = useLocation();
 
-  if (!isInitialized) {
-    return <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>Loading...</div>;
-  }
+  if (!isInitialized) return <PageLoader />;
 
   if (!isAuthenticated || !user) {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
-  if (allowedRoles && !allowedRoles.includes(user.role)) {
-    return <Navigate to="/unauthorized" replace />;
+  if (platformAdmin) {
+    return user.isPlatformAdmin ? <>{children}</> : <Navigate to="/unauthorized" replace />;
+  }
+
+  if (allowedRoles) {
+    // A platform admin with no merchant selected belongs in the admin console.
+    if (!user.merchantId) return <Navigate to={homePath(user)} replace />;
+    if (!allowedRoles.includes(user.role)) return <Navigate to="/unauthorized" replace />;
   }
 
   return <>{children}</>;

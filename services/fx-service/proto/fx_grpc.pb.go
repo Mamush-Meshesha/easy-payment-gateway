@@ -19,8 +19,15 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	FxService_GetExchangeRate_FullMethodName  = "/fx.FxService/GetExchangeRate"
-	FxService_LockExchangeRate_FullMethodName = "/fx.FxService/LockExchangeRate"
+	FxService_GetExchangeRate_FullMethodName          = "/fx.FxService/GetExchangeRate"
+	FxService_LockExchangeRate_FullMethodName         = "/fx.FxService/LockExchangeRate"
+	FxService_SetExchangeRate_FullMethodName          = "/fx.FxService/SetExchangeRate"
+	FxService_RemoveExchangeRateSource_FullMethodName = "/fx.FxService/RemoveExchangeRateSource"
+	FxService_ConsumeExchangeRateLock_FullMethodName  = "/fx.FxService/ConsumeExchangeRateLock"
+	FxService_SetCorridorSpread_FullMethodName        = "/fx.FxService/SetCorridorSpread"
+	FxService_ListFxPositions_FullMethodName          = "/fx.FxService/ListFxPositions"
+	FxService_SetPositionLimit_FullMethodName         = "/fx.FxService/SetPositionLimit"
+	FxService_ListExchangeRates_FullMethodName        = "/fx.FxService/ListExchangeRates"
 )
 
 // FxServiceClient is the client API for FxService service.
@@ -30,10 +37,32 @@ const (
 // The FxService provides real-time Foreign Exchange rates and handles
 // Dynamic Currency Conversion (DCC) calculations for cross-border payments.
 type FxServiceClient interface {
-	// GetExchangeRate fetches the current exchange rate between two currencies.
+	// GetExchangeRate returns the current base (mid-market) rate. What a payment
+	// gets is this less its corridor's spread: lock a rate to know it.
 	GetExchangeRate(ctx context.Context, in *GetExchangeRateRequest, opts ...grpc.CallOption) (*GetExchangeRateResponse, error)
-	// LockExchangeRate guarantees a rate for a specific transaction for a limited time (e.g. 15 mins).
+	// LockExchangeRate guarantees a conversion on a corridor for a limited time (e.g. 15 mins).
+	// FAILED_PRECONDITION: the corridor has no spread, the sources do not
+	// agree on a rate, or a currency is at its position limit.
 	LockExchangeRate(ctx context.Context, in *LockExchangeRateRequest, opts ...grpc.CallOption) (*LockExchangeRateResponse, error)
+	// SetExchangeRate records what one source says about a pair (admin entry).
+	// The rate payments use is the median of the fresh sources that agree.
+	SetExchangeRate(ctx context.Context, in *SetExchangeRateRequest, opts ...grpc.CallOption) (*SetExchangeRateResponse, error)
+	// RemoveExchangeRateSource forgets what one source said about a pair.
+	RemoveExchangeRateSource(ctx context.Context, in *RemoveExchangeRateSourceRequest, opts ...grpc.CallOption) (*RemoveExchangeRateSourceResponse, error)
+	// ConsumeExchangeRateLock binds an unexpired lock to one payment, atomically.
+	// A lock can fund one payment only; repeating the call for the same payment
+	// returns the same answer.
+	ConsumeExchangeRateLock(ctx context.Context, in *ConsumeExchangeRateLockRequest, opts ...grpc.CallOption) (*ConsumeExchangeRateLockResponse, error)
+	// SetCorridorSpread sets the platform's margin on a corridor's conversions.
+	SetCorridorSpread(ctx context.Context, in *CorridorSpread, opts ...grpc.CallOption) (*CorridorSpread, error)
+	// ListFxPositions shows how exposed the platform is in each currency.
+	ListFxPositions(ctx context.Context, in *ListFxPositionsRequest, opts ...grpc.CallOption) (*ListFxPositionsResponse, error)
+	// SetPositionLimit sets how exposed it may get. Conversions that would go
+	// further are refused; those that bring the position back are not.
+	SetPositionLimit(ctx context.Context, in *SetPositionLimitRequest, opts ...grpc.CallOption) (*SetPositionLimitResponse, error)
+	// ListExchangeRates lists the base rates with their sources, the corridors'
+	// spreads and the rules in force (admin console).
+	ListExchangeRates(ctx context.Context, in *ListExchangeRatesRequest, opts ...grpc.CallOption) (*ListExchangeRatesResponse, error)
 }
 
 type fxServiceClient struct {
@@ -64,6 +93,76 @@ func (c *fxServiceClient) LockExchangeRate(ctx context.Context, in *LockExchange
 	return out, nil
 }
 
+func (c *fxServiceClient) SetExchangeRate(ctx context.Context, in *SetExchangeRateRequest, opts ...grpc.CallOption) (*SetExchangeRateResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetExchangeRateResponse)
+	err := c.cc.Invoke(ctx, FxService_SetExchangeRate_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *fxServiceClient) RemoveExchangeRateSource(ctx context.Context, in *RemoveExchangeRateSourceRequest, opts ...grpc.CallOption) (*RemoveExchangeRateSourceResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RemoveExchangeRateSourceResponse)
+	err := c.cc.Invoke(ctx, FxService_RemoveExchangeRateSource_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *fxServiceClient) ConsumeExchangeRateLock(ctx context.Context, in *ConsumeExchangeRateLockRequest, opts ...grpc.CallOption) (*ConsumeExchangeRateLockResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ConsumeExchangeRateLockResponse)
+	err := c.cc.Invoke(ctx, FxService_ConsumeExchangeRateLock_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *fxServiceClient) SetCorridorSpread(ctx context.Context, in *CorridorSpread, opts ...grpc.CallOption) (*CorridorSpread, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CorridorSpread)
+	err := c.cc.Invoke(ctx, FxService_SetCorridorSpread_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *fxServiceClient) ListFxPositions(ctx context.Context, in *ListFxPositionsRequest, opts ...grpc.CallOption) (*ListFxPositionsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListFxPositionsResponse)
+	err := c.cc.Invoke(ctx, FxService_ListFxPositions_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *fxServiceClient) SetPositionLimit(ctx context.Context, in *SetPositionLimitRequest, opts ...grpc.CallOption) (*SetPositionLimitResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetPositionLimitResponse)
+	err := c.cc.Invoke(ctx, FxService_SetPositionLimit_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *fxServiceClient) ListExchangeRates(ctx context.Context, in *ListExchangeRatesRequest, opts ...grpc.CallOption) (*ListExchangeRatesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListExchangeRatesResponse)
+	err := c.cc.Invoke(ctx, FxService_ListExchangeRates_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // FxServiceServer is the server API for FxService service.
 // All implementations must embed UnimplementedFxServiceServer
 // for forward compatibility.
@@ -71,10 +170,32 @@ func (c *fxServiceClient) LockExchangeRate(ctx context.Context, in *LockExchange
 // The FxService provides real-time Foreign Exchange rates and handles
 // Dynamic Currency Conversion (DCC) calculations for cross-border payments.
 type FxServiceServer interface {
-	// GetExchangeRate fetches the current exchange rate between two currencies.
+	// GetExchangeRate returns the current base (mid-market) rate. What a payment
+	// gets is this less its corridor's spread: lock a rate to know it.
 	GetExchangeRate(context.Context, *GetExchangeRateRequest) (*GetExchangeRateResponse, error)
-	// LockExchangeRate guarantees a rate for a specific transaction for a limited time (e.g. 15 mins).
+	// LockExchangeRate guarantees a conversion on a corridor for a limited time (e.g. 15 mins).
+	// FAILED_PRECONDITION: the corridor has no spread, the sources do not
+	// agree on a rate, or a currency is at its position limit.
 	LockExchangeRate(context.Context, *LockExchangeRateRequest) (*LockExchangeRateResponse, error)
+	// SetExchangeRate records what one source says about a pair (admin entry).
+	// The rate payments use is the median of the fresh sources that agree.
+	SetExchangeRate(context.Context, *SetExchangeRateRequest) (*SetExchangeRateResponse, error)
+	// RemoveExchangeRateSource forgets what one source said about a pair.
+	RemoveExchangeRateSource(context.Context, *RemoveExchangeRateSourceRequest) (*RemoveExchangeRateSourceResponse, error)
+	// ConsumeExchangeRateLock binds an unexpired lock to one payment, atomically.
+	// A lock can fund one payment only; repeating the call for the same payment
+	// returns the same answer.
+	ConsumeExchangeRateLock(context.Context, *ConsumeExchangeRateLockRequest) (*ConsumeExchangeRateLockResponse, error)
+	// SetCorridorSpread sets the platform's margin on a corridor's conversions.
+	SetCorridorSpread(context.Context, *CorridorSpread) (*CorridorSpread, error)
+	// ListFxPositions shows how exposed the platform is in each currency.
+	ListFxPositions(context.Context, *ListFxPositionsRequest) (*ListFxPositionsResponse, error)
+	// SetPositionLimit sets how exposed it may get. Conversions that would go
+	// further are refused; those that bring the position back are not.
+	SetPositionLimit(context.Context, *SetPositionLimitRequest) (*SetPositionLimitResponse, error)
+	// ListExchangeRates lists the base rates with their sources, the corridors'
+	// spreads and the rules in force (admin console).
+	ListExchangeRates(context.Context, *ListExchangeRatesRequest) (*ListExchangeRatesResponse, error)
 	mustEmbedUnimplementedFxServiceServer()
 }
 
@@ -90,6 +211,27 @@ func (UnimplementedFxServiceServer) GetExchangeRate(context.Context, *GetExchang
 }
 func (UnimplementedFxServiceServer) LockExchangeRate(context.Context, *LockExchangeRateRequest) (*LockExchangeRateResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method LockExchangeRate not implemented")
+}
+func (UnimplementedFxServiceServer) SetExchangeRate(context.Context, *SetExchangeRateRequest) (*SetExchangeRateResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetExchangeRate not implemented")
+}
+func (UnimplementedFxServiceServer) RemoveExchangeRateSource(context.Context, *RemoveExchangeRateSourceRequest) (*RemoveExchangeRateSourceResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method RemoveExchangeRateSource not implemented")
+}
+func (UnimplementedFxServiceServer) ConsumeExchangeRateLock(context.Context, *ConsumeExchangeRateLockRequest) (*ConsumeExchangeRateLockResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ConsumeExchangeRateLock not implemented")
+}
+func (UnimplementedFxServiceServer) SetCorridorSpread(context.Context, *CorridorSpread) (*CorridorSpread, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetCorridorSpread not implemented")
+}
+func (UnimplementedFxServiceServer) ListFxPositions(context.Context, *ListFxPositionsRequest) (*ListFxPositionsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListFxPositions not implemented")
+}
+func (UnimplementedFxServiceServer) SetPositionLimit(context.Context, *SetPositionLimitRequest) (*SetPositionLimitResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetPositionLimit not implemented")
+}
+func (UnimplementedFxServiceServer) ListExchangeRates(context.Context, *ListExchangeRatesRequest) (*ListExchangeRatesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListExchangeRates not implemented")
 }
 func (UnimplementedFxServiceServer) mustEmbedUnimplementedFxServiceServer() {}
 func (UnimplementedFxServiceServer) testEmbeddedByValue()                   {}
@@ -148,6 +290,132 @@ func _FxService_LockExchangeRate_Handler(srv interface{}, ctx context.Context, d
 	return interceptor(ctx, in, info, handler)
 }
 
+func _FxService_SetExchangeRate_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetExchangeRateRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(FxServiceServer).SetExchangeRate(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: FxService_SetExchangeRate_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(FxServiceServer).SetExchangeRate(ctx, req.(*SetExchangeRateRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _FxService_RemoveExchangeRateSource_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RemoveExchangeRateSourceRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(FxServiceServer).RemoveExchangeRateSource(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: FxService_RemoveExchangeRateSource_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(FxServiceServer).RemoveExchangeRateSource(ctx, req.(*RemoveExchangeRateSourceRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _FxService_ConsumeExchangeRateLock_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ConsumeExchangeRateLockRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(FxServiceServer).ConsumeExchangeRateLock(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: FxService_ConsumeExchangeRateLock_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(FxServiceServer).ConsumeExchangeRateLock(ctx, req.(*ConsumeExchangeRateLockRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _FxService_SetCorridorSpread_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CorridorSpread)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(FxServiceServer).SetCorridorSpread(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: FxService_SetCorridorSpread_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(FxServiceServer).SetCorridorSpread(ctx, req.(*CorridorSpread))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _FxService_ListFxPositions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListFxPositionsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(FxServiceServer).ListFxPositions(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: FxService_ListFxPositions_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(FxServiceServer).ListFxPositions(ctx, req.(*ListFxPositionsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _FxService_SetPositionLimit_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetPositionLimitRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(FxServiceServer).SetPositionLimit(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: FxService_SetPositionLimit_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(FxServiceServer).SetPositionLimit(ctx, req.(*SetPositionLimitRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _FxService_ListExchangeRates_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListExchangeRatesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(FxServiceServer).ListExchangeRates(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: FxService_ListExchangeRates_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(FxServiceServer).ListExchangeRates(ctx, req.(*ListExchangeRatesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // FxService_ServiceDesc is the grpc.ServiceDesc for FxService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -162,6 +430,34 @@ var FxService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "LockExchangeRate",
 			Handler:    _FxService_LockExchangeRate_Handler,
+		},
+		{
+			MethodName: "SetExchangeRate",
+			Handler:    _FxService_SetExchangeRate_Handler,
+		},
+		{
+			MethodName: "RemoveExchangeRateSource",
+			Handler:    _FxService_RemoveExchangeRateSource_Handler,
+		},
+		{
+			MethodName: "ConsumeExchangeRateLock",
+			Handler:    _FxService_ConsumeExchangeRateLock_Handler,
+		},
+		{
+			MethodName: "SetCorridorSpread",
+			Handler:    _FxService_SetCorridorSpread_Handler,
+		},
+		{
+			MethodName: "ListFxPositions",
+			Handler:    _FxService_ListFxPositions_Handler,
+		},
+		{
+			MethodName: "SetPositionLimit",
+			Handler:    _FxService_SetPositionLimit_Handler,
+		},
+		{
+			MethodName: "ListExchangeRates",
+			Handler:    _FxService_ListExchangeRates_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

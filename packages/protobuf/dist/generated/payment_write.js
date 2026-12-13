@@ -5,11 +5,483 @@
 //   protoc               v3.21.12
 // source: payment_write.proto
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.PaymentWriteServiceClient = exports.PaymentWriteServiceService = exports.ExecutePaymentResponse = exports.ExecutePaymentRequest = exports.protobufPackage = void 0;
+exports.PaymentWriteServiceClient = exports.PaymentWriteServiceService = exports.ExecutePaymentResponse = exports.ExecutePaymentRequest = exports.RefundPaymentResponse = exports.QuoteRefundResponse = exports.QuoteRefundRequest = exports.RefundPaymentRequest = exports.protobufPackage = void 0;
 /* eslint-disable */
 const wire_1 = require("@bufbuild/protobuf/wire");
 const grpc_js_1 = require("@grpc/grpc-js");
 exports.protobufPackage = "payment_write";
+function createBaseRefundPaymentRequest() {
+    return { merchantId: "", paymentId: "", amount: 0, reason: "", idempotencyKey: "", maxMerchantAmount: 0 };
+}
+exports.RefundPaymentRequest = {
+    encode(message, writer = new wire_1.BinaryWriter()) {
+        if (message.merchantId !== "") {
+            writer.uint32(10).string(message.merchantId);
+        }
+        if (message.paymentId !== "") {
+            writer.uint32(18).string(message.paymentId);
+        }
+        if (message.amount !== 0) {
+            writer.uint32(24).int64(message.amount);
+        }
+        if (message.reason !== "") {
+            writer.uint32(34).string(message.reason);
+        }
+        if (message.idempotencyKey !== "") {
+            writer.uint32(42).string(message.idempotencyKey);
+        }
+        if (message.maxMerchantAmount !== 0) {
+            writer.uint32(48).int64(message.maxMerchantAmount);
+        }
+        return writer;
+    },
+    decode(input, length) {
+        const reader = input instanceof wire_1.BinaryReader ? input : new wire_1.BinaryReader(input);
+        const previousRecursionDepth = reader.__tsProtoDecodeDepth ?? 0;
+        if (previousRecursionDepth >= 100) {
+            throw new globalThis.Error("protobuf decode recursion limit exceeded");
+        }
+        reader.__tsProtoDecodeDepth = previousRecursionDepth + 1;
+        try {
+            const end = length === undefined ? reader.len : reader.pos + length;
+            const message = createBaseRefundPaymentRequest();
+            while (reader.pos < end) {
+                const tag = reader.uint32();
+                switch (tag >>> 3) {
+                    case 1: {
+                        if (tag !== 10) {
+                            break;
+                        }
+                        message.merchantId = reader.string();
+                        continue;
+                    }
+                    case 2: {
+                        if (tag !== 18) {
+                            break;
+                        }
+                        message.paymentId = reader.string();
+                        continue;
+                    }
+                    case 3: {
+                        if (tag !== 24) {
+                            break;
+                        }
+                        message.amount = longToNumber(reader.int64());
+                        continue;
+                    }
+                    case 4: {
+                        if (tag !== 34) {
+                            break;
+                        }
+                        message.reason = reader.string();
+                        continue;
+                    }
+                    case 5: {
+                        if (tag !== 42) {
+                            break;
+                        }
+                        message.idempotencyKey = reader.string();
+                        continue;
+                    }
+                    case 6: {
+                        if (tag !== 48) {
+                            break;
+                        }
+                        message.maxMerchantAmount = longToNumber(reader.int64());
+                        continue;
+                    }
+                }
+                if ((tag & 7) === 4 || tag === 0) {
+                    break;
+                }
+                reader.skip(tag & 7);
+            }
+            return message;
+        }
+        finally {
+            reader.__tsProtoDecodeDepth = previousRecursionDepth;
+        }
+    },
+    fromJSON(object) {
+        return {
+            merchantId: isSet(object.merchantId)
+                ? globalThis.String(object.merchantId)
+                : isSet(object.merchant_id)
+                    ? globalThis.String(object.merchant_id)
+                    : "",
+            paymentId: isSet(object.paymentId)
+                ? globalThis.String(object.paymentId)
+                : isSet(object.payment_id)
+                    ? globalThis.String(object.payment_id)
+                    : "",
+            amount: isSet(object.amount) ? globalThis.Number(object.amount) : 0,
+            reason: isSet(object.reason) ? globalThis.String(object.reason) : "",
+            idempotencyKey: isSet(object.idempotencyKey)
+                ? globalThis.String(object.idempotencyKey)
+                : isSet(object.idempotency_key)
+                    ? globalThis.String(object.idempotency_key)
+                    : "",
+            maxMerchantAmount: isSet(object.maxMerchantAmount)
+                ? globalThis.Number(object.maxMerchantAmount)
+                : isSet(object.max_merchant_amount)
+                    ? globalThis.Number(object.max_merchant_amount)
+                    : 0,
+        };
+    },
+    toJSON(message) {
+        const obj = {};
+        if (message.merchantId !== "") {
+            obj.merchantId = message.merchantId;
+        }
+        if (message.paymentId !== "") {
+            obj.paymentId = message.paymentId;
+        }
+        if (message.amount !== 0) {
+            obj.amount = Math.round(message.amount);
+        }
+        if (message.reason !== "") {
+            obj.reason = message.reason;
+        }
+        if (message.idempotencyKey !== "") {
+            obj.idempotencyKey = message.idempotencyKey;
+        }
+        if (message.maxMerchantAmount !== 0) {
+            obj.maxMerchantAmount = Math.round(message.maxMerchantAmount);
+        }
+        return obj;
+    },
+    create(base) {
+        return exports.RefundPaymentRequest.fromPartial(base ?? {});
+    },
+    fromPartial(object) {
+        const message = createBaseRefundPaymentRequest();
+        message.merchantId = object.merchantId ?? "";
+        message.paymentId = object.paymentId ?? "";
+        message.amount = object.amount ?? 0;
+        message.reason = object.reason ?? "";
+        message.idempotencyKey = object.idempotencyKey ?? "";
+        message.maxMerchantAmount = object.maxMerchantAmount ?? 0;
+        return message;
+    },
+};
+function createBaseQuoteRefundRequest() {
+    return { merchantId: "", paymentId: "", amount: 0 };
+}
+exports.QuoteRefundRequest = {
+    encode(message, writer = new wire_1.BinaryWriter()) {
+        if (message.merchantId !== "") {
+            writer.uint32(10).string(message.merchantId);
+        }
+        if (message.paymentId !== "") {
+            writer.uint32(18).string(message.paymentId);
+        }
+        if (message.amount !== 0) {
+            writer.uint32(24).int64(message.amount);
+        }
+        return writer;
+    },
+    decode(input, length) {
+        const reader = input instanceof wire_1.BinaryReader ? input : new wire_1.BinaryReader(input);
+        const previousRecursionDepth = reader.__tsProtoDecodeDepth ?? 0;
+        if (previousRecursionDepth >= 100) {
+            throw new globalThis.Error("protobuf decode recursion limit exceeded");
+        }
+        reader.__tsProtoDecodeDepth = previousRecursionDepth + 1;
+        try {
+            const end = length === undefined ? reader.len : reader.pos + length;
+            const message = createBaseQuoteRefundRequest();
+            while (reader.pos < end) {
+                const tag = reader.uint32();
+                switch (tag >>> 3) {
+                    case 1: {
+                        if (tag !== 10) {
+                            break;
+                        }
+                        message.merchantId = reader.string();
+                        continue;
+                    }
+                    case 2: {
+                        if (tag !== 18) {
+                            break;
+                        }
+                        message.paymentId = reader.string();
+                        continue;
+                    }
+                    case 3: {
+                        if (tag !== 24) {
+                            break;
+                        }
+                        message.amount = longToNumber(reader.int64());
+                        continue;
+                    }
+                }
+                if ((tag & 7) === 4 || tag === 0) {
+                    break;
+                }
+                reader.skip(tag & 7);
+            }
+            return message;
+        }
+        finally {
+            reader.__tsProtoDecodeDepth = previousRecursionDepth;
+        }
+    },
+    fromJSON(object) {
+        return {
+            merchantId: isSet(object.merchantId)
+                ? globalThis.String(object.merchantId)
+                : isSet(object.merchant_id)
+                    ? globalThis.String(object.merchant_id)
+                    : "",
+            paymentId: isSet(object.paymentId)
+                ? globalThis.String(object.paymentId)
+                : isSet(object.payment_id)
+                    ? globalThis.String(object.payment_id)
+                    : "",
+            amount: isSet(object.amount) ? globalThis.Number(object.amount) : 0,
+        };
+    },
+    toJSON(message) {
+        const obj = {};
+        if (message.merchantId !== "") {
+            obj.merchantId = message.merchantId;
+        }
+        if (message.paymentId !== "") {
+            obj.paymentId = message.paymentId;
+        }
+        if (message.amount !== 0) {
+            obj.amount = Math.round(message.amount);
+        }
+        return obj;
+    },
+    create(base) {
+        return exports.QuoteRefundRequest.fromPartial(base ?? {});
+    },
+    fromPartial(object) {
+        const message = createBaseQuoteRefundRequest();
+        message.merchantId = object.merchantId ?? "";
+        message.paymentId = object.paymentId ?? "";
+        message.amount = object.amount ?? 0;
+        return message;
+    },
+};
+function createBaseQuoteRefundResponse() {
+    return { merchantAmount: 0, merchantCurrency: "", fxRate: "", covered: false };
+}
+exports.QuoteRefundResponse = {
+    encode(message, writer = new wire_1.BinaryWriter()) {
+        if (message.merchantAmount !== 0) {
+            writer.uint32(8).int64(message.merchantAmount);
+        }
+        if (message.merchantCurrency !== "") {
+            writer.uint32(18).string(message.merchantCurrency);
+        }
+        if (message.fxRate !== "") {
+            writer.uint32(26).string(message.fxRate);
+        }
+        if (message.covered !== false) {
+            writer.uint32(32).bool(message.covered);
+        }
+        return writer;
+    },
+    decode(input, length) {
+        const reader = input instanceof wire_1.BinaryReader ? input : new wire_1.BinaryReader(input);
+        const previousRecursionDepth = reader.__tsProtoDecodeDepth ?? 0;
+        if (previousRecursionDepth >= 100) {
+            throw new globalThis.Error("protobuf decode recursion limit exceeded");
+        }
+        reader.__tsProtoDecodeDepth = previousRecursionDepth + 1;
+        try {
+            const end = length === undefined ? reader.len : reader.pos + length;
+            const message = createBaseQuoteRefundResponse();
+            while (reader.pos < end) {
+                const tag = reader.uint32();
+                switch (tag >>> 3) {
+                    case 1: {
+                        if (tag !== 8) {
+                            break;
+                        }
+                        message.merchantAmount = longToNumber(reader.int64());
+                        continue;
+                    }
+                    case 2: {
+                        if (tag !== 18) {
+                            break;
+                        }
+                        message.merchantCurrency = reader.string();
+                        continue;
+                    }
+                    case 3: {
+                        if (tag !== 26) {
+                            break;
+                        }
+                        message.fxRate = reader.string();
+                        continue;
+                    }
+                    case 4: {
+                        if (tag !== 32) {
+                            break;
+                        }
+                        message.covered = reader.bool();
+                        continue;
+                    }
+                }
+                if ((tag & 7) === 4 || tag === 0) {
+                    break;
+                }
+                reader.skip(tag & 7);
+            }
+            return message;
+        }
+        finally {
+            reader.__tsProtoDecodeDepth = previousRecursionDepth;
+        }
+    },
+    fromJSON(object) {
+        return {
+            merchantAmount: isSet(object.merchantAmount)
+                ? globalThis.Number(object.merchantAmount)
+                : isSet(object.merchant_amount)
+                    ? globalThis.Number(object.merchant_amount)
+                    : 0,
+            merchantCurrency: isSet(object.merchantCurrency)
+                ? globalThis.String(object.merchantCurrency)
+                : isSet(object.merchant_currency)
+                    ? globalThis.String(object.merchant_currency)
+                    : "",
+            fxRate: isSet(object.fxRate)
+                ? globalThis.String(object.fxRate)
+                : isSet(object.fx_rate)
+                    ? globalThis.String(object.fx_rate)
+                    : "",
+            covered: isSet(object.covered) ? globalThis.Boolean(object.covered) : false,
+        };
+    },
+    toJSON(message) {
+        const obj = {};
+        if (message.merchantAmount !== 0) {
+            obj.merchantAmount = Math.round(message.merchantAmount);
+        }
+        if (message.merchantCurrency !== "") {
+            obj.merchantCurrency = message.merchantCurrency;
+        }
+        if (message.fxRate !== "") {
+            obj.fxRate = message.fxRate;
+        }
+        if (message.covered !== false) {
+            obj.covered = message.covered;
+        }
+        return obj;
+    },
+    create(base) {
+        return exports.QuoteRefundResponse.fromPartial(base ?? {});
+    },
+    fromPartial(object) {
+        const message = createBaseQuoteRefundResponse();
+        message.merchantAmount = object.merchantAmount ?? 0;
+        message.merchantCurrency = object.merchantCurrency ?? "";
+        message.fxRate = object.fxRate ?? "";
+        message.covered = object.covered ?? false;
+        return message;
+    },
+};
+function createBaseRefundPaymentResponse() {
+    return { refundId: "", status: "", reason: "" };
+}
+exports.RefundPaymentResponse = {
+    encode(message, writer = new wire_1.BinaryWriter()) {
+        if (message.refundId !== "") {
+            writer.uint32(10).string(message.refundId);
+        }
+        if (message.status !== "") {
+            writer.uint32(18).string(message.status);
+        }
+        if (message.reason !== "") {
+            writer.uint32(26).string(message.reason);
+        }
+        return writer;
+    },
+    decode(input, length) {
+        const reader = input instanceof wire_1.BinaryReader ? input : new wire_1.BinaryReader(input);
+        const previousRecursionDepth = reader.__tsProtoDecodeDepth ?? 0;
+        if (previousRecursionDepth >= 100) {
+            throw new globalThis.Error("protobuf decode recursion limit exceeded");
+        }
+        reader.__tsProtoDecodeDepth = previousRecursionDepth + 1;
+        try {
+            const end = length === undefined ? reader.len : reader.pos + length;
+            const message = createBaseRefundPaymentResponse();
+            while (reader.pos < end) {
+                const tag = reader.uint32();
+                switch (tag >>> 3) {
+                    case 1: {
+                        if (tag !== 10) {
+                            break;
+                        }
+                        message.refundId = reader.string();
+                        continue;
+                    }
+                    case 2: {
+                        if (tag !== 18) {
+                            break;
+                        }
+                        message.status = reader.string();
+                        continue;
+                    }
+                    case 3: {
+                        if (tag !== 26) {
+                            break;
+                        }
+                        message.reason = reader.string();
+                        continue;
+                    }
+                }
+                if ((tag & 7) === 4 || tag === 0) {
+                    break;
+                }
+                reader.skip(tag & 7);
+            }
+            return message;
+        }
+        finally {
+            reader.__tsProtoDecodeDepth = previousRecursionDepth;
+        }
+    },
+    fromJSON(object) {
+        return {
+            refundId: isSet(object.refundId)
+                ? globalThis.String(object.refundId)
+                : isSet(object.refund_id)
+                    ? globalThis.String(object.refund_id)
+                    : "",
+            status: isSet(object.status) ? globalThis.String(object.status) : "",
+            reason: isSet(object.reason) ? globalThis.String(object.reason) : "",
+        };
+    },
+    toJSON(message) {
+        const obj = {};
+        if (message.refundId !== "") {
+            obj.refundId = message.refundId;
+        }
+        if (message.status !== "") {
+            obj.status = message.status;
+        }
+        if (message.reason !== "") {
+            obj.reason = message.reason;
+        }
+        return obj;
+    },
+    create(base) {
+        return exports.RefundPaymentResponse.fromPartial(base ?? {});
+    },
+    fromPartial(object) {
+        const message = createBaseRefundPaymentResponse();
+        message.refundId = object.refundId ?? "";
+        message.status = object.status ?? "";
+        message.reason = object.reason ?? "";
+        return message;
+    },
+};
 function createBaseExecutePaymentRequest() {
     return { merchantId: "", paymentMethodId: "", amount: 0, currency: "", idempotencyKey: "" };
 }
@@ -236,6 +708,29 @@ exports.PaymentWriteServiceService = {
         requestDeserialize: (value) => exports.ExecutePaymentRequest.decode(value),
         responseSerialize: (value) => Buffer.from(exports.ExecutePaymentResponse.encode(value).finish()),
         responseDeserialize: (value) => exports.ExecutePaymentResponse.decode(value),
+    },
+    /**
+     * Refund for a merchant user signed in to the dashboard. The merchant and
+     * environment come from the verified RequestContext, never from the caller.
+     */
+    refundPayment: {
+        path: "/payment_write.PaymentWriteService/RefundPayment",
+        requestStream: false,
+        responseStream: false,
+        requestSerialize: (value) => Buffer.from(exports.RefundPaymentRequest.encode(value).finish()),
+        requestDeserialize: (value) => exports.RefundPaymentRequest.decode(value),
+        responseSerialize: (value) => Buffer.from(exports.RefundPaymentResponse.encode(value).finish()),
+        responseDeserialize: (value) => exports.RefundPaymentResponse.decode(value),
+    },
+    /** What a refund would cost the merchant now; nothing moves. Same scope as RefundPayment. */
+    quoteRefund: {
+        path: "/payment_write.PaymentWriteService/QuoteRefund",
+        requestStream: false,
+        responseStream: false,
+        requestSerialize: (value) => Buffer.from(exports.QuoteRefundRequest.encode(value).finish()),
+        requestDeserialize: (value) => exports.QuoteRefundRequest.decode(value),
+        responseSerialize: (value) => Buffer.from(exports.QuoteRefundResponse.encode(value).finish()),
+        responseDeserialize: (value) => exports.QuoteRefundResponse.decode(value),
     },
 };
 exports.PaymentWriteServiceClient = (0, grpc_js_1.makeGenericClientConstructor)(exports.PaymentWriteServiceService, "payment_write.PaymentWriteService");

@@ -28,7 +28,7 @@ func TestUUIDv7Generation(t *testing.T) {
 	mockLedger := &MockLedger{}
 	mockPricing := &MockPricing{}
 
-	o := NewPaymentOrchestrator(mockRepo, mockMerchant, nil, mockRisk, mockProvider, mockLedger, mockPricing)
+	o := NewPaymentOrchestrator(mockRepo, mockMerchant, nil, mockRisk, mockProvider, mockLedger, mockPricing, cleared())
 
 	req := &domain.PaymentRequest{
 		IdempotencyKey: "test-idem-key",

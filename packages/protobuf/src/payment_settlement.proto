@@ -1,0 +1,183 @@
+syntax = "proto3";
+
+package payment_settlement;
+option go_package = "payment-gateway/payment-service/proto;proto";
+
+// The payout side of cross-border payments, for settlement-service. Payouts are
+// created from payments whose SETTLEMENT leg completed; settlement-service
+// writes the PAYOUT leg and nothing else.
+service PaymentSettlementService {
+  // Settled payments of one environment that need a payout: the first one, or
+  // another after a failed one.
+  rpc ListPayoutsDue (ListPayoutsDueRequest) returns (ListPayoutsDueResponse);
+  // The part of a merchant's balance that cross-border payouts still have to pay.
+  rpc GetUnpaidAmount (GetUnpaidAmountRequest) returns (GetUnpaidAmountResponse);
+  // Writes the PAYOUT leg. A payout must be recorded as PENDING, and accepted,
+  // before any money is sent: that is what stops a payment from being paid out
+  // and returned to its payer at once. Repeating the same status is harmless.
+  // FAILED_PRECONDITION: the payment is not waiting for this payout.
+  rpc RecordPayout (RecordPayoutRequest) returns (RecordPayoutResponse);
+}
+
+message ListPayoutsDueRequest {
+  string environment = 1;       // TEST or LIVE
+  string after_payment_id = 2;  // the last payment of the previous page; empty = first page
+  int32 limit = 3;              // 1 to 100
+}
+
+message PayoutDue {
+  string payment_id = 1;
+  string merchant_id = 2;
+  int64 amount = 3;             // minor units of currency: what the merchant was credited, after the fee
+  string currency = 4;
+  int32 attempt = 5;            // 1 for the first payout
+  string retry_at = 6;          // RFC 3339; for attempt 2 and later. Before it, or when empty, only a
+                                // changed payout destination is a reason to try again
+  int32 timeout_min = 7;        // how long to ask the provider for an outcome
+}
+
+message ListPayoutsDueResponse {
+  repeated PayoutDue payouts = 1;
+}
+
+message GetUnpaidAmountRequest {
+  string merchant_id = 1;
+  string environment = 2;
+  string currency = 3;
+}
+
+message GetUnpaidAmountResponse {
+  int64 amount = 1;             // minor units; includes payments whose payout is in progress or failed
+}
+
+message RecordPayoutRequest {
+  string payment_id = 1;
+  string status = 2;            // PENDING, COMPLETED or FAILED
+  string provider_code = 3;     // the rail that paid out
+  string external_ref = 4;      // the rail's reference
+  int64 fee = 5;                // what the rail charged, minor units of the settlement currency
+  int32 attempt = 6;            // as in PayoutDue
+  bool funds_held = 7;          // the money has left the merchant's available balance
+}
+
+message RecordPayoutResponse {}
+
+// Payments under dispute, for dispute-service.
+service PaymentDisputeService {
+  // The facts of a disputed payment, and what to hold from the merchant now.
+  // FAILED_PRECONDITION: the payment cannot be disputed for this amount.
+  // UNAVAILABLE: no exchange rate now; ask again.
+  rpc GetDisputeTerms (GetDisputeTermsRequest) returns (GetDisputeTermsResponse);
+}
+
+message GetDisputeTermsRequest {
+  string payment_id = 1;
+  int64 amount = 2;             // disputed, minor units of the payment's currency
+}
+
+message GetDisputeTermsResponse {
+  string merchant_id = 1;
+  string environment = 2;
+  string currency = 3;          // what the payer paid in
+  string method = 4;            // as chosen by the payer; with provider_id and payer_country it names the scheme
+  string provider_id = 5;
+  string payer_country = 6;
+  int64 hold_amount = 7;        // minor units of hold_currency
+  string hold_currency = 8;     // the merchant's settlement currency
+  string fx_rate = 9;           // when they differ: 1 hold_currency = fx_rate of currency
+  bool covered = 10;            // the merchant's free balance is enough for the hold
+}
+
+// Cross-border payments that wait for money in the merchant's country, for
+// liquidity-service. It completes the SETTLEMENT leg and nothing else.
+service PaymentLiquidityService {
+  // Collected payments whose SETTLEMENT leg is pending.
+  rpc ListSettlementsDue (ListSettlementsDueRequest) returns (ListSettlementsDueResponse);
+  // The money for the payment is there: its payout may start. Repeating is harmless.
+  // FAILED_PRECONDITION: the payment has no pending settlement.
+  rpc CompleteSettlement (CompleteSettlementRequest) returns (CompleteSettlementResponse);
+  // When money for a payment that waits can next arrive; shown on its leg. Harmless
+  // when it does not wait any more.
+  rpc ExpectSettlement (ExpectSettlementRequest) returns (ExpectSettlementResponse);
+  // What became of settled payments.
+  rpc GetPayoutOutcomes (GetPayoutOutcomesRequest) returns (GetPayoutOutcomesResponse);
+}
+
+message ListSettlementsDueRequest {
+  string environment = 1;       // TEST or LIVE
+  string after_payment_id = 2;  // the last payment of the previous page; empty = first page
+  int32 limit = 3;              // 1 to 100
+}
+
+message SettlementDue {
+  string payment_id = 1;
+  string corridor_id = 2;
+  string source_currency = 3;
+  int64 source_amount = 4;      // collected less the platform's fee: what there is to exchange
+  string target_currency = 5;
+  int64 target_amount = 6;      // what the payout needs
+}
+
+message ListSettlementsDueResponse {
+  repeated SettlementDue settlements = 1;
+}
+
+message CompleteSettlementRequest {
+  string payment_id = 1;
+  string provider_code = 2;     // the partner whose balance pays it out; empty in TEST without a pool
+  string reference = 3;         // the pool's ID
+}
+
+message CompleteSettlementResponse {}
+
+message ExpectSettlementRequest {
+  string payment_id = 1;
+  string expected_at = 2;       // RFC 3339
+}
+
+message ExpectSettlementResponse {}
+
+message GetPayoutOutcomesRequest {
+  repeated string payment_ids = 1; // at most 100
+}
+
+message PayoutOutcome {
+  string payment_id = 1;
+  string settlement_status = 2; // SETTLED, PAID_OUT, FAILED, RETURN_PENDING, RETURNED or RETURN_FAILED
+  string paid_at = 3;           // RFC 3339, when PAID_OUT
+}
+
+message GetPayoutOutcomesResponse {
+  repeated PayoutOutcome outcomes = 1;
+}
+
+// compliance-service applies the decisions of its cases and learns how the
+// payments it checked ended.
+service PaymentComplianceService {
+  // Releases a held payment (it is collected now) or refuses it. Deciding a
+  // payment that is no longer held changes nothing.
+  rpc ResolveReview (ResolveReviewRequest) returns (ResolveReviewResponse);
+  rpc GetPaymentStatuses (GetPaymentStatusesRequest) returns (GetPaymentStatusesResponse);
+}
+
+message ResolveReviewRequest {
+  string payment_id = 1;
+  bool release = 2;
+}
+
+message ResolveReviewResponse {
+  string status = 1;
+}
+
+message GetPaymentStatusesRequest {
+  repeated string payment_ids = 1; // at most 500
+}
+
+message PaymentStatusEntry {
+  string payment_id = 1;
+  string status = 2;
+}
+
+message GetPaymentStatusesResponse {
+  repeated PaymentStatusEntry payments = 1;
+}

@@ -4,6 +4,18 @@ import { CreateMerchantDto } from '../dtos/merchant.dto';
 import { EventEnvelope, MerchantCreatedEvent } from '@payment-gateway/event-schemas';
 import { randomUUID } from 'crypto';
 import { provisionOwnerViaGrpc } from '../grpc/auth.client';
+import { PAYMENT_METHODS, enabledMethodCodes, toMethodCode } from './payment-methods';
+import { NotFoundError } from './errors';
+
+const PROFILE_SELECT = {
+  id: true,
+  legalName: true,
+  displayName: true,
+  status: true,
+  country: true,
+  defaultCurrency: true,
+  createdAt: true,
+} as const;
 
 export class MerchantService {
   static async createMerchant(data: CreateMerchantDto) {
@@ -52,91 +64,17 @@ export class MerchantService {
     });
   }
 
+  /** The merchant's public profile: no keys, secrets or webhook configs. */
   static async getMerchant(merchantId: string) {
     if (!merchantId) return null;
-
-    let merchant = await prisma.merchant.findUnique({
-      where: { id: merchantId },
-      include: {
-        apiKeys: {
-          select: {
-            id: true,
-            name: true,
-            keyPrefix: true,
-            keyLast4: true,
-            environment: true,
-            keyType: true,
-            status: true,
-            createdAt: true,
-            lastUsedAt: true,
-            revokedAt: true
-            // Specifically NOT selecting keyHash
-          }
-        },
-        webhookConfigs: true,
-        limits: true
-      }
-    });
-
-    if (!merchant) {
-      try {
-        merchant = await prisma.merchant.create({
-          data: {
-            id: merchantId,
-            legalName: 'Merchant Business',
-            displayName: 'Merchant Business',
-            country: 'ETH',
-            defaultCurrency: 'ETB',
-            status: 'ACTIVE'
-          },
-          include: {
-            apiKeys: {
-              select: {
-                id: true,
-                name: true,
-                keyPrefix: true,
-                keyLast4: true,
-                environment: true,
-                keyType: true,
-                status: true,
-                createdAt: true,
-                lastUsedAt: true,
-                revokedAt: true
-              }
-            },
-            webhookConfigs: true,
-            limits: true
-          }
-        });
-      } catch (e) {
-        merchant = await prisma.merchant.findUnique({
-          where: { id: merchantId },
-          include: {
-            apiKeys: true,
-            webhookConfigs: true,
-            limits: true
-          }
-        });
-      }
-    }
-
-    return merchant;
+    return prisma.merchant.findUnique({ where: { id: merchantId }, select: PROFILE_SELECT });
   }
 
-  static async getPreferences(merchantId: string) {
-    if (!merchantId) return null;
-    // Ensure merchant aggregate exists first to prevent foreign key errors
-    await MerchantService.getMerchant(merchantId);
-
-    let prefs = await prisma.merchantPreference.findUnique({
-      where: { merchantId }
-    });
-    if (!prefs) {
-      prefs = await prisma.merchantPreference.create({
-        data: { merchantId }
-      });
-    }
-    return prefs;
+  /** The name customers see at checkout. Legal details come from KYC. */
+  static async updateDisplayName(merchantId: string, displayName: string) {
+    const { count } = await prisma.merchant.updateMany({ where: { id: merchantId }, data: { displayName } });
+    if (count === 0) throw new NotFoundError('Merchant not found');
+    return MerchantService.getMerchant(merchantId);
   }
 
   static async publishConfigUpdatedEvent(tx: any, merchantId: string) {
@@ -147,11 +85,9 @@ export class MerchantService {
       create: { merchantId, version: 1 }
     });
     
-    // 2. Fetch enabled payment methods
-    const methods = await tx.merchantPaymentMethod.findMany({
-      where: { merchantId, isEnabled: true }
-    });
-    const enabledMethods = methods.map((m: any) => m.methodCode);
+    // 2. The explicit list of enabled methods (empty means none)
+    const rows = await tx.merchantPaymentMethod.findMany({ where: { merchantId } });
+    const enabledMethods = enabledMethodCodes(rows);
 
     // 3. Write to Outbox
     await tx.outboxEvent.create({
@@ -159,48 +95,46 @@ export class MerchantService {
         aggregateType: 'Merchant',
         aggregateId: merchantId,
         eventType: 'merchant.config_updated',
+        // The outbox stores the full envelope (as merchant.created does):
+        // consumers ignore a message without eventType.
         payload: {
-          merchant_id: merchantId,
-          version: prefs.version,
-          fee_routing: prefs.transactionFeePayer,
-          enabled_payment_methods: enabledMethods,
-          updated_at: new Date().toISOString()
+          eventId: randomUUID(),
+          eventType: 'merchant.config_updated',
+          eventVersion: 1,
+          occurredAt: new Date().toISOString(),
+          producer: 'merchant-service',
+          correlationId: merchantId,
+          payload: {
+            merchant_id: merchantId,
+            version: prefs.version,
+            fee_routing: prefs.transactionFeePayer,
+            enabled_payment_methods: enabledMethods,
+            updated_at: new Date().toISOString()
+          }
         }
       }
     });
     return prefs;
   }
 
-  static async updatePreferences(merchantId: string, data: any) {
-    return await prisma.$transaction(async (tx) => {
-      await tx.merchantPreference.upsert({
-        where: { merchantId },
-        update: data,
-        create: {
-          merchantId,
-          ...data
-        }
-      });
-      return await MerchantService.publishConfigUpdatedEvent(tx, merchantId);
-    });
-  }
-
+  /** Every method in the catalog with whether this merchant has it on. */
   static async getPaymentMethods(merchantId: string) {
-
-    return await prisma.merchantPaymentMethod.findMany({
-      where: { merchantId }
-    });
+    const rows = await prisma.merchantPaymentMethod.findMany({ where: { merchantId } });
+    const enabled = new Set(enabledMethodCodes(rows));
+    return PAYMENT_METHODS.map((m) => ({ ...m, enabled: enabled.has(m.code) }));
   }
 
-  static async togglePaymentMethod(merchantId: string, methodCode: string, isEnabled: boolean) {
-    return await prisma.$transaction(async (tx) => {
-      const method = await tx.merchantPaymentMethod.upsert({
+  static async togglePaymentMethod(merchantId: string, rawCode: string, isEnabled: boolean) {
+    const methodCode = toMethodCode(rawCode);
+    if (!methodCode) throw new NotFoundError(`Unknown payment method: ${rawCode}`);
+    await prisma.$transaction(async (tx) => {
+      await tx.merchantPaymentMethod.upsert({
         where: { merchantId_methodCode: { merchantId, methodCode } },
         update: { isEnabled },
         create: { merchantId, methodCode, isEnabled }
       });
       await MerchantService.publishConfigUpdatedEvent(tx, merchantId);
-      return method;
     });
+    return MerchantService.getPaymentMethods(merchantId);
   }
 }

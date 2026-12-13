@@ -34,3 +34,14 @@ Required for all Go gRPC servers and TS gRPC clients:
 ### OpenTelemetry
 - `OTEL_EXPORTER_OTLP_ENDPOINT`: E.g. `http://jaeger:4318`
 - `OTEL_SERVICE_NAME`: The name of the service for distributed tracing.
+
+### Cross-border payments
+| Variable | Service | Meaning |
+|---|---|---|
+| `DB_MAX_CONNS` | every Go service | Database connections of one copy (5; payment-service 15). See `docs/operations/capacity.md` |
+| `CHECKOUT_BASE_URL` | payment-service | Where the payer's page is served. Needed for LIVE |
+| `CHECKOUT_TTL` | payment-service | How long a payer can start to pay (24h) |
+| `STATUS_QUERY_AFTER` | payment-service | How long to wait for a partner's callback before asking (2m) |
+| `PII_ENCRYPTION_KEY` | payment-, compliance-service | Encrypts payer phones and details. Secrets Manager only |
+| `PII_REGION_<country>` | payment-, compliance-service | Database in that country for its payers' details (`docs/security/data-residency.md`) |
+| `MONITORING_PASSWORD_FILE`, `ALERT_WEBHOOK_FILE`, `GRAFANA_PASSWORD_FILE` | monitoring | Files with the secrets (`docs/operations/slo.md`) |

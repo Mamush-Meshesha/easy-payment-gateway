@@ -55,7 +55,7 @@ func (w *OutboxRelayWorker) Start(ctx context.Context) {
 func (w *OutboxRelayWorker) processOutbox(ctx context.Context) {
 	var events []domain.OutboxEvent
 	// Fetch up to 50 pending events
-	if err := w.db.WithContext(ctx).Where("status = ?", "PENDING").Limit(50).Find(&events).Error; err != nil {
+	if err := w.db.WithContext(ctx).Where("status = ?", "PENDING").Order("created_at, id").Limit(50).Find(&events).Error; err != nil {
 		log.Printf("Failed to fetch outbox events: %v", err)
 		return
 	}

@@ -8,6 +8,7 @@ require (
 	google.golang.org/grpc v1.84.0
 	google.golang.org/protobuf v1.36.12
 	gorm.io/driver/postgres v1.5.9
+	gorm.io/driver/sqlite v1.6.0
 	gorm.io/gorm v1.31.2
 	payment-gateway/go-apierrors v0.0.0-00010101000000-000000000000
 	payment-gateway/go-grpc-auth v0.0.0-00010101000000-000000000000
@@ -19,6 +20,7 @@ require (
 	github.com/bytedance/sonic/loader v0.5.2 // indirect
 	github.com/cloudwego/base64x v0.1.7 // indirect
 	github.com/goccy/go-yaml v1.19.2 // indirect
+	github.com/mattn/go-sqlite3 v1.14.22 // indirect
 	github.com/quic-go/qpack v0.6.0 // indirect
 	github.com/quic-go/quic-go v0.61.0 // indirect
 	go.mongodb.org/mongo-driver/v2 v2.8.1 // indirect
@@ -74,9 +76,13 @@ require (
 	golang.org/x/net v0.58.0 // indirect
 	golang.org/x/sync v0.22.0 // indirect
 	golang.org/x/sys v0.47.0 // indirect
-	golang.org/x/text v0.41.0 // indirect
+	golang.org/x/text v0.41.0
 	google.golang.org/genproto/googleapis/api v0.0.0-20260819154853-08b0e4226688 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260825221802-da73d73af1c5 // indirect
+	payment-gateway/go-callbackauth v0.0.0-00010101000000-000000000000
+	payment-gateway/go-money v0.0.0-00010101000000-000000000000
+	payment-gateway/go-msisdn v0.0.0-00010101000000-000000000000
+	payment-gateway/go-schemes v0.0.0-00010101000000-000000000000
 )
 
 replace payment-gateway/go-grpc-auth => ../../packages/go-grpc-auth
@@ -84,3 +90,11 @@ replace payment-gateway/go-grpc-auth => ../../packages/go-grpc-auth
 replace payment-gateway/go-apierrors => ../../packages/go-apierrors
 
 replace payment-gateway/go-observability => ../../packages/go-observability
+
+replace payment-gateway/go-callbackauth => ../../packages/go-callbackauth
+
+replace payment-gateway/go-money => ../../packages/go-money
+
+replace payment-gateway/go-msisdn => ../../packages/go-msisdn
+
+replace payment-gateway/go-schemes => ../../packages/go-schemes

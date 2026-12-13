@@ -17,12 +17,13 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"os"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"payment-gateway/go-callbackauth"
+	"payment-gateway/go-money"
 	"payment-gateway/provider-service/internal/domain"
 )
 
@@ -37,6 +38,7 @@ type TelebirrConfig struct {
 	PrivateKey  *rsa.PrivateKey
 	FabricAppID string
 	AppSecret   string
+	InsecureTLS bool // sandbox only: skip TLS verification of Telebirr's certificate
 }
 
 type TelebirrAdapter struct {
@@ -113,50 +115,14 @@ func parsePrivateKey(keyPEM string) (*rsa.PrivateKey, error) {
 	return nil, errors.New("failed to parse private key: neither PKCS#8 nor PKCS#1 RSA format")
 }
 
-func NewTelebirrAdapter(baseURL string) domain.ProviderAdapter {
-	pubKey, err := parsePublicKey(os.Getenv("TELEBIRR_PUBLIC_KEY"))
-	if err != nil {
-		log.Printf("[TELEBIRR] Warning: Failed to parse public key: %v", err)
+// NewTelebirrAdapter builds the adapter from a validated config (TelebirrConfigFromEnv).
+func NewTelebirrAdapter(cfg TelebirrConfig) domain.ProviderAdapter {
+	client := &http.Client{Timeout: 10 * time.Second}
+	if cfg.InsecureTLS {
+		log.Println("[TELEBIRR] WARNING: TLS verification disabled (TELEBIRR_INSECURE_TLS=true). Sandbox only.")
+		client.Transport = &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}
 	}
-
-	privKey, err := parsePrivateKey(os.Getenv("TELEBIRR_PRIVATE_KEY"))
-	if err != nil {
-		log.Printf("[TELEBIRR] Warning: Failed to parse private key: %v", err)
-	}
-
-	if baseURL == "" || baseURL == "https://api.telebirr.example" {
-		if envURL := os.Getenv("TELEBIRR_BASE_URL"); envURL != "" {
-			baseURL = envURL
-		} else if envURL := os.Getenv("TELEBIRR_API_URL"); envURL != "" {
-			baseURL = envURL
-		}
-	}
-
-	cfg := TelebirrConfig{
-		BaseURL:     baseURL,
-		AppID:       os.Getenv("TELEBIRR_APP_ID"),
-		AppKey:      os.Getenv("TELEBIRR_APP_KEY"),
-		ShortCode:   os.Getenv("TELEBIRR_SHORT_CODE"),
-		NotifyURL:   os.Getenv("TELEBIRR_NOTIFY_URL"),
-		ReturnURL:   os.Getenv("TELEBIRR_RETURN_URL"),
-		PublicKey:   pubKey,
-		PrivateKey:  privKey,
-		FabricAppID: os.Getenv("TELEBIRR_FABRIC_APP_ID"),
-		AppSecret:   os.Getenv("TELEBIRR_APP_SECRET"),
-	}
-
-	tr := &http.Transport{
-		TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, // as per snippet rejectUnauthorized: false
-	}
-	client := &http.Client{
-		Timeout:   10 * time.Second,
-		Transport: tr,
-	}
-
-	return &TelebirrAdapter{
-		config: cfg,
-		client: client,
-	}
+	return &TelebirrAdapter{config: cfg, client: client}
 }
 
 // sign generates an RSA SHA256 signature for the given payload string
@@ -336,21 +302,30 @@ func buildSignString(req map[string]interface{}) string {
 	return strings.Join(parts, "&")
 }
 
-func (a *TelebirrAdapter) InitiatePayment(ctx context.Context, paymentID string, amount int64, currency string, environment string) (string, error) {
+// Collect creates a Telebirr pre-order. The payer completes it on Telebirr's
+// hosted page (RedirectURL); the result arrives as a signed notification.
+// ExternalRef is the merch_order_id, which the notification carries.
+func (a *TelebirrAdapter) Collect(ctx context.Context, cr domain.CollectRequest) (domain.Result, error) {
+	paymentID, amount, currency := cr.Ref, cr.Amount, cr.Currency
 	log.Printf("[TELEBIRR] Initiating payment request for PaymentID=%s, Amount=%d, Currency=%s\n", paymentID, amount, currency)
 
 	if a.config.AppID == "" {
-		log.Println("[TELEBIRR] Telebirr credentials not configured. Returning checkout redirect for interactive simulation.")
-		return fmt.Sprintf("REDIRECT:https://easy-payment-gateway.vercel.app/checkout/telebirr-simulate?id=%s&amount=%d&currency=%s", paymentID, amount, currency), nil
+		return failed(fmt.Errorf("telebirr not configured"))
+	}
+	if !strings.EqualFold(currency, "ETB") {
+		return failed(fmt.Errorf("telebirr collects ETB only, got %s", currency))
 	}
 
 	// 1. Get Fabric Token
 	token, err := a.ApplyFabricToken(ctx)
 	if err != nil {
-		return "FAILED", fmt.Errorf("failed to get fabric token: %w", err)
+		return failed(fmt.Errorf("failed to get fabric token: %w", err))
 	}
 
-	amountStr := fmt.Sprintf("%.2f", float64(amount)/100.0)
+	amountStr, err := money.FormatMajor(amount, currency)
+	if err != nil {
+		return failed(err)
+	}
 	timestamp := fmt.Sprintf("%d", time.Now().Unix())
 	nonceStr := uuid.New().String()
 
@@ -384,7 +359,7 @@ func (a *TelebirrAdapter) InitiatePayment(ctx context.Context, paymentID string,
 	signString := buildSignString(reqObj)
 	signature, err := a.sign(signString)
 	if err != nil {
-		return "FAILED", fmt.Errorf("failed to sign payload: %w", err)
+		return failed(fmt.Errorf("failed to sign payload: %w", err))
 	}
 
 	reqObj["sign"] = signature
@@ -394,7 +369,7 @@ func (a *TelebirrAdapter) InitiatePayment(ctx context.Context, paymentID string,
 
 	req, err := http.NewRequestWithContext(ctx, "POST", a.config.BaseURL+"/payment/v1/merchant/preOrder", bytes.NewBuffer(reqBodyBytes))
 	if err != nil {
-		return "UNKNOWN", err
+		return failed(err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-APP-Key", a.config.FabricAppID)
@@ -403,7 +378,7 @@ func (a *TelebirrAdapter) InitiatePayment(ctx context.Context, paymentID string,
 	resp, err := a.client.Do(req)
 	if err != nil {
 		log.Printf("[TELEBIRR] Request failed: %v", err)
-		return "UNKNOWN", err
+		return unknown(err)
 	}
 	defer resp.Body.Close()
 
@@ -411,15 +386,19 @@ func (a *TelebirrAdapter) InitiatePayment(ctx context.Context, paymentID string,
 	log.Printf("[TELEBIRR] Response Status %d: %s", resp.StatusCode, string(respBody))
 
 	if resp.StatusCode != http.StatusOK {
-		return "FAILED", fmt.Errorf("telebirr returned status %d", resp.StatusCode)
+		r, err := asyncOutcome("telebirr pre-order", resp.StatusCode, cleanOrderID)
+		if err == nil { // accepted, but without the answer that carries the payment page
+			return unknown(fmt.Errorf("telebirr pre-order: HTTP %d", resp.StatusCode))
+		}
+		return r, err
 	}
 
 	// Try to extract toPayUrl or prepay_id from response
 	var respData struct {
-		Code       interface{} `json:"code"`
-		Msg        string      `json:"msg"`
-		Result     string      `json:"result"`
-		Data       struct {
+		Code   interface{} `json:"code"`
+		Msg    string      `json:"msg"`
+		Result string      `json:"result"`
+		Data   struct {
 			ToPayUrl string `json:"toPayUrl"`
 		} `json:"data"`
 		BizContent struct {
@@ -433,38 +412,49 @@ func (a *TelebirrAdapter) InitiatePayment(ctx context.Context, paymentID string,
 		log.Printf("[TELEBIRR_DEBUG] Parsed Code: %s, Result: %s, ToPayUrl: %s, PrepayID: %s", codeStr, respData.Result, respData.Data.ToPayUrl, respData.BizContent.PrepayID)
 		if codeStr == "200" || codeStr == "0" || respData.Result == "SUCCESS" {
 			if respData.Data.ToPayUrl != "" {
-				return fmt.Sprintf("REDIRECT:%s", respData.Data.ToPayUrl), nil
+				return domain.Result{Status: domain.StatusPending, ExternalRef: cleanOrderID, RedirectURL: respData.Data.ToPayUrl}, nil
 			}
 			if respData.BizContent.PrepayID != "" {
 				toPayUrl := fmt.Sprintf("%s/payment/v1/toPayUrl?prepay_id=%s", a.config.BaseURL, respData.BizContent.PrepayID)
-				return fmt.Sprintf("REDIRECT:%s", toPayUrl), nil
+				return domain.Result{Status: domain.StatusPending, ExternalRef: cleanOrderID, RedirectURL: toPayUrl}, nil
 			}
+		} else if respData.Code != nil || respData.Result != "" {
+			return failed(fmt.Errorf("telebirr refused the pre-order: %s %s", codeStr, respData.Msg))
 		}
 	} else {
 		log.Printf("[TELEBIRR] JSON Unmarshal error: %v", err)
 	}
 
-	// For checkout apps, we'd normally parse prepay_id and construct a rawRequest for the frontend.
-	// We'll return PENDING as the status, meaning the user now needs to complete it.
-	return "PENDING", nil
+	// No page to send the payer to, and no refusal either.
+	return unknown(errors.New("telebirr pre-order: the answer has no payment page"))
 }
 
-func (a *TelebirrAdapter) InitiateRefund(ctx context.Context, refundID string, amount int64, currency string, environment string) (string, error) {
+// Refund asks Telebirr to refund an earlier order. Never SUCCESS here: the
+// final state comes from Telebirr's notification.
+// The request format must be confirmed against Telebirr's current merchant API
+// (immersion, 3.2): it is unverified against a live sandbox.
+func (a *TelebirrAdapter) Refund(ctx context.Context, rr domain.RefundRequest) (domain.Result, error) {
+	refundID, amount, currency := rr.Ref, rr.Amount, rr.Currency
 	log.Printf("[TELEBIRR] Initiating refund request for RefundID=%s, Amount=%d, Currency=%s\n", refundID, amount, currency)
 
 	if a.config.AppID == "" {
-		log.Println("[TELEBIRR] Telebirr integration is missing credentials. Simulating SUCCESS for local MVP bypass.")
-		return "SUCCESS", nil
+		return failed(fmt.Errorf("telebirr refund credentials not configured"))
+	}
+	if rr.OriginalExternalRef == "" {
+		return failed(fmt.Errorf("telebirr refund needs the original merch_order_id"))
 	}
 
-	amountStr := fmt.Sprintf("%.2f", float64(amount)/100.0)
+	amountStr, err := money.FormatMajor(amount, currency)
+	if err != nil {
+		return failed(err)
+	}
 
 	payloadMap := map[string]string{
-		"appId":       a.config.AppID,
-		"appKey":      a.config.AppKey,
-		"nonce":       fmt.Sprintf("%d", time.Now().UnixNano()),
-		"outRefundNo": refundID,
-		// Missing original trade no which usually is required
+		"appId":        a.config.AppID,
+		"appKey":       a.config.AppKey,
+		"nonce":        fmt.Sprintf("%d", time.Now().UnixNano()),
+		"outRefundNo":  refundID,
+		"outTradeNo":   rr.OriginalExternalRef,
 		"refundAmount": amountStr,
 		"timestamp":    fmt.Sprintf("%d", time.Now().UnixNano()/int64(time.Millisecond)),
 	}
@@ -475,13 +465,13 @@ func (a *TelebirrAdapter) InitiateRefund(ctx context.Context, refundID string, a
 	signature, err := a.sign(payloadStr)
 	if err != nil {
 		log.Printf("[TELEBIRR] Failed to sign payload: %v", err)
-		return "FAILED", err
+		return failed(err)
 	}
 
 	encryptedPayload, err := a.encrypt(payloadJSON)
 	if err != nil {
 		log.Printf("[TELEBIRR] Failed to encrypt payload: %v", err)
-		return "FAILED", err
+		return failed(err)
 	}
 
 	reqBody := map[string]string{
@@ -493,24 +483,70 @@ func (a *TelebirrAdapter) InitiateRefund(ctx context.Context, refundID string, a
 
 	req, err := http.NewRequestWithContext(ctx, "POST", a.config.BaseURL+"/refund", bytes.NewBuffer(reqBodyBytes))
 	if err != nil {
-		return "UNKNOWN", err
+		return failed(err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 
 	resp, err := a.client.Do(req)
 	if err != nil {
 		log.Printf("[TELEBIRR] Request failed: %v", err)
-		return "UNKNOWN", err
+		return unknown(err)
 	}
 	defer resp.Body.Close()
 
 	respBody, _ := io.ReadAll(resp.Body)
 	log.Printf("[TELEBIRR] Response Status %d: %s", resp.StatusCode, string(respBody))
 
-	if resp.StatusCode != http.StatusOK {
-		return "FAILED", fmt.Errorf("telebirr returned status %d", resp.StatusCode)
-	}
+	// An accepted request is not a completed refund.
+	return asyncOutcome("telebirr refund", resp.StatusCode, "")
+}
 
-	// For MVP without webhooks we can return SUCCESS synchronously if the request didn't fail
-	return "SUCCESS", nil
+// Payout: Telebirr B2C is not integrated yet (partner API confirmed in 3.2).
+func (a *TelebirrAdapter) Payout(ctx context.Context, req domain.PayoutRequest) (domain.Result, error) {
+	return failed(domain.ErrNotSupported)
+}
+
+// QueryStatus: Telebirr's order query is not integrated yet (3.2). Payments are
+// resolved by the signed notification; an unanswered one stays pending.
+func (a *TelebirrAdapter) QueryStatus(ctx context.Context, req domain.QueryRequest) (domain.Result, error) {
+	return notSupported(req.Operation)
+}
+
+// VerifyCallback checks Telebirr's SHA256withRSA signature over the sorted
+// key=value string of the notification.
+func (a *TelebirrAdapter) VerifyCallback(ctx context.Context, req domain.CallbackRequest) (domain.CallbackEvent, error) {
+	var ev domain.CallbackEvent
+	var fields map[string]any
+	if err := decodeJSON(req.Body, &fields); err != nil {
+		return ev, err
+	}
+	sign := text(fields["sign"])
+	if err := callbackauth.VerifyRSA(callbackauth.SignString(fields, "sign", "sign_type"), sign, a.config.PublicKey); err != nil {
+		return ev, err
+	}
+	ev = domain.CallbackEvent{
+		Ref:         text(fields["outTradeNo"]),
+		Status:      callbackStatus(text(fields["tradeStatus"])),
+		ExternalRef: text(fields["tradeNo"]),
+		PaidAmount:  text(fields["totalAmount"]),
+	}
+	if ev.ExternalRef == "" {
+		ev.ExternalRef = text(fields["transactionNo"])
+	}
+	return ev, nil
+}
+
+func (a *TelebirrAdapter) CallbackAck() domain.CallbackAck {
+	return domain.CallbackAck{
+		Accepted: map[string]any{"code": 0, "msg": "success"},
+		Rejected: map[string]any{"code": 1, "msg": "rejected"},
+	}
+}
+
+func (a *TelebirrAdapter) Capabilities() domain.Capabilities {
+	return domain.Capabilities{
+		Operations: []string{domain.OpCollect, domain.OpRefund},
+		Schemes:    []string{"telebirr_et"}, Countries: []string{"ET"}, Currencies: []string{"ETB"},
+		Async: true,
+	}
 }

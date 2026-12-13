@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.054.001.08">
+  <BkToCstmrDbtCdtNtfctn>
+    <GrpHdr><MsgId>N-1</MsgId><CreDtTm>2026-12-14T08:00:00Z</CreDtTm></GrpHdr>
+    <Ntfctn>
+      <Id>N-1-1</Id>
+      <Acct><Id><Othr><Id>1000123456789</Id></Othr></Id></Acct>
+      <Ntry>
+        <Amt Ccy="ETB">101200.00</Amt><CdtDbtInd>DBIT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2026-12-14</Dt></BookgDt><AcctSvcrRef>FT26349XYZ</AcctSvcrRef>
+        <BkTxCd><Prtry><Cd>TRF</Cd></Prtry></BkTxCd>
+        <NtryDtls><TxDtls><Refs><EndToEndId>E2E-1</EndToEndId></Refs></TxDtls></NtryDtls>
+      </Ntry>
+    </Ntfctn>
+  </BkToCstmrDbtCdtNtfctn>
+</Document>

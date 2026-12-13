@@ -6,7 +6,9 @@ import { GenerateApiKeyDto } from '../../src/dtos/merchant.dto';
 jest.mock('../../src/dal/prisma', () => ({
   prisma: {
     merchant: { findUnique: jest.fn() },
-    apiKey: { create: jest.fn(), findUnique: jest.fn(), update: jest.fn().mockReturnValue(Promise.resolve({})), updateMany: jest.fn() }
+    apiKey: { create: jest.fn(), findUnique: jest.fn(), update: jest.fn().mockReturnValue(Promise.resolve({})), updateMany: jest.fn() },
+    // A verified business, so LIVE keys can be created.
+    kycProfile: { findUnique: jest.fn().mockResolvedValue({ status: 'VERIFIED' }) }
   }
 }));
 

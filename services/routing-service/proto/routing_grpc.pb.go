@@ -19,7 +19,25 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	RoutingService_DetermineRoute_FullMethodName = "/routing.RoutingService/DetermineRoute"
+	RoutingService_DetermineRoute_FullMethodName      = "/routing.RoutingService/DetermineRoute"
+	RoutingService_ResolveCorridor_FullMethodName     = "/routing.RoutingService/ResolveCorridor"
+	RoutingService_ListPayerOptions_FullMethodName    = "/routing.RoutingService/ListPayerOptions"
+	RoutingService_UpsertCorridor_FullMethodName      = "/routing.RoutingService/UpsertCorridor"
+	RoutingService_ListCorridors_FullMethodName       = "/routing.RoutingService/ListCorridors"
+	RoutingService_SetMerchantCorridor_FullMethodName = "/routing.RoutingService/SetMerchantCorridor"
+	RoutingService_ListKpiBaselines_FullMethodName    = "/routing.RoutingService/ListKpiBaselines"
+	RoutingService_UpsertKpiBaseline_FullMethodName   = "/routing.RoutingService/UpsertKpiBaseline"
+	RoutingService_DeleteKpiBaseline_FullMethodName   = "/routing.RoutingService/DeleteKpiBaseline"
+	RoutingService_ResolveRails_FullMethodName        = "/routing.RoutingService/ResolveRails"
+	RoutingService_RecordRailResult_FullMethodName    = "/routing.RoutingService/RecordRailResult"
+	RoutingService_ListCountries_FullMethodName       = "/routing.RoutingService/ListCountries"
+	RoutingService_UpdateCountry_FullMethodName       = "/routing.RoutingService/UpdateCountry"
+	RoutingService_ListCountryChanges_FullMethodName  = "/routing.RoutingService/ListCountryChanges"
+	RoutingService_GetDisputeRules_FullMethodName     = "/routing.RoutingService/GetDisputeRules"
+	RoutingService_ListSchemes_FullMethodName         = "/routing.RoutingService/ListSchemes"
+	RoutingService_SaveScheme_FullMethodName          = "/routing.RoutingService/SaveScheme"
+	RoutingService_RecordConformance_FullMethodName   = "/routing.RoutingService/RecordConformance"
+	RoutingService_ListSchemeChanges_FullMethodName   = "/routing.RoutingService/ListSchemeChanges"
 )
 
 // RoutingServiceClient is the client API for RoutingService service.
@@ -31,6 +49,53 @@ const (
 type RoutingServiceClient interface {
 	// DetermineRoute analyzes a card BIN and payment metadata to return the optimal provider route.
 	DetermineRoute(ctx context.Context, in *DetermineRouteRequest, opts ...grpc.CallOption) (*DetermineRouteResponse, error)
+	// Cross-border corridors (config, not code).
+	// ResolveCorridor picks the corridor for a payment and reserves its amount
+	// against the corridor's daily limit. Errors: NOT_FOUND (no corridor),
+	// PERMISSION_DENIED (merchant not enabled), FAILED_PRECONDITION (corridor
+	// disabled, a country not open for the payment's environment, or a LIVE payment
+	// on a rail that is not certified or above the merchant's KYC tier),
+	// OUT_OF_RANGE (amount or daily limit).
+	ResolveCorridor(ctx context.Context, in *ResolveCorridorRequest, opts ...grpc.CallOption) (*ResolveCorridorResponse, error)
+	// ListPayerOptions returns where payers of a merchant can pay from, and how:
+	// the corridors that take its payments now, and its own country. Amount
+	// limits are checked when a payment is priced.
+	ListPayerOptions(ctx context.Context, in *ListPayerOptionsRequest, opts ...grpc.CallOption) (*ListPayerOptionsResponse, error)
+	UpsertCorridor(ctx context.Context, in *Corridor, opts ...grpc.CallOption) (*Corridor, error)
+	ListCorridors(ctx context.Context, in *ListCorridorsRequest, opts ...grpc.CallOption) (*ListCorridorsResponse, error)
+	SetMerchantCorridor(ctx context.Context, in *SetMerchantCorridorRequest, opts ...grpc.CallOption) (*SetMerchantCorridorResponse, error)
+	// KPI baselines: what the current route costs and takes, per corridor and
+	// amount band, to compare the gateway against. Errors: INVALID_ARGUMENT,
+	// NOT_FOUND (corridor or baseline), ALREADY_EXISTS (same band and route).
+	ListKpiBaselines(ctx context.Context, in *ListKpiBaselinesRequest, opts ...grpc.CallOption) (*ListKpiBaselinesResponse, error)
+	UpsertKpiBaseline(ctx context.Context, in *KpiBaseline, opts ...grpc.CallOption) (*KpiBaseline, error)
+	DeleteKpiBaseline(ctx context.Context, in *DeleteKpiBaselineRequest, opts ...grpc.CallOption) (*DeleteKpiBaselineResponse, error)
+	// ResolveRails returns the rails that can move an amount, in the order to try
+	// them. LIVE needs a certified rail. Errors: NOT_FOUND (the method is not one
+	// scheme of the catalog, or has no certified rail), FAILED_PRECONDITION
+	// (scheme or all its rails switched off), OUT_OF_RANGE (the scheme's limits).
+	ResolveRails(ctx context.Context, in *ResolveRailsRequest, opts ...grpc.CallOption) (*ResolveRailsResponse, error)
+	// RecordRailResult reports how a rail answered; its health orders the rails.
+	RecordRailResult(ctx context.Context, in *RecordRailResultRequest, opts ...grpc.CallOption) (*RecordRailResultResponse, error)
+	// Country registry: what is known about each country and whether payments
+	// may touch it. Errors: INVALID_ARGUMENT, NOT_FOUND, FAILED_PRECONDITION
+	// (not ready for the status asked), ABORTED (changed since it was read).
+	ListCountries(ctx context.Context, in *ListCountriesRequest, opts ...grpc.CallOption) (*ListCountriesResponse, error)
+	UpdateCountry(ctx context.Context, in *UpdateCountryRequest, opts ...grpc.CallOption) (*Country, error)
+	ListCountryChanges(ctx context.Context, in *ListCountryChangesRequest, opts ...grpc.CallOption) (*ListCountryChangesResponse, error)
+	// Scheme catalog: the wallets and bank transfers of each country and the
+	// rails (provider codes) that serve them. SaveScheme creates (version 0) or
+	// replaces. Errors: INVALID_ARGUMENT, NOT_FOUND, ABORTED (changed since it
+	// was read, or already exists).
+	// The dispute rules of the scheme a payment was collected through.
+	GetDisputeRules(ctx context.Context, in *GetDisputeRulesRequest, opts ...grpc.CallOption) (*GetDisputeRulesResponse, error)
+	ListSchemes(ctx context.Context, in *ListSchemesRequest, opts ...grpc.CallOption) (*ListSchemesResponse, error)
+	SaveScheme(ctx context.Context, in *SaveSchemeRequest, opts ...grpc.CallOption) (*Scheme, error)
+	// RecordConformance stores the result of a conformance run for one rail of a
+	// scheme: certified when capabilities cover everything the rail does there,
+	// otherwise its certificate is removed.
+	RecordConformance(ctx context.Context, in *RecordConformanceRequest, opts ...grpc.CallOption) (*Scheme, error)
+	ListSchemeChanges(ctx context.Context, in *ListSchemeChangesRequest, opts ...grpc.CallOption) (*ListSchemeChangesResponse, error)
 }
 
 type routingServiceClient struct {
@@ -51,6 +116,186 @@ func (c *routingServiceClient) DetermineRoute(ctx context.Context, in *Determine
 	return out, nil
 }
 
+func (c *routingServiceClient) ResolveCorridor(ctx context.Context, in *ResolveCorridorRequest, opts ...grpc.CallOption) (*ResolveCorridorResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ResolveCorridorResponse)
+	err := c.cc.Invoke(ctx, RoutingService_ResolveCorridor_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *routingServiceClient) ListPayerOptions(ctx context.Context, in *ListPayerOptionsRequest, opts ...grpc.CallOption) (*ListPayerOptionsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListPayerOptionsResponse)
+	err := c.cc.Invoke(ctx, RoutingService_ListPayerOptions_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *routingServiceClient) UpsertCorridor(ctx context.Context, in *Corridor, opts ...grpc.CallOption) (*Corridor, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Corridor)
+	err := c.cc.Invoke(ctx, RoutingService_UpsertCorridor_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *routingServiceClient) ListCorridors(ctx context.Context, in *ListCorridorsRequest, opts ...grpc.CallOption) (*ListCorridorsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListCorridorsResponse)
+	err := c.cc.Invoke(ctx, RoutingService_ListCorridors_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *routingServiceClient) SetMerchantCorridor(ctx context.Context, in *SetMerchantCorridorRequest, opts ...grpc.CallOption) (*SetMerchantCorridorResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetMerchantCorridorResponse)
+	err := c.cc.Invoke(ctx, RoutingService_SetMerchantCorridor_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *routingServiceClient) ListKpiBaselines(ctx context.Context, in *ListKpiBaselinesRequest, opts ...grpc.CallOption) (*ListKpiBaselinesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListKpiBaselinesResponse)
+	err := c.cc.Invoke(ctx, RoutingService_ListKpiBaselines_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *routingServiceClient) UpsertKpiBaseline(ctx context.Context, in *KpiBaseline, opts ...grpc.CallOption) (*KpiBaseline, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(KpiBaseline)
+	err := c.cc.Invoke(ctx, RoutingService_UpsertKpiBaseline_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *routingServiceClient) DeleteKpiBaseline(ctx context.Context, in *DeleteKpiBaselineRequest, opts ...grpc.CallOption) (*DeleteKpiBaselineResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DeleteKpiBaselineResponse)
+	err := c.cc.Invoke(ctx, RoutingService_DeleteKpiBaseline_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *routingServiceClient) ResolveRails(ctx context.Context, in *ResolveRailsRequest, opts ...grpc.CallOption) (*ResolveRailsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ResolveRailsResponse)
+	err := c.cc.Invoke(ctx, RoutingService_ResolveRails_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *routingServiceClient) RecordRailResult(ctx context.Context, in *RecordRailResultRequest, opts ...grpc.CallOption) (*RecordRailResultResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RecordRailResultResponse)
+	err := c.cc.Invoke(ctx, RoutingService_RecordRailResult_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *routingServiceClient) ListCountries(ctx context.Context, in *ListCountriesRequest, opts ...grpc.CallOption) (*ListCountriesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListCountriesResponse)
+	err := c.cc.Invoke(ctx, RoutingService_ListCountries_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *routingServiceClient) UpdateCountry(ctx context.Context, in *UpdateCountryRequest, opts ...grpc.CallOption) (*Country, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Country)
+	err := c.cc.Invoke(ctx, RoutingService_UpdateCountry_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *routingServiceClient) ListCountryChanges(ctx context.Context, in *ListCountryChangesRequest, opts ...grpc.CallOption) (*ListCountryChangesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListCountryChangesResponse)
+	err := c.cc.Invoke(ctx, RoutingService_ListCountryChanges_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *routingServiceClient) GetDisputeRules(ctx context.Context, in *GetDisputeRulesRequest, opts ...grpc.CallOption) (*GetDisputeRulesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetDisputeRulesResponse)
+	err := c.cc.Invoke(ctx, RoutingService_GetDisputeRules_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *routingServiceClient) ListSchemes(ctx context.Context, in *ListSchemesRequest, opts ...grpc.CallOption) (*ListSchemesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListSchemesResponse)
+	err := c.cc.Invoke(ctx, RoutingService_ListSchemes_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *routingServiceClient) SaveScheme(ctx context.Context, in *SaveSchemeRequest, opts ...grpc.CallOption) (*Scheme, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Scheme)
+	err := c.cc.Invoke(ctx, RoutingService_SaveScheme_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *routingServiceClient) RecordConformance(ctx context.Context, in *RecordConformanceRequest, opts ...grpc.CallOption) (*Scheme, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Scheme)
+	err := c.cc.Invoke(ctx, RoutingService_RecordConformance_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *routingServiceClient) ListSchemeChanges(ctx context.Context, in *ListSchemeChangesRequest, opts ...grpc.CallOption) (*ListSchemeChangesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListSchemeChangesResponse)
+	err := c.cc.Invoke(ctx, RoutingService_ListSchemeChanges_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // RoutingServiceServer is the server API for RoutingService service.
 // All implementations must embed UnimplementedRoutingServiceServer
 // for forward compatibility.
@@ -60,6 +305,53 @@ func (c *routingServiceClient) DetermineRoute(ctx context.Context, in *Determine
 type RoutingServiceServer interface {
 	// DetermineRoute analyzes a card BIN and payment metadata to return the optimal provider route.
 	DetermineRoute(context.Context, *DetermineRouteRequest) (*DetermineRouteResponse, error)
+	// Cross-border corridors (config, not code).
+	// ResolveCorridor picks the corridor for a payment and reserves its amount
+	// against the corridor's daily limit. Errors: NOT_FOUND (no corridor),
+	// PERMISSION_DENIED (merchant not enabled), FAILED_PRECONDITION (corridor
+	// disabled, a country not open for the payment's environment, or a LIVE payment
+	// on a rail that is not certified or above the merchant's KYC tier),
+	// OUT_OF_RANGE (amount or daily limit).
+	ResolveCorridor(context.Context, *ResolveCorridorRequest) (*ResolveCorridorResponse, error)
+	// ListPayerOptions returns where payers of a merchant can pay from, and how:
+	// the corridors that take its payments now, and its own country. Amount
+	// limits are checked when a payment is priced.
+	ListPayerOptions(context.Context, *ListPayerOptionsRequest) (*ListPayerOptionsResponse, error)
+	UpsertCorridor(context.Context, *Corridor) (*Corridor, error)
+	ListCorridors(context.Context, *ListCorridorsRequest) (*ListCorridorsResponse, error)
+	SetMerchantCorridor(context.Context, *SetMerchantCorridorRequest) (*SetMerchantCorridorResponse, error)
+	// KPI baselines: what the current route costs and takes, per corridor and
+	// amount band, to compare the gateway against. Errors: INVALID_ARGUMENT,
+	// NOT_FOUND (corridor or baseline), ALREADY_EXISTS (same band and route).
+	ListKpiBaselines(context.Context, *ListKpiBaselinesRequest) (*ListKpiBaselinesResponse, error)
+	UpsertKpiBaseline(context.Context, *KpiBaseline) (*KpiBaseline, error)
+	DeleteKpiBaseline(context.Context, *DeleteKpiBaselineRequest) (*DeleteKpiBaselineResponse, error)
+	// ResolveRails returns the rails that can move an amount, in the order to try
+	// them. LIVE needs a certified rail. Errors: NOT_FOUND (the method is not one
+	// scheme of the catalog, or has no certified rail), FAILED_PRECONDITION
+	// (scheme or all its rails switched off), OUT_OF_RANGE (the scheme's limits).
+	ResolveRails(context.Context, *ResolveRailsRequest) (*ResolveRailsResponse, error)
+	// RecordRailResult reports how a rail answered; its health orders the rails.
+	RecordRailResult(context.Context, *RecordRailResultRequest) (*RecordRailResultResponse, error)
+	// Country registry: what is known about each country and whether payments
+	// may touch it. Errors: INVALID_ARGUMENT, NOT_FOUND, FAILED_PRECONDITION
+	// (not ready for the status asked), ABORTED (changed since it was read).
+	ListCountries(context.Context, *ListCountriesRequest) (*ListCountriesResponse, error)
+	UpdateCountry(context.Context, *UpdateCountryRequest) (*Country, error)
+	ListCountryChanges(context.Context, *ListCountryChangesRequest) (*ListCountryChangesResponse, error)
+	// Scheme catalog: the wallets and bank transfers of each country and the
+	// rails (provider codes) that serve them. SaveScheme creates (version 0) or
+	// replaces. Errors: INVALID_ARGUMENT, NOT_FOUND, ABORTED (changed since it
+	// was read, or already exists).
+	// The dispute rules of the scheme a payment was collected through.
+	GetDisputeRules(context.Context, *GetDisputeRulesRequest) (*GetDisputeRulesResponse, error)
+	ListSchemes(context.Context, *ListSchemesRequest) (*ListSchemesResponse, error)
+	SaveScheme(context.Context, *SaveSchemeRequest) (*Scheme, error)
+	// RecordConformance stores the result of a conformance run for one rail of a
+	// scheme: certified when capabilities cover everything the rail does there,
+	// otherwise its certificate is removed.
+	RecordConformance(context.Context, *RecordConformanceRequest) (*Scheme, error)
+	ListSchemeChanges(context.Context, *ListSchemeChangesRequest) (*ListSchemeChangesResponse, error)
 	mustEmbedUnimplementedRoutingServiceServer()
 }
 
@@ -72,6 +364,60 @@ type UnimplementedRoutingServiceServer struct{}
 
 func (UnimplementedRoutingServiceServer) DetermineRoute(context.Context, *DetermineRouteRequest) (*DetermineRouteResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method DetermineRoute not implemented")
+}
+func (UnimplementedRoutingServiceServer) ResolveCorridor(context.Context, *ResolveCorridorRequest) (*ResolveCorridorResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ResolveCorridor not implemented")
+}
+func (UnimplementedRoutingServiceServer) ListPayerOptions(context.Context, *ListPayerOptionsRequest) (*ListPayerOptionsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListPayerOptions not implemented")
+}
+func (UnimplementedRoutingServiceServer) UpsertCorridor(context.Context, *Corridor) (*Corridor, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpsertCorridor not implemented")
+}
+func (UnimplementedRoutingServiceServer) ListCorridors(context.Context, *ListCorridorsRequest) (*ListCorridorsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListCorridors not implemented")
+}
+func (UnimplementedRoutingServiceServer) SetMerchantCorridor(context.Context, *SetMerchantCorridorRequest) (*SetMerchantCorridorResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetMerchantCorridor not implemented")
+}
+func (UnimplementedRoutingServiceServer) ListKpiBaselines(context.Context, *ListKpiBaselinesRequest) (*ListKpiBaselinesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListKpiBaselines not implemented")
+}
+func (UnimplementedRoutingServiceServer) UpsertKpiBaseline(context.Context, *KpiBaseline) (*KpiBaseline, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpsertKpiBaseline not implemented")
+}
+func (UnimplementedRoutingServiceServer) DeleteKpiBaseline(context.Context, *DeleteKpiBaselineRequest) (*DeleteKpiBaselineResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method DeleteKpiBaseline not implemented")
+}
+func (UnimplementedRoutingServiceServer) ResolveRails(context.Context, *ResolveRailsRequest) (*ResolveRailsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ResolveRails not implemented")
+}
+func (UnimplementedRoutingServiceServer) RecordRailResult(context.Context, *RecordRailResultRequest) (*RecordRailResultResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method RecordRailResult not implemented")
+}
+func (UnimplementedRoutingServiceServer) ListCountries(context.Context, *ListCountriesRequest) (*ListCountriesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListCountries not implemented")
+}
+func (UnimplementedRoutingServiceServer) UpdateCountry(context.Context, *UpdateCountryRequest) (*Country, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpdateCountry not implemented")
+}
+func (UnimplementedRoutingServiceServer) ListCountryChanges(context.Context, *ListCountryChangesRequest) (*ListCountryChangesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListCountryChanges not implemented")
+}
+func (UnimplementedRoutingServiceServer) GetDisputeRules(context.Context, *GetDisputeRulesRequest) (*GetDisputeRulesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetDisputeRules not implemented")
+}
+func (UnimplementedRoutingServiceServer) ListSchemes(context.Context, *ListSchemesRequest) (*ListSchemesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListSchemes not implemented")
+}
+func (UnimplementedRoutingServiceServer) SaveScheme(context.Context, *SaveSchemeRequest) (*Scheme, error) {
+	return nil, status.Error(codes.Unimplemented, "method SaveScheme not implemented")
+}
+func (UnimplementedRoutingServiceServer) RecordConformance(context.Context, *RecordConformanceRequest) (*Scheme, error) {
+	return nil, status.Error(codes.Unimplemented, "method RecordConformance not implemented")
+}
+func (UnimplementedRoutingServiceServer) ListSchemeChanges(context.Context, *ListSchemeChangesRequest) (*ListSchemeChangesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListSchemeChanges not implemented")
 }
 func (UnimplementedRoutingServiceServer) mustEmbedUnimplementedRoutingServiceServer() {}
 func (UnimplementedRoutingServiceServer) testEmbeddedByValue()                        {}
@@ -112,6 +458,330 @@ func _RoutingService_DetermineRoute_Handler(srv interface{}, ctx context.Context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RoutingService_ResolveCorridor_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ResolveCorridorRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoutingServiceServer).ResolveCorridor(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoutingService_ResolveCorridor_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoutingServiceServer).ResolveCorridor(ctx, req.(*ResolveCorridorRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoutingService_ListPayerOptions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListPayerOptionsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoutingServiceServer).ListPayerOptions(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoutingService_ListPayerOptions_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoutingServiceServer).ListPayerOptions(ctx, req.(*ListPayerOptionsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoutingService_UpsertCorridor_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(Corridor)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoutingServiceServer).UpsertCorridor(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoutingService_UpsertCorridor_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoutingServiceServer).UpsertCorridor(ctx, req.(*Corridor))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoutingService_ListCorridors_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListCorridorsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoutingServiceServer).ListCorridors(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoutingService_ListCorridors_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoutingServiceServer).ListCorridors(ctx, req.(*ListCorridorsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoutingService_SetMerchantCorridor_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetMerchantCorridorRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoutingServiceServer).SetMerchantCorridor(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoutingService_SetMerchantCorridor_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoutingServiceServer).SetMerchantCorridor(ctx, req.(*SetMerchantCorridorRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoutingService_ListKpiBaselines_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListKpiBaselinesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoutingServiceServer).ListKpiBaselines(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoutingService_ListKpiBaselines_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoutingServiceServer).ListKpiBaselines(ctx, req.(*ListKpiBaselinesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoutingService_UpsertKpiBaseline_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(KpiBaseline)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoutingServiceServer).UpsertKpiBaseline(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoutingService_UpsertKpiBaseline_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoutingServiceServer).UpsertKpiBaseline(ctx, req.(*KpiBaseline))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoutingService_DeleteKpiBaseline_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteKpiBaselineRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoutingServiceServer).DeleteKpiBaseline(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoutingService_DeleteKpiBaseline_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoutingServiceServer).DeleteKpiBaseline(ctx, req.(*DeleteKpiBaselineRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoutingService_ResolveRails_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ResolveRailsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoutingServiceServer).ResolveRails(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoutingService_ResolveRails_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoutingServiceServer).ResolveRails(ctx, req.(*ResolveRailsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoutingService_RecordRailResult_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RecordRailResultRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoutingServiceServer).RecordRailResult(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoutingService_RecordRailResult_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoutingServiceServer).RecordRailResult(ctx, req.(*RecordRailResultRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoutingService_ListCountries_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListCountriesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoutingServiceServer).ListCountries(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoutingService_ListCountries_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoutingServiceServer).ListCountries(ctx, req.(*ListCountriesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoutingService_UpdateCountry_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateCountryRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoutingServiceServer).UpdateCountry(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoutingService_UpdateCountry_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoutingServiceServer).UpdateCountry(ctx, req.(*UpdateCountryRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoutingService_ListCountryChanges_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListCountryChangesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoutingServiceServer).ListCountryChanges(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoutingService_ListCountryChanges_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoutingServiceServer).ListCountryChanges(ctx, req.(*ListCountryChangesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoutingService_GetDisputeRules_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetDisputeRulesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoutingServiceServer).GetDisputeRules(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoutingService_GetDisputeRules_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoutingServiceServer).GetDisputeRules(ctx, req.(*GetDisputeRulesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoutingService_ListSchemes_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListSchemesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoutingServiceServer).ListSchemes(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoutingService_ListSchemes_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoutingServiceServer).ListSchemes(ctx, req.(*ListSchemesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoutingService_SaveScheme_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SaveSchemeRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoutingServiceServer).SaveScheme(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoutingService_SaveScheme_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoutingServiceServer).SaveScheme(ctx, req.(*SaveSchemeRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoutingService_RecordConformance_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RecordConformanceRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoutingServiceServer).RecordConformance(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoutingService_RecordConformance_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoutingServiceServer).RecordConformance(ctx, req.(*RecordConformanceRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoutingService_ListSchemeChanges_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListSchemeChangesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoutingServiceServer).ListSchemeChanges(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoutingService_ListSchemeChanges_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoutingServiceServer).ListSchemeChanges(ctx, req.(*ListSchemeChangesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // RoutingService_ServiceDesc is the grpc.ServiceDesc for RoutingService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -122,6 +792,78 @@ var RoutingService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DetermineRoute",
 			Handler:    _RoutingService_DetermineRoute_Handler,
+		},
+		{
+			MethodName: "ResolveCorridor",
+			Handler:    _RoutingService_ResolveCorridor_Handler,
+		},
+		{
+			MethodName: "ListPayerOptions",
+			Handler:    _RoutingService_ListPayerOptions_Handler,
+		},
+		{
+			MethodName: "UpsertCorridor",
+			Handler:    _RoutingService_UpsertCorridor_Handler,
+		},
+		{
+			MethodName: "ListCorridors",
+			Handler:    _RoutingService_ListCorridors_Handler,
+		},
+		{
+			MethodName: "SetMerchantCorridor",
+			Handler:    _RoutingService_SetMerchantCorridor_Handler,
+		},
+		{
+			MethodName: "ListKpiBaselines",
+			Handler:    _RoutingService_ListKpiBaselines_Handler,
+		},
+		{
+			MethodName: "UpsertKpiBaseline",
+			Handler:    _RoutingService_UpsertKpiBaseline_Handler,
+		},
+		{
+			MethodName: "DeleteKpiBaseline",
+			Handler:    _RoutingService_DeleteKpiBaseline_Handler,
+		},
+		{
+			MethodName: "ResolveRails",
+			Handler:    _RoutingService_ResolveRails_Handler,
+		},
+		{
+			MethodName: "RecordRailResult",
+			Handler:    _RoutingService_RecordRailResult_Handler,
+		},
+		{
+			MethodName: "ListCountries",
+			Handler:    _RoutingService_ListCountries_Handler,
+		},
+		{
+			MethodName: "UpdateCountry",
+			Handler:    _RoutingService_UpdateCountry_Handler,
+		},
+		{
+			MethodName: "ListCountryChanges",
+			Handler:    _RoutingService_ListCountryChanges_Handler,
+		},
+		{
+			MethodName: "GetDisputeRules",
+			Handler:    _RoutingService_GetDisputeRules_Handler,
+		},
+		{
+			MethodName: "ListSchemes",
+			Handler:    _RoutingService_ListSchemes_Handler,
+		},
+		{
+			MethodName: "SaveScheme",
+			Handler:    _RoutingService_SaveScheme_Handler,
+		},
+		{
+			MethodName: "RecordConformance",
+			Handler:    _RoutingService_RecordConformance_Handler,
+		},
+		{
+			MethodName: "ListSchemeChanges",
+			Handler:    _RoutingService_ListSchemeChanges_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

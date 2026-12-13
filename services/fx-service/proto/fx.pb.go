@@ -21,6 +21,786 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type ListExchangeRatesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListExchangeRatesRequest) Reset() {
+	*x = ListExchangeRatesRequest{}
+	mi := &file_fx_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListExchangeRatesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListExchangeRatesRequest) ProtoMessage() {}
+
+func (x *ListExchangeRatesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_fx_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListExchangeRatesRequest.ProtoReflect.Descriptor instead.
+func (*ListExchangeRatesRequest) Descriptor() ([]byte, []int) {
+	return file_fx_proto_rawDescGZIP(), []int{0}
+}
+
+type ListFxPositionsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Environment   string                 `protobuf:"bytes,1,opt,name=environment,proto3" json:"environment,omitempty"` // TEST or LIVE
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListFxPositionsRequest) Reset() {
+	*x = ListFxPositionsRequest{}
+	mi := &file_fx_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListFxPositionsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListFxPositionsRequest) ProtoMessage() {}
+
+func (x *ListFxPositionsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_fx_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListFxPositionsRequest.ProtoReflect.Descriptor instead.
+func (*ListFxPositionsRequest) Descriptor() ([]byte, []int) {
+	return file_fx_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *ListFxPositionsRequest) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+type FxPosition struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Currency      string                 `protobuf:"bytes,1,opt,name=currency,proto3" json:"currency,omitempty"`
+	Position      int64                  `protobuf:"varint,2,opt,name=position,proto3" json:"position,omitempty"`                   // minor units; positive = long: collected and not exchanged yet, negative = short
+	Limit         int64                  `protobuf:"varint,3,opt,name=limit,proto3" json:"limit,omitempty"`                         // in either direction; 0 = none set
+	State         string                 `protobuf:"bytes,4,opt,name=state,proto3" json:"state,omitempty"`                          // OK, NEAR (80% of the limit), OVER or NO_LIMIT (LIVE conversions are refused)
+	UpdatedBy     string                 `protobuf:"bytes,5,opt,name=updated_by,json=updatedBy,proto3" json:"updated_by,omitempty"` // who set the limit
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FxPosition) Reset() {
+	*x = FxPosition{}
+	mi := &file_fx_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FxPosition) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FxPosition) ProtoMessage() {}
+
+func (x *FxPosition) ProtoReflect() protoreflect.Message {
+	mi := &file_fx_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FxPosition.ProtoReflect.Descriptor instead.
+func (*FxPosition) Descriptor() ([]byte, []int) {
+	return file_fx_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *FxPosition) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *FxPosition) GetPosition() int64 {
+	if x != nil {
+		return x.Position
+	}
+	return 0
+}
+
+func (x *FxPosition) GetLimit() int64 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+func (x *FxPosition) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *FxPosition) GetUpdatedBy() string {
+	if x != nil {
+		return x.UpdatedBy
+	}
+	return ""
+}
+
+type ListFxPositionsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Positions     []*FxPosition          `protobuf:"bytes,1,rep,name=positions,proto3" json:"positions,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListFxPositionsResponse) Reset() {
+	*x = ListFxPositionsResponse{}
+	mi := &file_fx_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListFxPositionsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListFxPositionsResponse) ProtoMessage() {}
+
+func (x *ListFxPositionsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_fx_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListFxPositionsResponse.ProtoReflect.Descriptor instead.
+func (*ListFxPositionsResponse) Descriptor() ([]byte, []int) {
+	return file_fx_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *ListFxPositionsResponse) GetPositions() []*FxPosition {
+	if x != nil {
+		return x.Positions
+	}
+	return nil
+}
+
+type SetPositionLimitRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Environment   string                 `protobuf:"bytes,1,opt,name=environment,proto3" json:"environment,omitempty"`
+	Currency      string                 `protobuf:"bytes,2,opt,name=currency,proto3" json:"currency,omitempty"`
+	Limit         int64                  `protobuf:"varint,3,opt,name=limit,proto3" json:"limit,omitempty"` // minor units, above 0
+	ActorId       string                 `protobuf:"bytes,4,opt,name=actor_id,json=actorId,proto3" json:"actor_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetPositionLimitRequest) Reset() {
+	*x = SetPositionLimitRequest{}
+	mi := &file_fx_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetPositionLimitRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetPositionLimitRequest) ProtoMessage() {}
+
+func (x *SetPositionLimitRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_fx_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetPositionLimitRequest.ProtoReflect.Descriptor instead.
+func (*SetPositionLimitRequest) Descriptor() ([]byte, []int) {
+	return file_fx_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *SetPositionLimitRequest) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+func (x *SetPositionLimitRequest) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *SetPositionLimitRequest) GetLimit() int64 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+func (x *SetPositionLimitRequest) GetActorId() string {
+	if x != nil {
+		return x.ActorId
+	}
+	return ""
+}
+
+type SetPositionLimitResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetPositionLimitResponse) Reset() {
+	*x = SetPositionLimitResponse{}
+	mi := &file_fx_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetPositionLimitResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetPositionLimitResponse) ProtoMessage() {}
+
+func (x *SetPositionLimitResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_fx_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetPositionLimitResponse.ProtoReflect.Descriptor instead.
+func (*SetPositionLimitResponse) Descriptor() ([]byte, []int) {
+	return file_fx_proto_rawDescGZIP(), []int{5}
+}
+
+// The platform's margin on a corridor: spread_bps of the converted amount, at
+// least min_margin and at most max_margin. Converting back (refunds) costs the
+// same spread_bps, without the limits.
+type CorridorSpread struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	CorridorId     string                 `protobuf:"bytes,1,opt,name=corridor_id,json=corridorId,proto3" json:"corridor_id,omitempty"`
+	SourceCurrency string                 `protobuf:"bytes,2,opt,name=source_currency,json=sourceCurrency,proto3" json:"source_currency,omitempty"` // the corridor's: what the payer pays
+	TargetCurrency string                 `protobuf:"bytes,3,opt,name=target_currency,json=targetCurrency,proto3" json:"target_currency,omitempty"` // what the merchant is settled in
+	SpreadBps      int64                  `protobuf:"varint,4,opt,name=spread_bps,json=spreadBps,proto3" json:"spread_bps,omitempty"`               // 0 to 9999
+	MinMargin      int64                  `protobuf:"varint,5,opt,name=min_margin,json=minMargin,proto3" json:"min_margin,omitempty"`               // per payment, minor units of target_currency; 0 = none
+	MaxMargin      int64                  `protobuf:"varint,6,opt,name=max_margin,json=maxMargin,proto3" json:"max_margin,omitempty"`               // 0 = none
+	UpdatedBy      string                 `protobuf:"bytes,7,opt,name=updated_by,json=updatedBy,proto3" json:"updated_by,omitempty"`                // admin user id
+	UpdatedAt      int64                  `protobuf:"varint,8,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`               // output only, unix ms
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *CorridorSpread) Reset() {
+	*x = CorridorSpread{}
+	mi := &file_fx_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CorridorSpread) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CorridorSpread) ProtoMessage() {}
+
+func (x *CorridorSpread) ProtoReflect() protoreflect.Message {
+	mi := &file_fx_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CorridorSpread.ProtoReflect.Descriptor instead.
+func (*CorridorSpread) Descriptor() ([]byte, []int) {
+	return file_fx_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *CorridorSpread) GetCorridorId() string {
+	if x != nil {
+		return x.CorridorId
+	}
+	return ""
+}
+
+func (x *CorridorSpread) GetSourceCurrency() string {
+	if x != nil {
+		return x.SourceCurrency
+	}
+	return ""
+}
+
+func (x *CorridorSpread) GetTargetCurrency() string {
+	if x != nil {
+		return x.TargetCurrency
+	}
+	return ""
+}
+
+func (x *CorridorSpread) GetSpreadBps() int64 {
+	if x != nil {
+		return x.SpreadBps
+	}
+	return 0
+}
+
+func (x *CorridorSpread) GetMinMargin() int64 {
+	if x != nil {
+		return x.MinMargin
+	}
+	return 0
+}
+
+func (x *CorridorSpread) GetMaxMargin() int64 {
+	if x != nil {
+		return x.MaxMargin
+	}
+	return 0
+}
+
+func (x *CorridorSpread) GetUpdatedBy() string {
+	if x != nil {
+		return x.UpdatedBy
+	}
+	return ""
+}
+
+func (x *CorridorSpread) GetUpdatedAt() int64 {
+	if x != nil {
+		return x.UpdatedAt
+	}
+	return 0
+}
+
+type RemoveExchangeRateSourceRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	SourceCurrency string                 `protobuf:"bytes,1,opt,name=source_currency,json=sourceCurrency,proto3" json:"source_currency,omitempty"`
+	TargetCurrency string                 `protobuf:"bytes,2,opt,name=target_currency,json=targetCurrency,proto3" json:"target_currency,omitempty"`
+	Source         string                 `protobuf:"bytes,3,opt,name=source,proto3" json:"source,omitempty"`
+	ActorId        string                 `protobuf:"bytes,4,opt,name=actor_id,json=actorId,proto3" json:"actor_id,omitempty"` // admin user id
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *RemoveExchangeRateSourceRequest) Reset() {
+	*x = RemoveExchangeRateSourceRequest{}
+	mi := &file_fx_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RemoveExchangeRateSourceRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RemoveExchangeRateSourceRequest) ProtoMessage() {}
+
+func (x *RemoveExchangeRateSourceRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_fx_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RemoveExchangeRateSourceRequest.ProtoReflect.Descriptor instead.
+func (*RemoveExchangeRateSourceRequest) Descriptor() ([]byte, []int) {
+	return file_fx_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *RemoveExchangeRateSourceRequest) GetSourceCurrency() string {
+	if x != nil {
+		return x.SourceCurrency
+	}
+	return ""
+}
+
+func (x *RemoveExchangeRateSourceRequest) GetTargetCurrency() string {
+	if x != nil {
+		return x.TargetCurrency
+	}
+	return ""
+}
+
+func (x *RemoveExchangeRateSourceRequest) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *RemoveExchangeRateSourceRequest) GetActorId() string {
+	if x != nil {
+		return x.ActorId
+	}
+	return ""
+}
+
+type RemoveExchangeRateSourceResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RemoveExchangeRateSourceResponse) Reset() {
+	*x = RemoveExchangeRateSourceResponse{}
+	mi := &file_fx_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RemoveExchangeRateSourceResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RemoveExchangeRateSourceResponse) ProtoMessage() {}
+
+func (x *RemoveExchangeRateSourceResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_fx_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RemoveExchangeRateSourceResponse.ProtoReflect.Descriptor instead.
+func (*RemoveExchangeRateSourceResponse) Descriptor() ([]byte, []int) {
+	return file_fx_proto_rawDescGZIP(), []int{8}
+}
+
+// What one source says about a pair.
+type RateReading struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Source        string                 `protobuf:"bytes,1,opt,name=source,proto3" json:"source,omitempty"`
+	Rate          string                 `protobuf:"bytes,2,opt,name=rate,proto3" json:"rate,omitempty"`
+	ObservedAt    int64                  `protobuf:"varint,3,opt,name=observed_at,json=observedAt,proto3" json:"observed_at,omitempty"` // unix ms: when the source published it
+	UpdatedBy     string                 `protobuf:"bytes,4,opt,name=updated_by,json=updatedBy,proto3" json:"updated_by,omitempty"`     // admin user id; empty for a feed
+	State         string                 `protobuf:"bytes,5,opt,name=state,proto3" json:"state,omitempty"`                              // USED, STALE (too old) or OUTLIER (too far from the others)
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RateReading) Reset() {
+	*x = RateReading{}
+	mi := &file_fx_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RateReading) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RateReading) ProtoMessage() {}
+
+func (x *RateReading) ProtoReflect() protoreflect.Message {
+	mi := &file_fx_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RateReading.ProtoReflect.Descriptor instead.
+func (*RateReading) Descriptor() ([]byte, []int) {
+	return file_fx_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *RateReading) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *RateReading) GetRate() string {
+	if x != nil {
+		return x.Rate
+	}
+	return ""
+}
+
+func (x *RateReading) GetObservedAt() int64 {
+	if x != nil {
+		return x.ObservedAt
+	}
+	return 0
+}
+
+func (x *RateReading) GetUpdatedBy() string {
+	if x != nil {
+		return x.UpdatedBy
+	}
+	return ""
+}
+
+func (x *RateReading) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+type ExchangeRate struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	SourceCurrency string                 `protobuf:"bytes,1,opt,name=source_currency,json=sourceCurrency,proto3" json:"source_currency,omitempty"`
+	TargetCurrency string                 `protobuf:"bytes,2,opt,name=target_currency,json=targetCurrency,proto3" json:"target_currency,omitempty"`
+	Rate           string                 `protobuf:"bytes,3,opt,name=rate,proto3" json:"rate,omitempty"`                             // base (mid-market) rate: the median of the sources used, 1 source = rate target
+	Source         string                 `protobuf:"bytes,5,opt,name=source,proto3" json:"source,omitempty"`                         // the sources used
+	UpdatedAt      int64                  `protobuf:"varint,6,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"` // unix ms: the oldest source used
+	Stale          bool                   `protobuf:"varint,7,opt,name=stale,proto3" json:"stale,omitempty"`                          // quotes are refused; reason says why
+	UpdatedBy      string                 `protobuf:"bytes,8,opt,name=updated_by,json=updatedBy,proto3" json:"updated_by,omitempty"`  // admin user id when one admin entry is all there is
+	Reason         string                 `protobuf:"bytes,9,opt,name=reason,proto3" json:"reason,omitempty"`                         // empty while quotes are possible
+	Sources        []*RateReading         `protobuf:"bytes,10,rep,name=sources,proto3" json:"sources,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *ExchangeRate) Reset() {
+	*x = ExchangeRate{}
+	mi := &file_fx_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExchangeRate) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExchangeRate) ProtoMessage() {}
+
+func (x *ExchangeRate) ProtoReflect() protoreflect.Message {
+	mi := &file_fx_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExchangeRate.ProtoReflect.Descriptor instead.
+func (*ExchangeRate) Descriptor() ([]byte, []int) {
+	return file_fx_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *ExchangeRate) GetSourceCurrency() string {
+	if x != nil {
+		return x.SourceCurrency
+	}
+	return ""
+}
+
+func (x *ExchangeRate) GetTargetCurrency() string {
+	if x != nil {
+		return x.TargetCurrency
+	}
+	return ""
+}
+
+func (x *ExchangeRate) GetRate() string {
+	if x != nil {
+		return x.Rate
+	}
+	return ""
+}
+
+func (x *ExchangeRate) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *ExchangeRate) GetUpdatedAt() int64 {
+	if x != nil {
+		return x.UpdatedAt
+	}
+	return 0
+}
+
+func (x *ExchangeRate) GetStale() bool {
+	if x != nil {
+		return x.Stale
+	}
+	return false
+}
+
+func (x *ExchangeRate) GetUpdatedBy() string {
+	if x != nil {
+		return x.UpdatedBy
+	}
+	return ""
+}
+
+func (x *ExchangeRate) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *ExchangeRate) GetSources() []*RateReading {
+	if x != nil {
+		return x.Sources
+	}
+	return nil
+}
+
+type ListExchangeRatesResponse struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	Rates             []*ExchangeRate        `protobuf:"bytes,1,rep,name=rates,proto3" json:"rates,omitempty"`
+	MaxRateAgeSeconds int64                  `protobuf:"varint,3,opt,name=max_rate_age_seconds,json=maxRateAgeSeconds,proto3" json:"max_rate_age_seconds,omitempty"`
+	MinSources        int32                  `protobuf:"varint,4,opt,name=min_sources,json=minSources,proto3" json:"min_sources,omitempty"`               // fresh sources that must agree
+	OutlierBandBps    int64                  `protobuf:"varint,5,opt,name=outlier_band_bps,json=outlierBandBps,proto3" json:"outlier_band_bps,omitempty"` // a source this far from the median is left out
+	Spreads           []*CorridorSpread      `protobuf:"bytes,6,rep,name=spreads,proto3" json:"spreads,omitempty"`
+	Pivot             string                 `protobuf:"bytes,7,opt,name=pivot,proto3" json:"pivot,omitempty"` // pairs no source gives are priced through this currency; empty = never
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *ListExchangeRatesResponse) Reset() {
+	*x = ListExchangeRatesResponse{}
+	mi := &file_fx_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListExchangeRatesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListExchangeRatesResponse) ProtoMessage() {}
+
+func (x *ListExchangeRatesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_fx_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListExchangeRatesResponse.ProtoReflect.Descriptor instead.
+func (*ListExchangeRatesResponse) Descriptor() ([]byte, []int) {
+	return file_fx_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *ListExchangeRatesResponse) GetRates() []*ExchangeRate {
+	if x != nil {
+		return x.Rates
+	}
+	return nil
+}
+
+func (x *ListExchangeRatesResponse) GetMaxRateAgeSeconds() int64 {
+	if x != nil {
+		return x.MaxRateAgeSeconds
+	}
+	return 0
+}
+
+func (x *ListExchangeRatesResponse) GetMinSources() int32 {
+	if x != nil {
+		return x.MinSources
+	}
+	return 0
+}
+
+func (x *ListExchangeRatesResponse) GetOutlierBandBps() int64 {
+	if x != nil {
+		return x.OutlierBandBps
+	}
+	return 0
+}
+
+func (x *ListExchangeRatesResponse) GetSpreads() []*CorridorSpread {
+	if x != nil {
+		return x.Spreads
+	}
+	return nil
+}
+
+func (x *ListExchangeRatesResponse) GetPivot() string {
+	if x != nil {
+		return x.Pivot
+	}
+	return ""
+}
+
 type GetExchangeRateRequest struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	SourceCurrency string                 `protobuf:"bytes,1,opt,name=source_currency,json=sourceCurrency,proto3" json:"source_currency,omitempty"` // e.g. USD
@@ -31,7 +811,7 @@ type GetExchangeRateRequest struct {
 
 func (x *GetExchangeRateRequest) Reset() {
 	*x = GetExchangeRateRequest{}
-	mi := &file_fx_proto_msgTypes[0]
+	mi := &file_fx_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -43,7 +823,7 @@ func (x *GetExchangeRateRequest) String() string {
 func (*GetExchangeRateRequest) ProtoMessage() {}
 
 func (x *GetExchangeRateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_fx_proto_msgTypes[0]
+	mi := &file_fx_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -56,7 +836,7 @@ func (x *GetExchangeRateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetExchangeRateRequest.ProtoReflect.Descriptor instead.
 func (*GetExchangeRateRequest) Descriptor() ([]byte, []int) {
-	return file_fx_proto_rawDescGZIP(), []int{0}
+	return file_fx_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *GetExchangeRateRequest) GetSourceCurrency() string {
@@ -75,16 +855,17 @@ func (x *GetExchangeRateRequest) GetTargetCurrency() string {
 
 type GetExchangeRateResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Rate          float64                `protobuf:"fixed64,1,opt,name=rate,proto3" json:"rate,omitempty"`          // e.g. 0.92
-	Timestamp     int64                  `protobuf:"varint,2,opt,name=timestamp,proto3" json:"timestamp,omitempty"` // Unix timestamp of the rate
-	Provider      string                 `protobuf:"bytes,3,opt,name=provider,proto3" json:"provider,omitempty"`    // Source of the rate (e.g. "bloomberg", "fixer")
+	Rate          float64                `protobuf:"fixed64,1,opt,name=rate,proto3" json:"rate,omitempty"`                                // e.g. 0.92
+	Timestamp     int64                  `protobuf:"varint,2,opt,name=timestamp,proto3" json:"timestamp,omitempty"`                       // Unix timestamp of the rate
+	Provider      string                 `protobuf:"bytes,3,opt,name=provider,proto3" json:"provider,omitempty"`                          // Source of the rate (e.g. "bloomberg", "fixer")
+	RateDecimal   string                 `protobuf:"bytes,4,opt,name=rate_decimal,json=rateDecimal,proto3" json:"rate_decimal,omitempty"` // Exact base rate as a decimal string
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GetExchangeRateResponse) Reset() {
 	*x = GetExchangeRateResponse{}
-	mi := &file_fx_proto_msgTypes[1]
+	mi := &file_fx_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -96,7 +877,7 @@ func (x *GetExchangeRateResponse) String() string {
 func (*GetExchangeRateResponse) ProtoMessage() {}
 
 func (x *GetExchangeRateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_fx_proto_msgTypes[1]
+	mi := &file_fx_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -109,7 +890,7 @@ func (x *GetExchangeRateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetExchangeRateResponse.ProtoReflect.Descriptor instead.
 func (*GetExchangeRateResponse) Descriptor() ([]byte, []int) {
-	return file_fx_proto_rawDescGZIP(), []int{1}
+	return file_fx_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *GetExchangeRateResponse) GetRate() float64 {
@@ -133,18 +914,32 @@ func (x *GetExchangeRateResponse) GetProvider() string {
 	return ""
 }
 
+func (x *GetExchangeRateResponse) GetRateDecimal() string {
+	if x != nil {
+		return x.RateDecimal
+	}
+	return ""
+}
+
 type LockExchangeRateRequest struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	SourceCurrency string                 `protobuf:"bytes,1,opt,name=source_currency,json=sourceCurrency,proto3" json:"source_currency,omitempty"`
 	TargetCurrency string                 `protobuf:"bytes,2,opt,name=target_currency,json=targetCurrency,proto3" json:"target_currency,omitempty"`
-	Amount         int64                  `protobuf:"varint,3,opt,name=amount,proto3" json:"amount,omitempty"` // Optional: lock for a specific amount
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	Amount         int64                  `protobuf:"varint,3,opt,name=amount,proto3" json:"amount,omitempty"`                                   // minor units of source_currency
+	CorridorId     string                 `protobuf:"bytes,4,opt,name=corridor_id,json=corridorId,proto3" json:"corridor_id,omitempty"`          // whose spread applies; in its direction, or back for a refund
+	OfficialRates  []*OfficialRate        `protobuf:"bytes,6,rep,name=official_rates,json=officialRates,proto3" json:"official_rates,omitempty"` // currency and source of each rate the quote must carry; refused when one is missing
+	Environment    string                 `protobuf:"bytes,5,opt,name=environment,proto3" json:"environment,omitempty"`                          // TEST or LIVE: whose currency positions count; anything but TEST is LIVE
+	// Instead of amount: what the conversion must bring, in minor units of
+	// target_currency. The amount is then the least that does, in whole units of
+	// source_currency, because some wallets take no cents.
+	TargetAmount  int64 `protobuf:"varint,7,opt,name=target_amount,json=targetAmount,proto3" json:"target_amount,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *LockExchangeRateRequest) Reset() {
 	*x = LockExchangeRateRequest{}
-	mi := &file_fx_proto_msgTypes[2]
+	mi := &file_fx_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -156,7 +951,7 @@ func (x *LockExchangeRateRequest) String() string {
 func (*LockExchangeRateRequest) ProtoMessage() {}
 
 func (x *LockExchangeRateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_fx_proto_msgTypes[2]
+	mi := &file_fx_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -169,7 +964,7 @@ func (x *LockExchangeRateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LockExchangeRateRequest.ProtoReflect.Descriptor instead.
 func (*LockExchangeRateRequest) Descriptor() ([]byte, []int) {
-	return file_fx_proto_rawDescGZIP(), []int{2}
+	return file_fx_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *LockExchangeRateRequest) GetSourceCurrency() string {
@@ -193,18 +988,114 @@ func (x *LockExchangeRateRequest) GetAmount() int64 {
 	return 0
 }
 
-type LockExchangeRateResponse struct {
+func (x *LockExchangeRateRequest) GetCorridorId() string {
+	if x != nil {
+		return x.CorridorId
+	}
+	return ""
+}
+
+func (x *LockExchangeRateRequest) GetOfficialRates() []*OfficialRate {
+	if x != nil {
+		return x.OfficialRates
+	}
+	return nil
+}
+
+func (x *LockExchangeRateRequest) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+func (x *LockExchangeRateRequest) GetTargetAmount() int64 {
+	if x != nil {
+		return x.TargetAmount
+	}
+	return 0
+}
+
+// The rate an official source gives for the conversion. It is shown next to the
+// locked rate and does not change it.
+type OfficialRate struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	LockId        string                 `protobuf:"bytes,1,opt,name=lock_id,json=lockId,proto3" json:"lock_id,omitempty"`           // Unique ID to reference this locked rate during settlement
-	Rate          float64                `protobuf:"fixed64,2,opt,name=rate,proto3" json:"rate,omitempty"`                           // The guaranteed rate
-	ExpiresAt     int64                  `protobuf:"varint,3,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"` // Unix timestamp when the lock expires
+	Currency      string                 `protobuf:"bytes,1,opt,name=currency,proto3" json:"currency,omitempty"` // whose official rate it is
+	Source        string                 `protobuf:"bytes,2,opt,name=source,proto3" json:"source,omitempty"`
+	Rate          string                 `protobuf:"bytes,3,opt,name=rate,proto3" json:"rate,omitempty"` // output only: 1 source_currency = rate target_currency
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
+func (x *OfficialRate) Reset() {
+	*x = OfficialRate{}
+	mi := &file_fx_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OfficialRate) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OfficialRate) ProtoMessage() {}
+
+func (x *OfficialRate) ProtoReflect() protoreflect.Message {
+	mi := &file_fx_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OfficialRate.ProtoReflect.Descriptor instead.
+func (*OfficialRate) Descriptor() ([]byte, []int) {
+	return file_fx_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *OfficialRate) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *OfficialRate) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *OfficialRate) GetRate() string {
+	if x != nil {
+		return x.Rate
+	}
+	return ""
+}
+
+type LockExchangeRateResponse struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	LockId          string                 `protobuf:"bytes,1,opt,name=lock_id,json=lockId,proto3" json:"lock_id,omitempty"`                             // Unique ID to reference this locked rate during settlement
+	Rate            float64                `protobuf:"fixed64,2,opt,name=rate,proto3" json:"rate,omitempty"`                                             // The guaranteed rate
+	ExpiresAt       int64                  `protobuf:"varint,3,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`                   // Unix timestamp when the lock expires
+	RateDecimal     string                 `protobuf:"bytes,4,opt,name=rate_decimal,json=rateDecimal,proto3" json:"rate_decimal,omitempty"`              // what the amount gets per unit, after the margin; converted_amount is exact
+	ConvertedAmount int64                  `protobuf:"varint,5,opt,name=converted_amount,json=convertedAmount,proto3" json:"converted_amount,omitempty"` // amount converted at the locked rate, in target minor units
+	SpreadCost      int64                  `protobuf:"varint,6,opt,name=spread_cost,json=spreadCost,proto3" json:"spread_cost,omitempty"`                // platform FX margin on this amount, in target minor units
+	Pivot           string                 `protobuf:"bytes,7,opt,name=pivot,proto3" json:"pivot,omitempty"`                                             // set when no source gives the pair: the currency it was priced through
+	OfficialRates   []*OfficialRate        `protobuf:"bytes,8,rep,name=official_rates,json=officialRates,proto3" json:"official_rates,omitempty"`
+	Amount          int64                  `protobuf:"varint,9,opt,name=amount,proto3" json:"amount,omitempty"` // what is converted, in source minor units
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
 func (x *LockExchangeRateResponse) Reset() {
 	*x = LockExchangeRateResponse{}
-	mi := &file_fx_proto_msgTypes[3]
+	mi := &file_fx_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -216,7 +1107,7 @@ func (x *LockExchangeRateResponse) String() string {
 func (*LockExchangeRateResponse) ProtoMessage() {}
 
 func (x *LockExchangeRateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_fx_proto_msgTypes[3]
+	mi := &file_fx_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -229,7 +1120,7 @@ func (x *LockExchangeRateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LockExchangeRateResponse.ProtoReflect.Descriptor instead.
 func (*LockExchangeRateResponse) Descriptor() ([]byte, []int) {
-	return file_fx_proto_rawDescGZIP(), []int{3}
+	return file_fx_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *LockExchangeRateResponse) GetLockId() string {
@@ -253,30 +1144,451 @@ func (x *LockExchangeRateResponse) GetExpiresAt() int64 {
 	return 0
 }
 
+func (x *LockExchangeRateResponse) GetRateDecimal() string {
+	if x != nil {
+		return x.RateDecimal
+	}
+	return ""
+}
+
+func (x *LockExchangeRateResponse) GetConvertedAmount() int64 {
+	if x != nil {
+		return x.ConvertedAmount
+	}
+	return 0
+}
+
+func (x *LockExchangeRateResponse) GetSpreadCost() int64 {
+	if x != nil {
+		return x.SpreadCost
+	}
+	return 0
+}
+
+func (x *LockExchangeRateResponse) GetPivot() string {
+	if x != nil {
+		return x.Pivot
+	}
+	return ""
+}
+
+func (x *LockExchangeRateResponse) GetOfficialRates() []*OfficialRate {
+	if x != nil {
+		return x.OfficialRates
+	}
+	return nil
+}
+
+func (x *LockExchangeRateResponse) GetAmount() int64 {
+	if x != nil {
+		return x.Amount
+	}
+	return 0
+}
+
+type ConsumeExchangeRateLockRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	LockId         string                 `protobuf:"bytes,1,opt,name=lock_id,json=lockId,proto3" json:"lock_id,omitempty"`
+	SourceCurrency string                 `protobuf:"bytes,2,opt,name=source_currency,json=sourceCurrency,proto3" json:"source_currency,omitempty"`
+	TargetCurrency string                 `protobuf:"bytes,3,opt,name=target_currency,json=targetCurrency,proto3" json:"target_currency,omitempty"`
+	Amount         int64                  `protobuf:"varint,4,opt,name=amount,proto3" json:"amount,omitempty"`                          // must equal the locked amount
+	Reference      string                 `protobuf:"bytes,5,opt,name=reference,proto3" json:"reference,omitempty"`                     // the payment the lock funds
+	CorridorId     string                 `protobuf:"bytes,6,opt,name=corridor_id,json=corridorId,proto3" json:"corridor_id,omitempty"` // must be the locked one
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *ConsumeExchangeRateLockRequest) Reset() {
+	*x = ConsumeExchangeRateLockRequest{}
+	mi := &file_fx_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConsumeExchangeRateLockRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConsumeExchangeRateLockRequest) ProtoMessage() {}
+
+func (x *ConsumeExchangeRateLockRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_fx_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConsumeExchangeRateLockRequest.ProtoReflect.Descriptor instead.
+func (*ConsumeExchangeRateLockRequest) Descriptor() ([]byte, []int) {
+	return file_fx_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *ConsumeExchangeRateLockRequest) GetLockId() string {
+	if x != nil {
+		return x.LockId
+	}
+	return ""
+}
+
+func (x *ConsumeExchangeRateLockRequest) GetSourceCurrency() string {
+	if x != nil {
+		return x.SourceCurrency
+	}
+	return ""
+}
+
+func (x *ConsumeExchangeRateLockRequest) GetTargetCurrency() string {
+	if x != nil {
+		return x.TargetCurrency
+	}
+	return ""
+}
+
+func (x *ConsumeExchangeRateLockRequest) GetAmount() int64 {
+	if x != nil {
+		return x.Amount
+	}
+	return 0
+}
+
+func (x *ConsumeExchangeRateLockRequest) GetReference() string {
+	if x != nil {
+		return x.Reference
+	}
+	return ""
+}
+
+func (x *ConsumeExchangeRateLockRequest) GetCorridorId() string {
+	if x != nil {
+		return x.CorridorId
+	}
+	return ""
+}
+
+type ConsumeExchangeRateLockResponse struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	RateDecimal     string                 `protobuf:"bytes,1,opt,name=rate_decimal,json=rateDecimal,proto3" json:"rate_decimal,omitempty"`
+	ConvertedAmount int64                  `protobuf:"varint,2,opt,name=converted_amount,json=convertedAmount,proto3" json:"converted_amount,omitempty"`
+	SpreadCost      int64                  `protobuf:"varint,3,opt,name=spread_cost,json=spreadCost,proto3" json:"spread_cost,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *ConsumeExchangeRateLockResponse) Reset() {
+	*x = ConsumeExchangeRateLockResponse{}
+	mi := &file_fx_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConsumeExchangeRateLockResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConsumeExchangeRateLockResponse) ProtoMessage() {}
+
+func (x *ConsumeExchangeRateLockResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_fx_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConsumeExchangeRateLockResponse.ProtoReflect.Descriptor instead.
+func (*ConsumeExchangeRateLockResponse) Descriptor() ([]byte, []int) {
+	return file_fx_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *ConsumeExchangeRateLockResponse) GetRateDecimal() string {
+	if x != nil {
+		return x.RateDecimal
+	}
+	return ""
+}
+
+func (x *ConsumeExchangeRateLockResponse) GetConvertedAmount() int64 {
+	if x != nil {
+		return x.ConvertedAmount
+	}
+	return 0
+}
+
+func (x *ConsumeExchangeRateLockResponse) GetSpreadCost() int64 {
+	if x != nil {
+		return x.SpreadCost
+	}
+	return 0
+}
+
+type SetExchangeRateRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	SourceCurrency string                 `protobuf:"bytes,1,opt,name=source_currency,json=sourceCurrency,proto3" json:"source_currency,omitempty"`
+	TargetCurrency string                 `protobuf:"bytes,2,opt,name=target_currency,json=targetCurrency,proto3" json:"target_currency,omitempty"`
+	Rate           string                 `protobuf:"bytes,3,opt,name=rate,proto3" json:"rate,omitempty"`                      // Decimal string, e.g. "124.50" (1 source = rate target)
+	Source         string                 `protobuf:"bytes,4,opt,name=source,proto3" json:"source,omitempty"`                  // Where the rate comes from, e.g. "nbe-indicative"
+	ActorId        string                 `protobuf:"bytes,5,opt,name=actor_id,json=actorId,proto3" json:"actor_id,omitempty"` // admin user id who set it; empty for a feed
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *SetExchangeRateRequest) Reset() {
+	*x = SetExchangeRateRequest{}
+	mi := &file_fx_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetExchangeRateRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetExchangeRateRequest) ProtoMessage() {}
+
+func (x *SetExchangeRateRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_fx_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetExchangeRateRequest.ProtoReflect.Descriptor instead.
+func (*SetExchangeRateRequest) Descriptor() ([]byte, []int) {
+	return file_fx_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *SetExchangeRateRequest) GetSourceCurrency() string {
+	if x != nil {
+		return x.SourceCurrency
+	}
+	return ""
+}
+
+func (x *SetExchangeRateRequest) GetTargetCurrency() string {
+	if x != nil {
+		return x.TargetCurrency
+	}
+	return ""
+}
+
+func (x *SetExchangeRateRequest) GetRate() string {
+	if x != nil {
+		return x.Rate
+	}
+	return ""
+}
+
+func (x *SetExchangeRateRequest) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *SetExchangeRateRequest) GetActorId() string {
+	if x != nil {
+		return x.ActorId
+	}
+	return ""
+}
+
+type SetExchangeRateResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	UpdatedAt     int64                  `protobuf:"varint,1,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetExchangeRateResponse) Reset() {
+	*x = SetExchangeRateResponse{}
+	mi := &file_fx_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetExchangeRateResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetExchangeRateResponse) ProtoMessage() {}
+
+func (x *SetExchangeRateResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_fx_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetExchangeRateResponse.ProtoReflect.Descriptor instead.
+func (*SetExchangeRateResponse) Descriptor() ([]byte, []int) {
+	return file_fx_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *SetExchangeRateResponse) GetUpdatedAt() int64 {
+	if x != nil {
+		return x.UpdatedAt
+	}
+	return 0
+}
+
 var File_fx_proto protoreflect.FileDescriptor
 
 const file_fx_proto_rawDesc = "" +
 	"\n" +
-	"\bfx.proto\x12\x02fx\"j\n" +
+	"\bfx.proto\x12\x02fx\"\x1a\n" +
+	"\x18ListExchangeRatesRequest\":\n" +
+	"\x16ListFxPositionsRequest\x12 \n" +
+	"\venvironment\x18\x01 \x01(\tR\venvironment\"\x8f\x01\n" +
+	"\n" +
+	"FxPosition\x12\x1a\n" +
+	"\bcurrency\x18\x01 \x01(\tR\bcurrency\x12\x1a\n" +
+	"\bposition\x18\x02 \x01(\x03R\bposition\x12\x14\n" +
+	"\x05limit\x18\x03 \x01(\x03R\x05limit\x12\x14\n" +
+	"\x05state\x18\x04 \x01(\tR\x05state\x12\x1d\n" +
+	"\n" +
+	"updated_by\x18\x05 \x01(\tR\tupdatedBy\"G\n" +
+	"\x17ListFxPositionsResponse\x12,\n" +
+	"\tpositions\x18\x01 \x03(\v2\x0e.fx.FxPositionR\tpositions\"\x88\x01\n" +
+	"\x17SetPositionLimitRequest\x12 \n" +
+	"\venvironment\x18\x01 \x01(\tR\venvironment\x12\x1a\n" +
+	"\bcurrency\x18\x02 \x01(\tR\bcurrency\x12\x14\n" +
+	"\x05limit\x18\x03 \x01(\x03R\x05limit\x12\x19\n" +
+	"\bactor_id\x18\x04 \x01(\tR\aactorId\"\x1a\n" +
+	"\x18SetPositionLimitResponse\"\x9e\x02\n" +
+	"\x0eCorridorSpread\x12\x1f\n" +
+	"\vcorridor_id\x18\x01 \x01(\tR\n" +
+	"corridorId\x12'\n" +
+	"\x0fsource_currency\x18\x02 \x01(\tR\x0esourceCurrency\x12'\n" +
+	"\x0ftarget_currency\x18\x03 \x01(\tR\x0etargetCurrency\x12\x1d\n" +
+	"\n" +
+	"spread_bps\x18\x04 \x01(\x03R\tspreadBps\x12\x1d\n" +
+	"\n" +
+	"min_margin\x18\x05 \x01(\x03R\tminMargin\x12\x1d\n" +
+	"\n" +
+	"max_margin\x18\x06 \x01(\x03R\tmaxMargin\x12\x1d\n" +
+	"\n" +
+	"updated_by\x18\a \x01(\tR\tupdatedBy\x12\x1d\n" +
+	"\n" +
+	"updated_at\x18\b \x01(\x03R\tupdatedAt\"\xa6\x01\n" +
+	"\x1fRemoveExchangeRateSourceRequest\x12'\n" +
+	"\x0fsource_currency\x18\x01 \x01(\tR\x0esourceCurrency\x12'\n" +
+	"\x0ftarget_currency\x18\x02 \x01(\tR\x0etargetCurrency\x12\x16\n" +
+	"\x06source\x18\x03 \x01(\tR\x06source\x12\x19\n" +
+	"\bactor_id\x18\x04 \x01(\tR\aactorId\"\"\n" +
+	" RemoveExchangeRateSourceResponse\"\x8f\x01\n" +
+	"\vRateReading\x12\x16\n" +
+	"\x06source\x18\x01 \x01(\tR\x06source\x12\x12\n" +
+	"\x04rate\x18\x02 \x01(\tR\x04rate\x12\x1f\n" +
+	"\vobserved_at\x18\x03 \x01(\x03R\n" +
+	"observedAt\x12\x1d\n" +
+	"\n" +
+	"updated_by\x18\x04 \x01(\tR\tupdatedBy\x12\x14\n" +
+	"\x05state\x18\x05 \x01(\tR\x05state\"\xa9\x02\n" +
+	"\fExchangeRate\x12'\n" +
+	"\x0fsource_currency\x18\x01 \x01(\tR\x0esourceCurrency\x12'\n" +
+	"\x0ftarget_currency\x18\x02 \x01(\tR\x0etargetCurrency\x12\x12\n" +
+	"\x04rate\x18\x03 \x01(\tR\x04rate\x12\x16\n" +
+	"\x06source\x18\x05 \x01(\tR\x06source\x12\x1d\n" +
+	"\n" +
+	"updated_at\x18\x06 \x01(\x03R\tupdatedAt\x12\x14\n" +
+	"\x05stale\x18\a \x01(\bR\x05stale\x12\x1d\n" +
+	"\n" +
+	"updated_by\x18\b \x01(\tR\tupdatedBy\x12\x16\n" +
+	"\x06reason\x18\t \x01(\tR\x06reason\x12)\n" +
+	"\asources\x18\n" +
+	" \x03(\v2\x0f.fx.RateReadingR\asourcesJ\x04\b\x04\x10\x05\"\x89\x02\n" +
+	"\x19ListExchangeRatesResponse\x12&\n" +
+	"\x05rates\x18\x01 \x03(\v2\x10.fx.ExchangeRateR\x05rates\x12/\n" +
+	"\x14max_rate_age_seconds\x18\x03 \x01(\x03R\x11maxRateAgeSeconds\x12\x1f\n" +
+	"\vmin_sources\x18\x04 \x01(\x05R\n" +
+	"minSources\x12(\n" +
+	"\x10outlier_band_bps\x18\x05 \x01(\x03R\x0eoutlierBandBps\x12,\n" +
+	"\aspreads\x18\x06 \x03(\v2\x12.fx.CorridorSpreadR\aspreads\x12\x14\n" +
+	"\x05pivot\x18\a \x01(\tR\x05pivotJ\x04\b\x02\x10\x03\"j\n" +
 	"\x16GetExchangeRateRequest\x12'\n" +
 	"\x0fsource_currency\x18\x01 \x01(\tR\x0esourceCurrency\x12'\n" +
-	"\x0ftarget_currency\x18\x02 \x01(\tR\x0etargetCurrency\"g\n" +
+	"\x0ftarget_currency\x18\x02 \x01(\tR\x0etargetCurrency\"\x8a\x01\n" +
 	"\x17GetExchangeRateResponse\x12\x12\n" +
 	"\x04rate\x18\x01 \x01(\x01R\x04rate\x12\x1c\n" +
 	"\ttimestamp\x18\x02 \x01(\x03R\ttimestamp\x12\x1a\n" +
-	"\bprovider\x18\x03 \x01(\tR\bprovider\"\x83\x01\n" +
+	"\bprovider\x18\x03 \x01(\tR\bprovider\x12!\n" +
+	"\frate_decimal\x18\x04 \x01(\tR\vrateDecimal\"\xa4\x02\n" +
 	"\x17LockExchangeRateRequest\x12'\n" +
 	"\x0fsource_currency\x18\x01 \x01(\tR\x0esourceCurrency\x12'\n" +
 	"\x0ftarget_currency\x18\x02 \x01(\tR\x0etargetCurrency\x12\x16\n" +
-	"\x06amount\x18\x03 \x01(\x03R\x06amount\"f\n" +
+	"\x06amount\x18\x03 \x01(\x03R\x06amount\x12\x1f\n" +
+	"\vcorridor_id\x18\x04 \x01(\tR\n" +
+	"corridorId\x127\n" +
+	"\x0eofficial_rates\x18\x06 \x03(\v2\x10.fx.OfficialRateR\rofficialRates\x12 \n" +
+	"\venvironment\x18\x05 \x01(\tR\venvironment\x12#\n" +
+	"\rtarget_amount\x18\a \x01(\x03R\ftargetAmount\"V\n" +
+	"\fOfficialRate\x12\x1a\n" +
+	"\bcurrency\x18\x01 \x01(\tR\bcurrency\x12\x16\n" +
+	"\x06source\x18\x02 \x01(\tR\x06source\x12\x12\n" +
+	"\x04rate\x18\x03 \x01(\tR\x04rate\"\xbc\x02\n" +
 	"\x18LockExchangeRateResponse\x12\x17\n" +
 	"\alock_id\x18\x01 \x01(\tR\x06lockId\x12\x12\n" +
 	"\x04rate\x18\x02 \x01(\x01R\x04rate\x12\x1d\n" +
 	"\n" +
-	"expires_at\x18\x03 \x01(\x03R\texpiresAt2\xa6\x01\n" +
+	"expires_at\x18\x03 \x01(\x03R\texpiresAt\x12!\n" +
+	"\frate_decimal\x18\x04 \x01(\tR\vrateDecimal\x12)\n" +
+	"\x10converted_amount\x18\x05 \x01(\x03R\x0fconvertedAmount\x12\x1f\n" +
+	"\vspread_cost\x18\x06 \x01(\x03R\n" +
+	"spreadCost\x12\x14\n" +
+	"\x05pivot\x18\a \x01(\tR\x05pivot\x127\n" +
+	"\x0eofficial_rates\x18\b \x03(\v2\x10.fx.OfficialRateR\rofficialRates\x12\x16\n" +
+	"\x06amount\x18\t \x01(\x03R\x06amount\"\xe2\x01\n" +
+	"\x1eConsumeExchangeRateLockRequest\x12\x17\n" +
+	"\alock_id\x18\x01 \x01(\tR\x06lockId\x12'\n" +
+	"\x0fsource_currency\x18\x02 \x01(\tR\x0esourceCurrency\x12'\n" +
+	"\x0ftarget_currency\x18\x03 \x01(\tR\x0etargetCurrency\x12\x16\n" +
+	"\x06amount\x18\x04 \x01(\x03R\x06amount\x12\x1c\n" +
+	"\treference\x18\x05 \x01(\tR\treference\x12\x1f\n" +
+	"\vcorridor_id\x18\x06 \x01(\tR\n" +
+	"corridorId\"\x90\x01\n" +
+	"\x1fConsumeExchangeRateLockResponse\x12!\n" +
+	"\frate_decimal\x18\x01 \x01(\tR\vrateDecimal\x12)\n" +
+	"\x10converted_amount\x18\x02 \x01(\x03R\x0fconvertedAmount\x12\x1f\n" +
+	"\vspread_cost\x18\x03 \x01(\x03R\n" +
+	"spreadCost\"\xb1\x01\n" +
+	"\x16SetExchangeRateRequest\x12'\n" +
+	"\x0fsource_currency\x18\x01 \x01(\tR\x0esourceCurrency\x12'\n" +
+	"\x0ftarget_currency\x18\x02 \x01(\tR\x0etargetCurrency\x12\x12\n" +
+	"\x04rate\x18\x03 \x01(\tR\x04rate\x12\x16\n" +
+	"\x06source\x18\x04 \x01(\tR\x06source\x12\x19\n" +
+	"\bactor_id\x18\x05 \x01(\tR\aactorId\"8\n" +
+	"\x17SetExchangeRateResponse\x12\x1d\n" +
+	"\n" +
+	"updated_at\x18\x01 \x01(\x03R\tupdatedAt2\xe7\x05\n" +
 	"\tFxService\x12J\n" +
 	"\x0fGetExchangeRate\x12\x1a.fx.GetExchangeRateRequest\x1a\x1b.fx.GetExchangeRateResponse\x12M\n" +
-	"\x10LockExchangeRate\x12\x1b.fx.LockExchangeRateRequest\x1a\x1c.fx.LockExchangeRateResponseB.Z,payment-gateway/services/fx-service/proto;fxb\x06proto3"
+	"\x10LockExchangeRate\x12\x1b.fx.LockExchangeRateRequest\x1a\x1c.fx.LockExchangeRateResponse\x12J\n" +
+	"\x0fSetExchangeRate\x12\x1a.fx.SetExchangeRateRequest\x1a\x1b.fx.SetExchangeRateResponse\x12e\n" +
+	"\x18RemoveExchangeRateSource\x12#.fx.RemoveExchangeRateSourceRequest\x1a$.fx.RemoveExchangeRateSourceResponse\x12b\n" +
+	"\x17ConsumeExchangeRateLock\x12\".fx.ConsumeExchangeRateLockRequest\x1a#.fx.ConsumeExchangeRateLockResponse\x12;\n" +
+	"\x11SetCorridorSpread\x12\x12.fx.CorridorSpread\x1a\x12.fx.CorridorSpread\x12J\n" +
+	"\x0fListFxPositions\x12\x1a.fx.ListFxPositionsRequest\x1a\x1b.fx.ListFxPositionsResponse\x12M\n" +
+	"\x10SetPositionLimit\x12\x1b.fx.SetPositionLimitRequest\x1a\x1c.fx.SetPositionLimitResponse\x12P\n" +
+	"\x11ListExchangeRates\x12\x1c.fx.ListExchangeRatesRequest\x1a\x1d.fx.ListExchangeRatesResponseB.Z,payment-gateway/services/fx-service/proto;fxb\x06proto3"
 
 var (
 	file_fx_proto_rawDescOnce sync.Once
@@ -290,23 +1602,60 @@ func file_fx_proto_rawDescGZIP() []byte {
 	return file_fx_proto_rawDescData
 }
 
-var file_fx_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_fx_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
 var file_fx_proto_goTypes = []any{
-	(*GetExchangeRateRequest)(nil),   // 0: fx.GetExchangeRateRequest
-	(*GetExchangeRateResponse)(nil),  // 1: fx.GetExchangeRateResponse
-	(*LockExchangeRateRequest)(nil),  // 2: fx.LockExchangeRateRequest
-	(*LockExchangeRateResponse)(nil), // 3: fx.LockExchangeRateResponse
+	(*ListExchangeRatesRequest)(nil),         // 0: fx.ListExchangeRatesRequest
+	(*ListFxPositionsRequest)(nil),           // 1: fx.ListFxPositionsRequest
+	(*FxPosition)(nil),                       // 2: fx.FxPosition
+	(*ListFxPositionsResponse)(nil),          // 3: fx.ListFxPositionsResponse
+	(*SetPositionLimitRequest)(nil),          // 4: fx.SetPositionLimitRequest
+	(*SetPositionLimitResponse)(nil),         // 5: fx.SetPositionLimitResponse
+	(*CorridorSpread)(nil),                   // 6: fx.CorridorSpread
+	(*RemoveExchangeRateSourceRequest)(nil),  // 7: fx.RemoveExchangeRateSourceRequest
+	(*RemoveExchangeRateSourceResponse)(nil), // 8: fx.RemoveExchangeRateSourceResponse
+	(*RateReading)(nil),                      // 9: fx.RateReading
+	(*ExchangeRate)(nil),                     // 10: fx.ExchangeRate
+	(*ListExchangeRatesResponse)(nil),        // 11: fx.ListExchangeRatesResponse
+	(*GetExchangeRateRequest)(nil),           // 12: fx.GetExchangeRateRequest
+	(*GetExchangeRateResponse)(nil),          // 13: fx.GetExchangeRateResponse
+	(*LockExchangeRateRequest)(nil),          // 14: fx.LockExchangeRateRequest
+	(*OfficialRate)(nil),                     // 15: fx.OfficialRate
+	(*LockExchangeRateResponse)(nil),         // 16: fx.LockExchangeRateResponse
+	(*ConsumeExchangeRateLockRequest)(nil),   // 17: fx.ConsumeExchangeRateLockRequest
+	(*ConsumeExchangeRateLockResponse)(nil),  // 18: fx.ConsumeExchangeRateLockResponse
+	(*SetExchangeRateRequest)(nil),           // 19: fx.SetExchangeRateRequest
+	(*SetExchangeRateResponse)(nil),          // 20: fx.SetExchangeRateResponse
 }
 var file_fx_proto_depIdxs = []int32{
-	0, // 0: fx.FxService.GetExchangeRate:input_type -> fx.GetExchangeRateRequest
-	2, // 1: fx.FxService.LockExchangeRate:input_type -> fx.LockExchangeRateRequest
-	1, // 2: fx.FxService.GetExchangeRate:output_type -> fx.GetExchangeRateResponse
-	3, // 3: fx.FxService.LockExchangeRate:output_type -> fx.LockExchangeRateResponse
-	2, // [2:4] is the sub-list for method output_type
-	0, // [0:2] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	2,  // 0: fx.ListFxPositionsResponse.positions:type_name -> fx.FxPosition
+	9,  // 1: fx.ExchangeRate.sources:type_name -> fx.RateReading
+	10, // 2: fx.ListExchangeRatesResponse.rates:type_name -> fx.ExchangeRate
+	6,  // 3: fx.ListExchangeRatesResponse.spreads:type_name -> fx.CorridorSpread
+	15, // 4: fx.LockExchangeRateRequest.official_rates:type_name -> fx.OfficialRate
+	15, // 5: fx.LockExchangeRateResponse.official_rates:type_name -> fx.OfficialRate
+	12, // 6: fx.FxService.GetExchangeRate:input_type -> fx.GetExchangeRateRequest
+	14, // 7: fx.FxService.LockExchangeRate:input_type -> fx.LockExchangeRateRequest
+	19, // 8: fx.FxService.SetExchangeRate:input_type -> fx.SetExchangeRateRequest
+	7,  // 9: fx.FxService.RemoveExchangeRateSource:input_type -> fx.RemoveExchangeRateSourceRequest
+	17, // 10: fx.FxService.ConsumeExchangeRateLock:input_type -> fx.ConsumeExchangeRateLockRequest
+	6,  // 11: fx.FxService.SetCorridorSpread:input_type -> fx.CorridorSpread
+	1,  // 12: fx.FxService.ListFxPositions:input_type -> fx.ListFxPositionsRequest
+	4,  // 13: fx.FxService.SetPositionLimit:input_type -> fx.SetPositionLimitRequest
+	0,  // 14: fx.FxService.ListExchangeRates:input_type -> fx.ListExchangeRatesRequest
+	13, // 15: fx.FxService.GetExchangeRate:output_type -> fx.GetExchangeRateResponse
+	16, // 16: fx.FxService.LockExchangeRate:output_type -> fx.LockExchangeRateResponse
+	20, // 17: fx.FxService.SetExchangeRate:output_type -> fx.SetExchangeRateResponse
+	8,  // 18: fx.FxService.RemoveExchangeRateSource:output_type -> fx.RemoveExchangeRateSourceResponse
+	18, // 19: fx.FxService.ConsumeExchangeRateLock:output_type -> fx.ConsumeExchangeRateLockResponse
+	6,  // 20: fx.FxService.SetCorridorSpread:output_type -> fx.CorridorSpread
+	3,  // 21: fx.FxService.ListFxPositions:output_type -> fx.ListFxPositionsResponse
+	5,  // 22: fx.FxService.SetPositionLimit:output_type -> fx.SetPositionLimitResponse
+	11, // 23: fx.FxService.ListExchangeRates:output_type -> fx.ListExchangeRatesResponse
+	15, // [15:24] is the sub-list for method output_type
+	6,  // [6:15] is the sub-list for method input_type
+	6,  // [6:6] is the sub-list for extension type_name
+	6,  // [6:6] is the sub-list for extension extendee
+	0,  // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_fx_proto_init() }
@@ -320,7 +1669,7 @@ func file_fx_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_fx_proto_rawDesc), len(file_fx_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   4,
+			NumMessages:   21,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

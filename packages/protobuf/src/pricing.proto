@@ -6,6 +6,203 @@ option go_package = "payment-gateway/pricing-service/pb";
 
 service PricingService {
     rpc CalculateFee(CalculateFeeRequest) returns (CalculateFeeResponse);
+
+    // Price list administration (admin-service only). Every change is
+    // recorded in the price history with the admin who made it.
+    rpc ListPrices(ListPricesRequest) returns (ListPricesResponse);
+    rpc CreatePrice(CreatePriceRequest) returns (Price);
+    rpc UpdatePrice(UpdatePriceRequest) returns (Price);
+    rpc DeletePrice(DeletePriceRequest) returns (DeletePriceResponse);
+    rpc ListPriceChanges(ListPriceChangesRequest) returns (ListPriceChangesResponse);
+
+    // What a payment will cost us: each item priced from the partner costs.
+    rpc EstimateCosts(EstimateCostsRequest) returns (EstimateCostsResponse);
+    // How a fee is shared with the partners of a corridor.
+    rpc SplitRevenue(SplitRevenueRequest) returns (SplitRevenueResponse);
+
+    // Partner costs, revenue shares and taxes (admin-service only). A change adds
+    // a version; earlier ones are kept as the history.
+    rpc ListSettings(ListSettingsRequest) returns (ListSettingsResponse);
+    rpc SaveSetting(SaveSettingRequest) returns (Setting);
+}
+
+// What a partner charges us for one part of a payment, in its currency:
+// amount × rate + fixed_fee + message_fee / payments_per_message.
+message Cost {
+    string leg = 1;      // COLLECTION | SETTLEMENT | PAYOUT
+    string partner = 2;  // provider code, or the settlement route (PAPSS, BANK)
+    string currency = 3;
+    int64 rate_bps = 4;
+    int64 fixed_fee = 5;
+    int64 message_fee = 6;           // of one message to the partner
+    int64 payments_per_message = 7;  // how many payments usually share it; at least 1
+}
+
+// Who gets which part of the fees of a corridor; the platform keeps the rest.
+message RevenueShare {
+    string corridor_id = 1; // "" = every corridor without its own
+    repeated ShareLine lines = 2;
+}
+
+message ShareLine {
+    string party = 1; // e.g. ET, LICENSEE
+    int64 bps = 2;    // of the fee, without tax
+}
+
+// A tax on our fees for merchants of a country, added on top of the fee.
+message Tax {
+    string country = 1; // ISO 3166-1 alpha-2
+    string name = 2;    // e.g. VAT
+    int64 rate_bps = 3;
+}
+
+message Setting {
+    oneof value {
+        Cost cost = 1;
+        RevenueShare share = 2;
+        Tax tax = 3;
+    }
+    bool removed = 4;     // this version ended the setting
+    int64 changed_at = 5; // unix ms
+    string actor_id = 6;
+    string reason = 7;
+    int64 id = 8;
+}
+
+message ListSettingsRequest {
+    string kind = 1;   // COST | SHARE | TAX
+    bool history = 2;  // every version, newest first; else the ones in force
+    int32 limit = 3;   // of the history; default 50, at most 200
+}
+
+message ListSettingsResponse {
+    repeated Setting settings = 1;
+}
+
+// Sets value, or ends it when removed is set.
+message SaveSettingRequest {
+    Setting setting = 1; // value, removed, actor_id and reason
+}
+
+message CostItem {
+    string leg = 1;
+    string partner = 2; // "" = not known yet: the dearest partner of the leg and currency
+    string currency = 3;
+    int64 amount = 4;
+}
+
+message EstimateCostsRequest {
+    repeated CostItem items = 1;
+}
+
+message ItemCost {
+    bool known = 1; // false: no cost is set for the item
+    int64 amount = 2;
+    string partner = 3;
+}
+
+message EstimateCostsResponse {
+    repeated ItemCost costs = 1; // one per item, in order
+}
+
+message SplitRevenueRequest {
+    string corridor_id = 1;
+    int64 fee = 2; // without tax
+}
+
+message PartyAmount {
+    string party = 1;
+    int64 amount = 2;
+}
+
+message SplitRevenueResponse {
+    repeated PartyAmount parts = 1; // without the platform's own part
+}
+
+// One row of the price list. merchant_id "" = platform default for the
+// currency; payment_method "" = every method; min_volume = volume tier
+// (rolling volume in minor units at which the row starts to apply).
+message Price {
+    string id = 1;
+    string merchant_id = 2;
+    string currency = 3;
+    string payment_method = 4;
+    int64 min_volume = 5;
+    int64 rate_bps = 6;   // 1 bp = 0.01%
+    int64 fixed_fee = 7;  // minor units of currency
+    int64 updated_at = 8; // unix ms
+    string updated_by = 9;
+    string corridor_id = 10; // "" = every payment in the currency
+    int64 min_fee = 11;      // 0 = none
+    int64 max_fee = 12;      // 0 = none
+    bool allow_below_cost = 13; // sell at this price even when it costs us more
+}
+
+message ListPricesRequest {
+    string currency = 1;     // "" = all
+    string merchant_id = 2;  // "" = all
+}
+
+message ListPricesResponse {
+    repeated Price prices = 1;
+}
+
+// The scope (merchant, corridor, currency, method, tier) identifies a row and cannot be
+// changed; delete the row and create another instead.
+message CreatePriceRequest {
+    string merchant_id = 1;
+    string currency = 2;
+    string payment_method = 3;
+    int64 min_volume = 4;
+    int64 rate_bps = 5;
+    int64 fixed_fee = 6;
+    string actor_id = 7;
+    string reason = 8;
+    string corridor_id = 9;
+    int64 min_fee = 10;
+    int64 max_fee = 11;
+    bool allow_below_cost = 12;
+}
+
+message UpdatePriceRequest {
+    string id = 1;
+    int64 rate_bps = 2;
+    int64 fixed_fee = 3;
+    string actor_id = 4;
+    string reason = 5;
+    int64 min_fee = 6;
+    int64 max_fee = 7;
+    bool allow_below_cost = 8;
+}
+
+message DeletePriceRequest {
+    string id = 1;
+    string actor_id = 2;
+    string reason = 3;
+}
+
+message DeletePriceResponse {}
+
+message ListPriceChangesRequest {
+    string currency = 1; // "" = all
+    int32 limit = 2;     // newest first; default 50, at most 200
+}
+
+// before / after: the row as it was and as it became; unset for a create /
+// delete respectively.
+message PriceChange {
+    string id = 1;
+    string price_id = 2;
+    string action = 3; // CREATE | UPDATE | DELETE
+    Price before = 4;
+    Price after = 5;
+    string actor_id = 6;
+    string reason = 7;
+    int64 changed_at = 8; // unix ms
+}
+
+message ListPriceChangesResponse {
+    repeated PriceChange changes = 1;
 }
 
 message CalculateFeeRequest {
@@ -13,11 +210,18 @@ message CalculateFeeRequest {
     string payment_method = 2;
     int64 amount = 3;
     string currency = 4;
+    // The merchant's succeeded volume in this currency over the caller's
+    // rolling window (minor units); selects the volume tier.
+    int64 rolling_volume = 5;
+    string corridor_id = 6;  // cross-border only
+    string tax_country = 7;  // the merchant's country, whose taxes the fee carries; "" = none
 }
 
 message CalculateFeeResponse {
-    int64 total_fee = 1;
-    int64 platform_cut = 2;
+    int64 total_fee = 1;    // what the merchant pays, with tax
+    int64 platform_cut = 2; // the fee without tax
     int64 merchant_cut = 3;
     repeated string applied_rules = 4;
+    int64 tax = 5;
+    bool allow_below_cost = 6;
 }

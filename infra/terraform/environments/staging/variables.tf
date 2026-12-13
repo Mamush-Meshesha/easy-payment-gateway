@@ -83,7 +83,12 @@ variable "service_names" {
     "settlement-service",
     "risk-service",
     "billing-service",
-    "dispute-service"
+    "dispute-service",
+    "pricing-service",
+    "fx-service",
+    "routing-service",
+    "liquidity-service",
+    "compliance-service"
   ]
 }
 
@@ -216,5 +221,14 @@ variable "ecs_default_memory" {
   default     = 512
 }
 
+variable "service_settings" {
+  description = "Settings of the business, given to every service by name, e.g. DATA_STORED_IN, INVOICE_SELLER_NAME (see .env.example)"
+  type        = map(string)
+  default     = {}
+}
 
-
+variable "service_secret_arns" {
+  description = "Secrets Manager ARNs given to every service by name, e.g. FASTFOREX_API_KEY, EXCHANGE_RATE_API_KEY"
+  type        = map(string)
+  default     = {}
+}

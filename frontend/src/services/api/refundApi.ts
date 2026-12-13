@@ -4,49 +4,26 @@ import type { PaginatedResponse } from './paymentApi';
 export interface Refund {
   id: string;
   paymentId: string;
-  merchantId: string;
   amount: number;
   currency: string;
-  reason: string;
-  status: 'PENDING' | 'SUCCESS' | 'FAILED' | 'UNKNOWN';
+  /** REQUESTED, PENDING, REFUNDED, FAILED, or UNKNOWN while the provider has not confirmed. */
+  status: string;
+  /** What the merchant gave as the reason. */
+  reason: string | null;
+  /** Cross-border: what it took from the merchant's balance. */
+  merchantAmount: number | null;
+  merchantCurrency: string | null;
   createdAt: string;
   updatedAt: string;
 }
 
-export interface GetRefundsArgs {
-  page?: number;
-  limit?: number;
-  status?: string;
-}
-
-export interface CreateRefundRequest {
-  paymentId: string;
-  amount: number;
-  reason: string;
-}
-
 export const refundApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
-    getRefunds: builder.query<PaginatedResponse<Refund>, GetRefundsArgs>({
-      query: (args) => ({
-        url: '/dashboard/refunds',
-        params: args,
-      }),
+    getRefunds: builder.query<PaginatedResponse<Refund>, { page?: number; limit?: number; paymentId?: string }>({
+      query: (params) => ({ url: '/dashboard/refunds', params }),
       providesTags: ['Refund'],
-    }),
-    getRefundById: builder.query<Refund, string>({
-      query: (id) => `/dashboard/refunds/${id}`,
-      providesTags: (_result, _error, id) => [{ type: 'Refund', id }],
-    }),
-    createRefund: builder.mutation<Refund, CreateRefundRequest>({
-      query: (body) => ({
-        url: `/payments/${body.paymentId}/refund`,
-        method: 'POST',
-        body: { amount: body.amount, reason: body.reason },
-      }),
-      invalidatesTags: ['Refund', 'Payment'],
     }),
   }),
 });
 
-export const { useGetRefundsQuery, useGetRefundByIdQuery, useCreateRefundMutation } = refundApi;
+export const { useGetRefundsQuery } = refundApi;

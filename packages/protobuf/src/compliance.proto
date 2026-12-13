@@ -1,0 +1,289 @@
+syntax = "proto3";
+
+package compliance;
+option go_package = "payment-gateway/compliance-service/proto";
+
+// ComplianceService screens payers and merchants, watches payments and keeps
+// the cases people decide on.
+service ComplianceService {
+  // payment-service asks before it collects a payment. The same payment gets
+  // the same answer.
+  rpc CheckPayment (CheckPaymentRequest) returns (CheckPaymentResponse);
+  // payment-service asks whether a merchant may take an amount, for a quote.
+  rpc CheckLimit (CheckLimitRequest) returns (CheckLimitResponse);
+  // merchant-service asks before it verifies a business.
+  rpc CheckMerchant (CheckMerchantRequest) returns (CheckMerchantResponse);
+
+  // Admin console, through admin-service.
+  rpc ListLists (ListListsRequest) returns (ListListsResponse);
+  rpc SaveList (SanctionsList) returns (SanctionsList);
+  // Reads the list from its publisher now, or from content.
+  rpc RefreshList (RefreshListRequest) returns (SanctionsList);
+  rpc SearchName (SearchNameRequest) returns (SearchNameResponse);
+
+  rpc ListCases (ListCasesRequest) returns (ListCasesResponse);
+  rpc GetCase (GetCaseRequest) returns (Case);
+  rpc AssignCase (AssignCaseRequest) returns (Case);
+  rpc AddCaseNote (AddCaseNoteRequest) returns (Case);
+  rpc DecideCase (DecideCaseRequest) returns (Case);
+
+  rpc GetPolicy (GetPolicyRequest) returns (Policy);
+  rpc SaveRule (MonitoringRule) returns (MonitoringRule);
+  rpc SaveCountryRule (CountryRule) returns (CountryRule);
+  rpc SaveTierLimit (TierLimit) returns (TierLimit);
+  rpc SaveReportFormat (ReportFormat) returns (ReportFormat);
+  rpc ExportReport (ExportReportRequest) returns (ExportReportResponse);
+}
+
+// A person as the payer or merchant gave it. Never logged.
+message Person {
+  string name = 1;
+  string birth_date = 2;   // YYYY-MM-DD
+  string address = 3;
+  string id_number = 4;
+  string phone = 5;        // MSISDN
+}
+
+message CheckPaymentRequest {
+  string payment_id = 1;
+  string environment = 2;         // TEST or LIVE
+  string merchant_id = 3;
+  Person payer = 4;
+  string payer_country = 5;       // ISO 3166-1 alpha-2
+  int64 amount = 6;               // minor units of currency, what the payer pays
+  string currency = 7;
+  bool cross_border = 8;
+  int64 merchant_amount = 9;      // minor units of merchant_currency
+  string merchant_currency = 10;
+  string review_reason = 11;      // risk-service wants a person to look at it
+}
+
+message CheckPaymentResponse {
+  string action = 1;              // ALLOW, REVIEW (hold it until the case is decided) or REFUSE
+  string code = 2;                // why it is refused, e.g. payer_details_required
+  string message = 3;             // safe to show to the merchant and the payer
+  repeated string missing = 4;    // the payer details that are missing
+  string case_id = 5;             // for REVIEW
+}
+
+message CheckLimitRequest {
+  string environment = 1;
+  string merchant_id = 2;
+  int64 merchant_amount = 3;
+  string merchant_currency = 4;
+  // For a cross-border payment: what the payer pays, and from where.
+  string payer_country = 5;
+  int64 amount = 6;
+  string currency = 7;
+}
+
+message CheckLimitResponse {
+  bool allowed = 1;
+  string message = 2;
+  // What CheckPayment will ask about the payer: payer.name, payerPhone, payer.birthDate.
+  repeated string payer_details = 3;
+}
+
+message CheckMerchantRequest {
+  string merchant_id = 1;
+}
+
+message CheckMerchantResponse {
+  bool clear = 1;                 // false: a case is open, or was decided against it
+  string case_id = 2;
+}
+
+message SanctionsList {
+  string code = 1;                // e.g. UN
+  string name = 2;
+  string kind = 3;                // SANCTIONS or PEP
+  string format = 4;              // UN_XML, OFAC_SDN_XML, EU_XML, UK_XML, CSV
+  string url = 5;                 // "" = uploaded by hand
+  repeated string countries = 6;  // payments touching these need it; empty = all
+  int32 max_age_hours = 7;        // older than this: no new LIVE payments
+  int32 threshold = 8;            // 0 to 100, how alike names must be
+  bool enabled = 9;
+  int64 version = 10;
+  int32 entries = 11;
+  string checked_at = 12;         // last complete read, RFC 3339
+  string last_error = 13;
+  bool stale = 14;
+  string actor_id = 15;
+}
+
+message ListListsRequest {}
+
+message ListListsResponse {
+  repeated SanctionsList lists = 1;
+}
+
+message RefreshListRequest {
+  string code = 1;
+  string content = 2;             // a file uploaded by hand; "" = read it from the publisher
+  bool accept_smaller = 3;        // take it although it lost many entries
+  string actor_id = 4;
+}
+
+message SearchNameRequest {
+  string name = 1;
+  string birth_date = 2;
+}
+
+message Match {
+  string list_code = 1;
+  string ref = 2;
+  string name = 3;                // the listed name
+  string programme = 4;
+  int32 score = 5;
+  repeated int32 birth_years = 6;
+}
+
+message SearchNameResponse {
+  repeated Match matches = 1;
+}
+
+message CaseEvent {
+  string kind = 1;                // OPENED, ASSIGNED, NOTE, PROPOSED, DECIDED, APPLIED
+  string actor_id = 2;            // "" = the system
+  string text = 3;
+  string at = 4;
+}
+
+message Case {
+  string id = 1;
+  string environment = 2;
+  string kind = 3;                // SANCTIONS, PEP, MONITORING, RISK
+  string subject = 4;             // PAYMENT or MERCHANT
+  string payment_id = 5;
+  string merchant_id = 6;
+  int64 amount = 7;
+  string currency = 8;
+  bool held = 9;                  // the payment waits for the decision
+  string status = 10;             // OPEN, PROPOSED, RELEASED, REJECTED, REPORTED
+  string proposed = 11;           // the decision that waits for a second person
+  string proposed_by = 12;
+  string assignee_id = 13;
+  bool needs_second = 14;         // releasing it takes two people; only in GetCase
+  string created_at = 15;
+  string closed_at = 16;
+  string summary = 17;
+  // Only in GetCase.
+  Person person = 18;
+  repeated Match matches = 19;
+  repeated string rules = 20;
+  repeated CaseEvent events = 21;
+}
+
+message ListCasesRequest {
+  string environment = 1;
+  string status = 2;              // "" = all; WAITING = OPEN and PROPOSED
+  string assignee_id = 3;
+  int32 limit = 4;
+  int32 offset = 5;
+}
+
+message ListCasesResponse {
+  repeated Case cases = 1;
+  int32 total = 2;
+}
+
+message GetCaseRequest {
+  string id = 1;
+  string actor_id = 2;            // who looks at the personal data; kept
+}
+
+message AssignCaseRequest {
+  string id = 1;
+  string assignee_id = 2;
+  string actor_id = 3;
+}
+
+message AddCaseNoteRequest {
+  string id = 1;
+  string text = 2;
+  string actor_id = 3;
+}
+
+message DecideCaseRequest {
+  string id = 1;
+  string decision = 2;            // RELEASE, REJECT or REPORT (reject, and tell the authority)
+  string reason = 3;
+  string actor_id = 4;
+}
+
+message MonitoringRule {
+  string kind = 1;                // VELOCITY, STRUCTURING, UNUSUAL_CORRIDOR, RAPID_IN_OUT, ROUND_AMOUNTS
+  string name = 2;
+  int32 count = 3;
+  int32 window_minutes = 4;
+  int32 within_percent = 5;       // STRUCTURING: how close below the limit
+  int64 round_to = 6;             // ROUND_AMOUNTS: major units
+  int32 score = 7;
+  bool enabled = 8;
+  string actor_id = 9;
+}
+
+// What a payer's country asks for. Amounts are minor units of currency.
+message CountryRule {
+  string country = 1;
+  string currency = 2;
+  int64 travel_from = 3;          // payer details are needed from this amount; 0 = always
+  int64 large_from = 4;           // reported as a large payment; 0 = not reported
+  int64 second_from = 5;          // releasing a case takes two people; 0 = always
+  int32 retention_days = 6;       // personal data is deleted after this
+  string actor_id = 7;
+}
+
+// What a verified business may take. Amounts are minor units of currency.
+message TierLimit {
+  string country = 1;             // of the business
+  int32 tier = 2;
+  string currency = 3;
+  int64 per_payment = 4;
+  int64 per_month = 5;
+  string actor_id = 6;
+}
+
+message ReportColumn {
+  string header = 1;
+  string field = 2;
+  bool required = 3;
+}
+
+// How a licensee or authority wants a report.
+message ReportFormat {
+  string country = 1;
+  string kind = 2;                // SUSPICIOUS, LARGE, VOLUMES, TRAVEL
+  string delimiter = 3;
+  string date_format = 4;         // ISO, DMY or YMD
+  repeated ReportColumn columns = 5;
+  string actor_id = 6;
+}
+
+message GetPolicyRequest {}
+
+message Policy {
+  repeated MonitoringRule rules = 1;
+  repeated CountryRule countries = 2;
+  repeated TierLimit tiers = 3;
+  repeated ReportFormat formats = 4;
+  int32 alert_score = 5;
+  int32 hold_score = 6;
+  map<string, string> report_fields = 7; // field → the kinds of report it is in
+}
+
+message ExportReportRequest {
+  string environment = 1;
+  string country = 2;
+  string kind = 3;
+  string from = 4;                // RFC 3339
+  string to = 5;
+  string actor_id = 6;
+}
+
+message ExportReportResponse {
+  string file_name = 1;
+  string content = 2;             // CSV
+  int32 rows = 3;
+  repeated string problems = 4;   // not empty: the file does not meet its format, and content is empty
+}

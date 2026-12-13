@@ -5,11 +5,52 @@
 //   protoc               v3.21.12
 // source: ledger.proto
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.LedgerServiceClient = exports.LedgerServiceService = exports.GetLedgerEntriesPaginatedResponse = exports.GetLedgerEntriesPaginatedRequest = exports.GetLedgerBalancesResponse = exports.AccountBalance = exports.GetLedgerBalancesRequest = exports.LedgerEntry = exports.CompleteSettlementResponse = exports.CompleteSettlementRequest = exports.ReleaseReservedFundsResponse = exports.ReleaseReservedFundsRequest = exports.ReserveFundsResponse = exports.ReserveFundsRequest = exports.GetLedgerEntriesResponse = exports.GetLedgerEntriesRequest = exports.RecordJournalEntryResponse = exports.JournalLineRequest = exports.RecordJournalEntryRequest = exports.protobufPackage = void 0;
+exports.LedgerServiceClient = exports.LedgerServiceService = exports.GetPartnerBalanceResponse = exports.GetPartnerBalanceRequest = exports.RecordPartnerEntriesResponse = exports.RecordPartnerEntriesRequest = exports.PartnerEntry = exports.GetMerchantStatementResponse = exports.GetMerchantStatementRequest = exports.GetLedgerEntriesPaginatedResponse = exports.GetLedgerEntriesPaginatedRequest = exports.GetLedgerBalancesResponse = exports.AccountBalance = exports.GetLedgerBalancesRequest = exports.BalanceChange = exports.LedgerEntry = exports.GetOrCreateMerchantAccountResponse = exports.GetOrCreateMerchantAccountRequest = exports.CompleteSettlementResponse = exports.CompleteSettlementRequest = exports.ReleaseReservedFundsResponse = exports.ReleaseReservedFundsRequest = exports.ReserveFundsResponse = exports.ReserveFundsRequest = exports.GetLedgerEntriesResponse = exports.GetLedgerEntriesRequest = exports.RecordJournalEntryResponse = exports.RecordReturnResponse = exports.RecordReturnRequest = exports.PayPayableResponse = exports.PayPayableRequest = exports.ListPayablesResponse = exports.Payable = exports.ListPayablesRequest = exports.RecordFxTradeResponse = exports.RecordFxTradeRequest = exports.ListFxPositionsResponse = exports.CurrencyPosition = exports.ListFxPositionsRequest = exports.RecordCrossBorderEntryResponse = exports.RecordCrossBorderEntryRequest = exports.JournalLineRequest = exports.RecordJournalEntryRequest = exports.RecordReturnRequest_Step = exports.protobufPackage = void 0;
+exports.recordReturnRequest_StepFromJSON = recordReturnRequest_StepFromJSON;
+exports.recordReturnRequest_StepToJSON = recordReturnRequest_StepToJSON;
 /* eslint-disable */
 const wire_1 = require("@bufbuild/protobuf/wire");
 const grpc_js_1 = require("@grpc/grpc-js");
 exports.protobufPackage = "ledger";
+var RecordReturnRequest_Step;
+(function (RecordReturnRequest_Step) {
+    RecordReturnRequest_Step[RecordReturnRequest_Step["STEP_UNSPECIFIED"] = 0] = "STEP_UNSPECIFIED";
+    /** OWED - take the credit back from the merchant; the platform owes the payer the full amount */
+    RecordReturnRequest_Step[RecordReturnRequest_Step["OWED"] = 1] = "OWED";
+    /** PAID - the provider returned the money to the payer */
+    RecordReturnRequest_Step[RecordReturnRequest_Step["PAID"] = 2] = "PAID";
+    RecordReturnRequest_Step[RecordReturnRequest_Step["UNRECOGNIZED"] = -1] = "UNRECOGNIZED";
+})(RecordReturnRequest_Step || (exports.RecordReturnRequest_Step = RecordReturnRequest_Step = {}));
+function recordReturnRequest_StepFromJSON(object) {
+    switch (object) {
+        case 0:
+        case "STEP_UNSPECIFIED":
+            return RecordReturnRequest_Step.STEP_UNSPECIFIED;
+        case 1:
+        case "OWED":
+            return RecordReturnRequest_Step.OWED;
+        case 2:
+        case "PAID":
+            return RecordReturnRequest_Step.PAID;
+        case -1:
+        case "UNRECOGNIZED":
+        default:
+            return RecordReturnRequest_Step.UNRECOGNIZED;
+    }
+}
+function recordReturnRequest_StepToJSON(object) {
+    switch (object) {
+        case RecordReturnRequest_Step.STEP_UNSPECIFIED:
+            return "STEP_UNSPECIFIED";
+        case RecordReturnRequest_Step.OWED:
+            return "OWED";
+        case RecordReturnRequest_Step.PAID:
+            return "PAID";
+        case RecordReturnRequest_Step.UNRECOGNIZED:
+        default:
+            return "UNRECOGNIZED";
+    }
+}
 function createBaseRecordJournalEntryRequest() {
     return {
         referenceType: "",
@@ -190,7 +231,7 @@ exports.RecordJournalEntryRequest = {
     },
 };
 function createBaseJournalLineRequest() {
-    return { accountId: "", direction: "", amount: 0 };
+    return { accountId: "", direction: "", amount: 0, accountGroup: "", noOverdraft: false, holder: "" };
 }
 exports.JournalLineRequest = {
     encode(message, writer = new wire_1.BinaryWriter()) {
@@ -202,6 +243,15 @@ exports.JournalLineRequest = {
         }
         if (message.amount !== 0) {
             writer.uint32(24).int64(message.amount);
+        }
+        if (message.accountGroup !== "") {
+            writer.uint32(34).string(message.accountGroup);
+        }
+        if (message.noOverdraft !== false) {
+            writer.uint32(40).bool(message.noOverdraft);
+        }
+        if (message.holder !== "") {
+            writer.uint32(50).string(message.holder);
         }
         return writer;
     },
@@ -239,6 +289,27 @@ exports.JournalLineRequest = {
                         message.amount = longToNumber(reader.int64());
                         continue;
                     }
+                    case 4: {
+                        if (tag !== 34) {
+                            break;
+                        }
+                        message.accountGroup = reader.string();
+                        continue;
+                    }
+                    case 5: {
+                        if (tag !== 40) {
+                            break;
+                        }
+                        message.noOverdraft = reader.bool();
+                        continue;
+                    }
+                    case 6: {
+                        if (tag !== 50) {
+                            break;
+                        }
+                        message.holder = reader.string();
+                        continue;
+                    }
                 }
                 if ((tag & 7) === 4 || tag === 0) {
                     break;
@@ -260,6 +331,17 @@ exports.JournalLineRequest = {
                     : "",
             direction: isSet(object.direction) ? globalThis.String(object.direction) : "",
             amount: isSet(object.amount) ? globalThis.Number(object.amount) : 0,
+            accountGroup: isSet(object.accountGroup)
+                ? globalThis.String(object.accountGroup)
+                : isSet(object.account_group)
+                    ? globalThis.String(object.account_group)
+                    : "",
+            noOverdraft: isSet(object.noOverdraft)
+                ? globalThis.Boolean(object.noOverdraft)
+                : isSet(object.no_overdraft)
+                    ? globalThis.Boolean(object.no_overdraft)
+                    : false,
+            holder: isSet(object.holder) ? globalThis.String(object.holder) : "",
         };
     },
     toJSON(message) {
@@ -273,6 +355,15 @@ exports.JournalLineRequest = {
         if (message.amount !== 0) {
             obj.amount = Math.round(message.amount);
         }
+        if (message.accountGroup !== "") {
+            obj.accountGroup = message.accountGroup;
+        }
+        if (message.noOverdraft !== false) {
+            obj.noOverdraft = message.noOverdraft;
+        }
+        if (message.holder !== "") {
+            obj.holder = message.holder;
+        }
         return obj;
     },
     create(base) {
@@ -283,11 +374,1429 @@ exports.JournalLineRequest = {
         message.accountId = object.accountId ?? "";
         message.direction = object.direction ?? "";
         message.amount = object.amount ?? 0;
+        message.accountGroup = object.accountGroup ?? "";
+        message.noOverdraft = object.noOverdraft ?? false;
+        message.holder = object.holder ?? "";
+        return message;
+    },
+};
+function createBaseRecordCrossBorderEntryRequest() {
+    return {
+        paymentId: "",
+        merchantId: "",
+        environment: "",
+        providerId: "",
+        providerTransactionId: "",
+        sourceCurrency: "",
+        sourceAmount: 0,
+        platformFee: 0,
+        targetCurrency: "",
+        targetAmount: 0,
+        fxLockId: "",
+        taxAmount: 0,
+        taxCountry: "",
+    };
+}
+exports.RecordCrossBorderEntryRequest = {
+    encode(message, writer = new wire_1.BinaryWriter()) {
+        if (message.paymentId !== "") {
+            writer.uint32(10).string(message.paymentId);
+        }
+        if (message.merchantId !== "") {
+            writer.uint32(18).string(message.merchantId);
+        }
+        if (message.environment !== "") {
+            writer.uint32(26).string(message.environment);
+        }
+        if (message.providerId !== "") {
+            writer.uint32(34).string(message.providerId);
+        }
+        if (message.providerTransactionId !== "") {
+            writer.uint32(42).string(message.providerTransactionId);
+        }
+        if (message.sourceCurrency !== "") {
+            writer.uint32(50).string(message.sourceCurrency);
+        }
+        if (message.sourceAmount !== 0) {
+            writer.uint32(56).int64(message.sourceAmount);
+        }
+        if (message.platformFee !== 0) {
+            writer.uint32(64).int64(message.platformFee);
+        }
+        if (message.targetCurrency !== "") {
+            writer.uint32(74).string(message.targetCurrency);
+        }
+        if (message.targetAmount !== 0) {
+            writer.uint32(80).int64(message.targetAmount);
+        }
+        if (message.fxLockId !== "") {
+            writer.uint32(90).string(message.fxLockId);
+        }
+        if (message.taxAmount !== 0) {
+            writer.uint32(96).int64(message.taxAmount);
+        }
+        if (message.taxCountry !== "") {
+            writer.uint32(106).string(message.taxCountry);
+        }
+        return writer;
+    },
+    decode(input, length) {
+        const reader = input instanceof wire_1.BinaryReader ? input : new wire_1.BinaryReader(input);
+        const previousRecursionDepth = reader.__tsProtoDecodeDepth ?? 0;
+        if (previousRecursionDepth >= 100) {
+            throw new globalThis.Error("protobuf decode recursion limit exceeded");
+        }
+        reader.__tsProtoDecodeDepth = previousRecursionDepth + 1;
+        try {
+            const end = length === undefined ? reader.len : reader.pos + length;
+            const message = createBaseRecordCrossBorderEntryRequest();
+            while (reader.pos < end) {
+                const tag = reader.uint32();
+                switch (tag >>> 3) {
+                    case 1: {
+                        if (tag !== 10) {
+                            break;
+                        }
+                        message.paymentId = reader.string();
+                        continue;
+                    }
+                    case 2: {
+                        if (tag !== 18) {
+                            break;
+                        }
+                        message.merchantId = reader.string();
+                        continue;
+                    }
+                    case 3: {
+                        if (tag !== 26) {
+                            break;
+                        }
+                        message.environment = reader.string();
+                        continue;
+                    }
+                    case 4: {
+                        if (tag !== 34) {
+                            break;
+                        }
+                        message.providerId = reader.string();
+                        continue;
+                    }
+                    case 5: {
+                        if (tag !== 42) {
+                            break;
+                        }
+                        message.providerTransactionId = reader.string();
+                        continue;
+                    }
+                    case 6: {
+                        if (tag !== 50) {
+                            break;
+                        }
+                        message.sourceCurrency = reader.string();
+                        continue;
+                    }
+                    case 7: {
+                        if (tag !== 56) {
+                            break;
+                        }
+                        message.sourceAmount = longToNumber(reader.int64());
+                        continue;
+                    }
+                    case 8: {
+                        if (tag !== 64) {
+                            break;
+                        }
+                        message.platformFee = longToNumber(reader.int64());
+                        continue;
+                    }
+                    case 9: {
+                        if (tag !== 74) {
+                            break;
+                        }
+                        message.targetCurrency = reader.string();
+                        continue;
+                    }
+                    case 10: {
+                        if (tag !== 80) {
+                            break;
+                        }
+                        message.targetAmount = longToNumber(reader.int64());
+                        continue;
+                    }
+                    case 11: {
+                        if (tag !== 90) {
+                            break;
+                        }
+                        message.fxLockId = reader.string();
+                        continue;
+                    }
+                    case 12: {
+                        if (tag !== 96) {
+                            break;
+                        }
+                        message.taxAmount = longToNumber(reader.int64());
+                        continue;
+                    }
+                    case 13: {
+                        if (tag !== 106) {
+                            break;
+                        }
+                        message.taxCountry = reader.string();
+                        continue;
+                    }
+                }
+                if ((tag & 7) === 4 || tag === 0) {
+                    break;
+                }
+                reader.skip(tag & 7);
+            }
+            return message;
+        }
+        finally {
+            reader.__tsProtoDecodeDepth = previousRecursionDepth;
+        }
+    },
+    fromJSON(object) {
+        return {
+            paymentId: isSet(object.paymentId)
+                ? globalThis.String(object.paymentId)
+                : isSet(object.payment_id)
+                    ? globalThis.String(object.payment_id)
+                    : "",
+            merchantId: isSet(object.merchantId)
+                ? globalThis.String(object.merchantId)
+                : isSet(object.merchant_id)
+                    ? globalThis.String(object.merchant_id)
+                    : "",
+            environment: isSet(object.environment) ? globalThis.String(object.environment) : "",
+            providerId: isSet(object.providerId)
+                ? globalThis.String(object.providerId)
+                : isSet(object.provider_id)
+                    ? globalThis.String(object.provider_id)
+                    : "",
+            providerTransactionId: isSet(object.providerTransactionId)
+                ? globalThis.String(object.providerTransactionId)
+                : isSet(object.provider_transaction_id)
+                    ? globalThis.String(object.provider_transaction_id)
+                    : "",
+            sourceCurrency: isSet(object.sourceCurrency)
+                ? globalThis.String(object.sourceCurrency)
+                : isSet(object.source_currency)
+                    ? globalThis.String(object.source_currency)
+                    : "",
+            sourceAmount: isSet(object.sourceAmount)
+                ? globalThis.Number(object.sourceAmount)
+                : isSet(object.source_amount)
+                    ? globalThis.Number(object.source_amount)
+                    : 0,
+            platformFee: isSet(object.platformFee)
+                ? globalThis.Number(object.platformFee)
+                : isSet(object.platform_fee)
+                    ? globalThis.Number(object.platform_fee)
+                    : 0,
+            targetCurrency: isSet(object.targetCurrency)
+                ? globalThis.String(object.targetCurrency)
+                : isSet(object.target_currency)
+                    ? globalThis.String(object.target_currency)
+                    : "",
+            targetAmount: isSet(object.targetAmount)
+                ? globalThis.Number(object.targetAmount)
+                : isSet(object.target_amount)
+                    ? globalThis.Number(object.target_amount)
+                    : 0,
+            fxLockId: isSet(object.fxLockId)
+                ? globalThis.String(object.fxLockId)
+                : isSet(object.fx_lock_id)
+                    ? globalThis.String(object.fx_lock_id)
+                    : "",
+            taxAmount: isSet(object.taxAmount)
+                ? globalThis.Number(object.taxAmount)
+                : isSet(object.tax_amount)
+                    ? globalThis.Number(object.tax_amount)
+                    : 0,
+            taxCountry: isSet(object.taxCountry)
+                ? globalThis.String(object.taxCountry)
+                : isSet(object.tax_country)
+                    ? globalThis.String(object.tax_country)
+                    : "",
+        };
+    },
+    toJSON(message) {
+        const obj = {};
+        if (message.paymentId !== "") {
+            obj.paymentId = message.paymentId;
+        }
+        if (message.merchantId !== "") {
+            obj.merchantId = message.merchantId;
+        }
+        if (message.environment !== "") {
+            obj.environment = message.environment;
+        }
+        if (message.providerId !== "") {
+            obj.providerId = message.providerId;
+        }
+        if (message.providerTransactionId !== "") {
+            obj.providerTransactionId = message.providerTransactionId;
+        }
+        if (message.sourceCurrency !== "") {
+            obj.sourceCurrency = message.sourceCurrency;
+        }
+        if (message.sourceAmount !== 0) {
+            obj.sourceAmount = Math.round(message.sourceAmount);
+        }
+        if (message.platformFee !== 0) {
+            obj.platformFee = Math.round(message.platformFee);
+        }
+        if (message.targetCurrency !== "") {
+            obj.targetCurrency = message.targetCurrency;
+        }
+        if (message.targetAmount !== 0) {
+            obj.targetAmount = Math.round(message.targetAmount);
+        }
+        if (message.fxLockId !== "") {
+            obj.fxLockId = message.fxLockId;
+        }
+        if (message.taxAmount !== 0) {
+            obj.taxAmount = Math.round(message.taxAmount);
+        }
+        if (message.taxCountry !== "") {
+            obj.taxCountry = message.taxCountry;
+        }
+        return obj;
+    },
+    create(base) {
+        return exports.RecordCrossBorderEntryRequest.fromPartial(base ?? {});
+    },
+    fromPartial(object) {
+        const message = createBaseRecordCrossBorderEntryRequest();
+        message.paymentId = object.paymentId ?? "";
+        message.merchantId = object.merchantId ?? "";
+        message.environment = object.environment ?? "";
+        message.providerId = object.providerId ?? "";
+        message.providerTransactionId = object.providerTransactionId ?? "";
+        message.sourceCurrency = object.sourceCurrency ?? "";
+        message.sourceAmount = object.sourceAmount ?? 0;
+        message.platformFee = object.platformFee ?? 0;
+        message.targetCurrency = object.targetCurrency ?? "";
+        message.targetAmount = object.targetAmount ?? 0;
+        message.fxLockId = object.fxLockId ?? "";
+        message.taxAmount = object.taxAmount ?? 0;
+        message.taxCountry = object.taxCountry ?? "";
+        return message;
+    },
+};
+function createBaseRecordCrossBorderEntryResponse() {
+    return { success: false, error: "", merchantCredit: 0 };
+}
+exports.RecordCrossBorderEntryResponse = {
+    encode(message, writer = new wire_1.BinaryWriter()) {
+        if (message.success !== false) {
+            writer.uint32(8).bool(message.success);
+        }
+        if (message.error !== "") {
+            writer.uint32(18).string(message.error);
+        }
+        if (message.merchantCredit !== 0) {
+            writer.uint32(24).int64(message.merchantCredit);
+        }
+        return writer;
+    },
+    decode(input, length) {
+        const reader = input instanceof wire_1.BinaryReader ? input : new wire_1.BinaryReader(input);
+        const previousRecursionDepth = reader.__tsProtoDecodeDepth ?? 0;
+        if (previousRecursionDepth >= 100) {
+            throw new globalThis.Error("protobuf decode recursion limit exceeded");
+        }
+        reader.__tsProtoDecodeDepth = previousRecursionDepth + 1;
+        try {
+            const end = length === undefined ? reader.len : reader.pos + length;
+            const message = createBaseRecordCrossBorderEntryResponse();
+            while (reader.pos < end) {
+                const tag = reader.uint32();
+                switch (tag >>> 3) {
+                    case 1: {
+                        if (tag !== 8) {
+                            break;
+                        }
+                        message.success = reader.bool();
+                        continue;
+                    }
+                    case 2: {
+                        if (tag !== 18) {
+                            break;
+                        }
+                        message.error = reader.string();
+                        continue;
+                    }
+                    case 3: {
+                        if (tag !== 24) {
+                            break;
+                        }
+                        message.merchantCredit = longToNumber(reader.int64());
+                        continue;
+                    }
+                }
+                if ((tag & 7) === 4 || tag === 0) {
+                    break;
+                }
+                reader.skip(tag & 7);
+            }
+            return message;
+        }
+        finally {
+            reader.__tsProtoDecodeDepth = previousRecursionDepth;
+        }
+    },
+    fromJSON(object) {
+        return {
+            success: isSet(object.success) ? globalThis.Boolean(object.success) : false,
+            error: isSet(object.error) ? globalThis.String(object.error) : "",
+            merchantCredit: isSet(object.merchantCredit)
+                ? globalThis.Number(object.merchantCredit)
+                : isSet(object.merchant_credit)
+                    ? globalThis.Number(object.merchant_credit)
+                    : 0,
+        };
+    },
+    toJSON(message) {
+        const obj = {};
+        if (message.success !== false) {
+            obj.success = message.success;
+        }
+        if (message.error !== "") {
+            obj.error = message.error;
+        }
+        if (message.merchantCredit !== 0) {
+            obj.merchantCredit = Math.round(message.merchantCredit);
+        }
+        return obj;
+    },
+    create(base) {
+        return exports.RecordCrossBorderEntryResponse.fromPartial(base ?? {});
+    },
+    fromPartial(object) {
+        const message = createBaseRecordCrossBorderEntryResponse();
+        message.success = object.success ?? false;
+        message.error = object.error ?? "";
+        message.merchantCredit = object.merchantCredit ?? 0;
+        return message;
+    },
+};
+function createBaseListFxPositionsRequest() {
+    return { environment: "" };
+}
+exports.ListFxPositionsRequest = {
+    encode(message, writer = new wire_1.BinaryWriter()) {
+        if (message.environment !== "") {
+            writer.uint32(10).string(message.environment);
+        }
+        return writer;
+    },
+    decode(input, length) {
+        const reader = input instanceof wire_1.BinaryReader ? input : new wire_1.BinaryReader(input);
+        const previousRecursionDepth = reader.__tsProtoDecodeDepth ?? 0;
+        if (previousRecursionDepth >= 100) {
+            throw new globalThis.Error("protobuf decode recursion limit exceeded");
+        }
+        reader.__tsProtoDecodeDepth = previousRecursionDepth + 1;
+        try {
+            const end = length === undefined ? reader.len : reader.pos + length;
+            const message = createBaseListFxPositionsRequest();
+            while (reader.pos < end) {
+                const tag = reader.uint32();
+                switch (tag >>> 3) {
+                    case 1: {
+                        if (tag !== 10) {
+                            break;
+                        }
+                        message.environment = reader.string();
+                        continue;
+                    }
+                }
+                if ((tag & 7) === 4 || tag === 0) {
+                    break;
+                }
+                reader.skip(tag & 7);
+            }
+            return message;
+        }
+        finally {
+            reader.__tsProtoDecodeDepth = previousRecursionDepth;
+        }
+    },
+    fromJSON(object) {
+        return { environment: isSet(object.environment) ? globalThis.String(object.environment) : "" };
+    },
+    toJSON(message) {
+        const obj = {};
+        if (message.environment !== "") {
+            obj.environment = message.environment;
+        }
+        return obj;
+    },
+    create(base) {
+        return exports.ListFxPositionsRequest.fromPartial(base ?? {});
+    },
+    fromPartial(object) {
+        const message = createBaseListFxPositionsRequest();
+        message.environment = object.environment ?? "";
+        return message;
+    },
+};
+function createBaseCurrencyPosition() {
+    return { currency: "", balance: 0 };
+}
+exports.CurrencyPosition = {
+    encode(message, writer = new wire_1.BinaryWriter()) {
+        if (message.currency !== "") {
+            writer.uint32(10).string(message.currency);
+        }
+        if (message.balance !== 0) {
+            writer.uint32(16).int64(message.balance);
+        }
+        return writer;
+    },
+    decode(input, length) {
+        const reader = input instanceof wire_1.BinaryReader ? input : new wire_1.BinaryReader(input);
+        const previousRecursionDepth = reader.__tsProtoDecodeDepth ?? 0;
+        if (previousRecursionDepth >= 100) {
+            throw new globalThis.Error("protobuf decode recursion limit exceeded");
+        }
+        reader.__tsProtoDecodeDepth = previousRecursionDepth + 1;
+        try {
+            const end = length === undefined ? reader.len : reader.pos + length;
+            const message = createBaseCurrencyPosition();
+            while (reader.pos < end) {
+                const tag = reader.uint32();
+                switch (tag >>> 3) {
+                    case 1: {
+                        if (tag !== 10) {
+                            break;
+                        }
+                        message.currency = reader.string();
+                        continue;
+                    }
+                    case 2: {
+                        if (tag !== 16) {
+                            break;
+                        }
+                        message.balance = longToNumber(reader.int64());
+                        continue;
+                    }
+                }
+                if ((tag & 7) === 4 || tag === 0) {
+                    break;
+                }
+                reader.skip(tag & 7);
+            }
+            return message;
+        }
+        finally {
+            reader.__tsProtoDecodeDepth = previousRecursionDepth;
+        }
+    },
+    fromJSON(object) {
+        return {
+            currency: isSet(object.currency) ? globalThis.String(object.currency) : "",
+            balance: isSet(object.balance) ? globalThis.Number(object.balance) : 0,
+        };
+    },
+    toJSON(message) {
+        const obj = {};
+        if (message.currency !== "") {
+            obj.currency = message.currency;
+        }
+        if (message.balance !== 0) {
+            obj.balance = Math.round(message.balance);
+        }
+        return obj;
+    },
+    create(base) {
+        return exports.CurrencyPosition.fromPartial(base ?? {});
+    },
+    fromPartial(object) {
+        const message = createBaseCurrencyPosition();
+        message.currency = object.currency ?? "";
+        message.balance = object.balance ?? 0;
+        return message;
+    },
+};
+function createBaseListFxPositionsResponse() {
+    return { positions: [] };
+}
+exports.ListFxPositionsResponse = {
+    encode(message, writer = new wire_1.BinaryWriter()) {
+        for (const v of message.positions) {
+            exports.CurrencyPosition.encode(v, writer.uint32(10).fork()).join();
+        }
+        return writer;
+    },
+    decode(input, length) {
+        const reader = input instanceof wire_1.BinaryReader ? input : new wire_1.BinaryReader(input);
+        const previousRecursionDepth = reader.__tsProtoDecodeDepth ?? 0;
+        if (previousRecursionDepth >= 100) {
+            throw new globalThis.Error("protobuf decode recursion limit exceeded");
+        }
+        reader.__tsProtoDecodeDepth = previousRecursionDepth + 1;
+        try {
+            const end = length === undefined ? reader.len : reader.pos + length;
+            const message = createBaseListFxPositionsResponse();
+            while (reader.pos < end) {
+                const tag = reader.uint32();
+                switch (tag >>> 3) {
+                    case 1: {
+                        if (tag !== 10) {
+                            break;
+                        }
+                        message.positions.push(exports.CurrencyPosition.decode(reader, reader.uint32()));
+                        continue;
+                    }
+                }
+                if ((tag & 7) === 4 || tag === 0) {
+                    break;
+                }
+                reader.skip(tag & 7);
+            }
+            return message;
+        }
+        finally {
+            reader.__tsProtoDecodeDepth = previousRecursionDepth;
+        }
+    },
+    fromJSON(object) {
+        return {
+            positions: globalThis.Array.isArray(object?.positions)
+                ? object.positions.map((e) => exports.CurrencyPosition.fromJSON(e))
+                : [],
+        };
+    },
+    toJSON(message) {
+        const obj = {};
+        if (message.positions?.length) {
+            obj.positions = message.positions.map((e) => exports.CurrencyPosition.toJSON(e));
+        }
+        return obj;
+    },
+    create(base) {
+        return exports.ListFxPositionsResponse.fromPartial(base ?? {});
+    },
+    fromPartial(object) {
+        const message = createBaseListFxPositionsResponse();
+        message.positions = object.positions?.map((e) => exports.CurrencyPosition.fromPartial(e)) || [];
+        return message;
+    },
+};
+function createBaseRecordFxTradeRequest() {
+    return {
+        tradeId: "",
+        environment: "",
+        soldCurrency: "",
+        soldAmount: 0,
+        boughtCurrency: "",
+        boughtAmount: 0,
+        bankReference: "",
+    };
+}
+exports.RecordFxTradeRequest = {
+    encode(message, writer = new wire_1.BinaryWriter()) {
+        if (message.tradeId !== "") {
+            writer.uint32(10).string(message.tradeId);
+        }
+        if (message.environment !== "") {
+            writer.uint32(18).string(message.environment);
+        }
+        if (message.soldCurrency !== "") {
+            writer.uint32(26).string(message.soldCurrency);
+        }
+        if (message.soldAmount !== 0) {
+            writer.uint32(32).int64(message.soldAmount);
+        }
+        if (message.boughtCurrency !== "") {
+            writer.uint32(42).string(message.boughtCurrency);
+        }
+        if (message.boughtAmount !== 0) {
+            writer.uint32(48).int64(message.boughtAmount);
+        }
+        if (message.bankReference !== "") {
+            writer.uint32(58).string(message.bankReference);
+        }
+        return writer;
+    },
+    decode(input, length) {
+        const reader = input instanceof wire_1.BinaryReader ? input : new wire_1.BinaryReader(input);
+        const previousRecursionDepth = reader.__tsProtoDecodeDepth ?? 0;
+        if (previousRecursionDepth >= 100) {
+            throw new globalThis.Error("protobuf decode recursion limit exceeded");
+        }
+        reader.__tsProtoDecodeDepth = previousRecursionDepth + 1;
+        try {
+            const end = length === undefined ? reader.len : reader.pos + length;
+            const message = createBaseRecordFxTradeRequest();
+            while (reader.pos < end) {
+                const tag = reader.uint32();
+                switch (tag >>> 3) {
+                    case 1: {
+                        if (tag !== 10) {
+                            break;
+                        }
+                        message.tradeId = reader.string();
+                        continue;
+                    }
+                    case 2: {
+                        if (tag !== 18) {
+                            break;
+                        }
+                        message.environment = reader.string();
+                        continue;
+                    }
+                    case 3: {
+                        if (tag !== 26) {
+                            break;
+                        }
+                        message.soldCurrency = reader.string();
+                        continue;
+                    }
+                    case 4: {
+                        if (tag !== 32) {
+                            break;
+                        }
+                        message.soldAmount = longToNumber(reader.int64());
+                        continue;
+                    }
+                    case 5: {
+                        if (tag !== 42) {
+                            break;
+                        }
+                        message.boughtCurrency = reader.string();
+                        continue;
+                    }
+                    case 6: {
+                        if (tag !== 48) {
+                            break;
+                        }
+                        message.boughtAmount = longToNumber(reader.int64());
+                        continue;
+                    }
+                    case 7: {
+                        if (tag !== 58) {
+                            break;
+                        }
+                        message.bankReference = reader.string();
+                        continue;
+                    }
+                }
+                if ((tag & 7) === 4 || tag === 0) {
+                    break;
+                }
+                reader.skip(tag & 7);
+            }
+            return message;
+        }
+        finally {
+            reader.__tsProtoDecodeDepth = previousRecursionDepth;
+        }
+    },
+    fromJSON(object) {
+        return {
+            tradeId: isSet(object.tradeId)
+                ? globalThis.String(object.tradeId)
+                : isSet(object.trade_id)
+                    ? globalThis.String(object.trade_id)
+                    : "",
+            environment: isSet(object.environment) ? globalThis.String(object.environment) : "",
+            soldCurrency: isSet(object.soldCurrency)
+                ? globalThis.String(object.soldCurrency)
+                : isSet(object.sold_currency)
+                    ? globalThis.String(object.sold_currency)
+                    : "",
+            soldAmount: isSet(object.soldAmount)
+                ? globalThis.Number(object.soldAmount)
+                : isSet(object.sold_amount)
+                    ? globalThis.Number(object.sold_amount)
+                    : 0,
+            boughtCurrency: isSet(object.boughtCurrency)
+                ? globalThis.String(object.boughtCurrency)
+                : isSet(object.bought_currency)
+                    ? globalThis.String(object.bought_currency)
+                    : "",
+            boughtAmount: isSet(object.boughtAmount)
+                ? globalThis.Number(object.boughtAmount)
+                : isSet(object.bought_amount)
+                    ? globalThis.Number(object.bought_amount)
+                    : 0,
+            bankReference: isSet(object.bankReference)
+                ? globalThis.String(object.bankReference)
+                : isSet(object.bank_reference)
+                    ? globalThis.String(object.bank_reference)
+                    : "",
+        };
+    },
+    toJSON(message) {
+        const obj = {};
+        if (message.tradeId !== "") {
+            obj.tradeId = message.tradeId;
+        }
+        if (message.environment !== "") {
+            obj.environment = message.environment;
+        }
+        if (message.soldCurrency !== "") {
+            obj.soldCurrency = message.soldCurrency;
+        }
+        if (message.soldAmount !== 0) {
+            obj.soldAmount = Math.round(message.soldAmount);
+        }
+        if (message.boughtCurrency !== "") {
+            obj.boughtCurrency = message.boughtCurrency;
+        }
+        if (message.boughtAmount !== 0) {
+            obj.boughtAmount = Math.round(message.boughtAmount);
+        }
+        if (message.bankReference !== "") {
+            obj.bankReference = message.bankReference;
+        }
+        return obj;
+    },
+    create(base) {
+        return exports.RecordFxTradeRequest.fromPartial(base ?? {});
+    },
+    fromPartial(object) {
+        const message = createBaseRecordFxTradeRequest();
+        message.tradeId = object.tradeId ?? "";
+        message.environment = object.environment ?? "";
+        message.soldCurrency = object.soldCurrency ?? "";
+        message.soldAmount = object.soldAmount ?? 0;
+        message.boughtCurrency = object.boughtCurrency ?? "";
+        message.boughtAmount = object.boughtAmount ?? 0;
+        message.bankReference = object.bankReference ?? "";
+        return message;
+    },
+};
+function createBaseRecordFxTradeResponse() {
+    return {};
+}
+exports.RecordFxTradeResponse = {
+    encode(_, writer = new wire_1.BinaryWriter()) {
+        return writer;
+    },
+    decode(input, length) {
+        const reader = input instanceof wire_1.BinaryReader ? input : new wire_1.BinaryReader(input);
+        const previousRecursionDepth = reader.__tsProtoDecodeDepth ?? 0;
+        if (previousRecursionDepth >= 100) {
+            throw new globalThis.Error("protobuf decode recursion limit exceeded");
+        }
+        reader.__tsProtoDecodeDepth = previousRecursionDepth + 1;
+        try {
+            const end = length === undefined ? reader.len : reader.pos + length;
+            const message = createBaseRecordFxTradeResponse();
+            while (reader.pos < end) {
+                const tag = reader.uint32();
+                switch (tag >>> 3) {
+                }
+                if ((tag & 7) === 4 || tag === 0) {
+                    break;
+                }
+                reader.skip(tag & 7);
+            }
+            return message;
+        }
+        finally {
+            reader.__tsProtoDecodeDepth = previousRecursionDepth;
+        }
+    },
+    fromJSON(_) {
+        return {};
+    },
+    toJSON(_) {
+        const obj = {};
+        return obj;
+    },
+    create(base) {
+        return exports.RecordFxTradeResponse.fromPartial(base ?? {});
+    },
+    fromPartial(_) {
+        const message = createBaseRecordFxTradeResponse();
+        return message;
+    },
+};
+function createBaseListPayablesRequest() {
+    return { environment: "" };
+}
+exports.ListPayablesRequest = {
+    encode(message, writer = new wire_1.BinaryWriter()) {
+        if (message.environment !== "") {
+            writer.uint32(10).string(message.environment);
+        }
+        return writer;
+    },
+    decode(input, length) {
+        const reader = input instanceof wire_1.BinaryReader ? input : new wire_1.BinaryReader(input);
+        const previousRecursionDepth = reader.__tsProtoDecodeDepth ?? 0;
+        if (previousRecursionDepth >= 100) {
+            throw new globalThis.Error("protobuf decode recursion limit exceeded");
+        }
+        reader.__tsProtoDecodeDepth = previousRecursionDepth + 1;
+        try {
+            const end = length === undefined ? reader.len : reader.pos + length;
+            const message = createBaseListPayablesRequest();
+            while (reader.pos < end) {
+                const tag = reader.uint32();
+                switch (tag >>> 3) {
+                    case 1: {
+                        if (tag !== 10) {
+                            break;
+                        }
+                        message.environment = reader.string();
+                        continue;
+                    }
+                }
+                if ((tag & 7) === 4 || tag === 0) {
+                    break;
+                }
+                reader.skip(tag & 7);
+            }
+            return message;
+        }
+        finally {
+            reader.__tsProtoDecodeDepth = previousRecursionDepth;
+        }
+    },
+    fromJSON(object) {
+        return { environment: isSet(object.environment) ? globalThis.String(object.environment) : "" };
+    },
+    toJSON(message) {
+        const obj = {};
+        if (message.environment !== "") {
+            obj.environment = message.environment;
+        }
+        return obj;
+    },
+    create(base) {
+        return exports.ListPayablesRequest.fromPartial(base ?? {});
+    },
+    fromPartial(object) {
+        const message = createBaseListPayablesRequest();
+        message.environment = object.environment ?? "";
+        return message;
+    },
+};
+function createBasePayable() {
+    return { accountGroup: "", holder: "", currency: "", balance: 0 };
+}
+exports.Payable = {
+    encode(message, writer = new wire_1.BinaryWriter()) {
+        if (message.accountGroup !== "") {
+            writer.uint32(10).string(message.accountGroup);
+        }
+        if (message.holder !== "") {
+            writer.uint32(18).string(message.holder);
+        }
+        if (message.currency !== "") {
+            writer.uint32(26).string(message.currency);
+        }
+        if (message.balance !== 0) {
+            writer.uint32(32).int64(message.balance);
+        }
+        return writer;
+    },
+    decode(input, length) {
+        const reader = input instanceof wire_1.BinaryReader ? input : new wire_1.BinaryReader(input);
+        const previousRecursionDepth = reader.__tsProtoDecodeDepth ?? 0;
+        if (previousRecursionDepth >= 100) {
+            throw new globalThis.Error("protobuf decode recursion limit exceeded");
+        }
+        reader.__tsProtoDecodeDepth = previousRecursionDepth + 1;
+        try {
+            const end = length === undefined ? reader.len : reader.pos + length;
+            const message = createBasePayable();
+            while (reader.pos < end) {
+                const tag = reader.uint32();
+                switch (tag >>> 3) {
+                    case 1: {
+                        if (tag !== 10) {
+                            break;
+                        }
+                        message.accountGroup = reader.string();
+                        continue;
+                    }
+                    case 2: {
+                        if (tag !== 18) {
+                            break;
+                        }
+                        message.holder = reader.string();
+                        continue;
+                    }
+                    case 3: {
+                        if (tag !== 26) {
+                            break;
+                        }
+                        message.currency = reader.string();
+                        continue;
+                    }
+                    case 4: {
+                        if (tag !== 32) {
+                            break;
+                        }
+                        message.balance = longToNumber(reader.int64());
+                        continue;
+                    }
+                }
+                if ((tag & 7) === 4 || tag === 0) {
+                    break;
+                }
+                reader.skip(tag & 7);
+            }
+            return message;
+        }
+        finally {
+            reader.__tsProtoDecodeDepth = previousRecursionDepth;
+        }
+    },
+    fromJSON(object) {
+        return {
+            accountGroup: isSet(object.accountGroup)
+                ? globalThis.String(object.accountGroup)
+                : isSet(object.account_group)
+                    ? globalThis.String(object.account_group)
+                    : "",
+            holder: isSet(object.holder) ? globalThis.String(object.holder) : "",
+            currency: isSet(object.currency) ? globalThis.String(object.currency) : "",
+            balance: isSet(object.balance) ? globalThis.Number(object.balance) : 0,
+        };
+    },
+    toJSON(message) {
+        const obj = {};
+        if (message.accountGroup !== "") {
+            obj.accountGroup = message.accountGroup;
+        }
+        if (message.holder !== "") {
+            obj.holder = message.holder;
+        }
+        if (message.currency !== "") {
+            obj.currency = message.currency;
+        }
+        if (message.balance !== 0) {
+            obj.balance = Math.round(message.balance);
+        }
+        return obj;
+    },
+    create(base) {
+        return exports.Payable.fromPartial(base ?? {});
+    },
+    fromPartial(object) {
+        const message = createBasePayable();
+        message.accountGroup = object.accountGroup ?? "";
+        message.holder = object.holder ?? "";
+        message.currency = object.currency ?? "";
+        message.balance = object.balance ?? 0;
+        return message;
+    },
+};
+function createBaseListPayablesResponse() {
+    return { payables: [] };
+}
+exports.ListPayablesResponse = {
+    encode(message, writer = new wire_1.BinaryWriter()) {
+        for (const v of message.payables) {
+            exports.Payable.encode(v, writer.uint32(10).fork()).join();
+        }
+        return writer;
+    },
+    decode(input, length) {
+        const reader = input instanceof wire_1.BinaryReader ? input : new wire_1.BinaryReader(input);
+        const previousRecursionDepth = reader.__tsProtoDecodeDepth ?? 0;
+        if (previousRecursionDepth >= 100) {
+            throw new globalThis.Error("protobuf decode recursion limit exceeded");
+        }
+        reader.__tsProtoDecodeDepth = previousRecursionDepth + 1;
+        try {
+            const end = length === undefined ? reader.len : reader.pos + length;
+            const message = createBaseListPayablesResponse();
+            while (reader.pos < end) {
+                const tag = reader.uint32();
+                switch (tag >>> 3) {
+                    case 1: {
+                        if (tag !== 10) {
+                            break;
+                        }
+                        message.payables.push(exports.Payable.decode(reader, reader.uint32()));
+                        continue;
+                    }
+                }
+                if ((tag & 7) === 4 || tag === 0) {
+                    break;
+                }
+                reader.skip(tag & 7);
+            }
+            return message;
+        }
+        finally {
+            reader.__tsProtoDecodeDepth = previousRecursionDepth;
+        }
+    },
+    fromJSON(object) {
+        return {
+            payables: globalThis.Array.isArray(object?.payables) ? object.payables.map((e) => exports.Payable.fromJSON(e)) : [],
+        };
+    },
+    toJSON(message) {
+        const obj = {};
+        if (message.payables?.length) {
+            obj.payables = message.payables.map((e) => exports.Payable.toJSON(e));
+        }
+        return obj;
+    },
+    create(base) {
+        return exports.ListPayablesResponse.fromPartial(base ?? {});
+    },
+    fromPartial(object) {
+        const message = createBaseListPayablesResponse();
+        message.payables = object.payables?.map((e) => exports.Payable.fromPartial(e)) || [];
+        return message;
+    },
+};
+function createBasePayPayableRequest() {
+    return { paymentId: "", environment: "", accountGroup: "", holder: "", currency: "", amount: 0, bankReference: "" };
+}
+exports.PayPayableRequest = {
+    encode(message, writer = new wire_1.BinaryWriter()) {
+        if (message.paymentId !== "") {
+            writer.uint32(10).string(message.paymentId);
+        }
+        if (message.environment !== "") {
+            writer.uint32(18).string(message.environment);
+        }
+        if (message.accountGroup !== "") {
+            writer.uint32(26).string(message.accountGroup);
+        }
+        if (message.holder !== "") {
+            writer.uint32(34).string(message.holder);
+        }
+        if (message.currency !== "") {
+            writer.uint32(42).string(message.currency);
+        }
+        if (message.amount !== 0) {
+            writer.uint32(48).int64(message.amount);
+        }
+        if (message.bankReference !== "") {
+            writer.uint32(58).string(message.bankReference);
+        }
+        return writer;
+    },
+    decode(input, length) {
+        const reader = input instanceof wire_1.BinaryReader ? input : new wire_1.BinaryReader(input);
+        const previousRecursionDepth = reader.__tsProtoDecodeDepth ?? 0;
+        if (previousRecursionDepth >= 100) {
+            throw new globalThis.Error("protobuf decode recursion limit exceeded");
+        }
+        reader.__tsProtoDecodeDepth = previousRecursionDepth + 1;
+        try {
+            const end = length === undefined ? reader.len : reader.pos + length;
+            const message = createBasePayPayableRequest();
+            while (reader.pos < end) {
+                const tag = reader.uint32();
+                switch (tag >>> 3) {
+                    case 1: {
+                        if (tag !== 10) {
+                            break;
+                        }
+                        message.paymentId = reader.string();
+                        continue;
+                    }
+                    case 2: {
+                        if (tag !== 18) {
+                            break;
+                        }
+                        message.environment = reader.string();
+                        continue;
+                    }
+                    case 3: {
+                        if (tag !== 26) {
+                            break;
+                        }
+                        message.accountGroup = reader.string();
+                        continue;
+                    }
+                    case 4: {
+                        if (tag !== 34) {
+                            break;
+                        }
+                        message.holder = reader.string();
+                        continue;
+                    }
+                    case 5: {
+                        if (tag !== 42) {
+                            break;
+                        }
+                        message.currency = reader.string();
+                        continue;
+                    }
+                    case 6: {
+                        if (tag !== 48) {
+                            break;
+                        }
+                        message.amount = longToNumber(reader.int64());
+                        continue;
+                    }
+                    case 7: {
+                        if (tag !== 58) {
+                            break;
+                        }
+                        message.bankReference = reader.string();
+                        continue;
+                    }
+                }
+                if ((tag & 7) === 4 || tag === 0) {
+                    break;
+                }
+                reader.skip(tag & 7);
+            }
+            return message;
+        }
+        finally {
+            reader.__tsProtoDecodeDepth = previousRecursionDepth;
+        }
+    },
+    fromJSON(object) {
+        return {
+            paymentId: isSet(object.paymentId)
+                ? globalThis.String(object.paymentId)
+                : isSet(object.payment_id)
+                    ? globalThis.String(object.payment_id)
+                    : "",
+            environment: isSet(object.environment) ? globalThis.String(object.environment) : "",
+            accountGroup: isSet(object.accountGroup)
+                ? globalThis.String(object.accountGroup)
+                : isSet(object.account_group)
+                    ? globalThis.String(object.account_group)
+                    : "",
+            holder: isSet(object.holder) ? globalThis.String(object.holder) : "",
+            currency: isSet(object.currency) ? globalThis.String(object.currency) : "",
+            amount: isSet(object.amount) ? globalThis.Number(object.amount) : 0,
+            bankReference: isSet(object.bankReference)
+                ? globalThis.String(object.bankReference)
+                : isSet(object.bank_reference)
+                    ? globalThis.String(object.bank_reference)
+                    : "",
+        };
+    },
+    toJSON(message) {
+        const obj = {};
+        if (message.paymentId !== "") {
+            obj.paymentId = message.paymentId;
+        }
+        if (message.environment !== "") {
+            obj.environment = message.environment;
+        }
+        if (message.accountGroup !== "") {
+            obj.accountGroup = message.accountGroup;
+        }
+        if (message.holder !== "") {
+            obj.holder = message.holder;
+        }
+        if (message.currency !== "") {
+            obj.currency = message.currency;
+        }
+        if (message.amount !== 0) {
+            obj.amount = Math.round(message.amount);
+        }
+        if (message.bankReference !== "") {
+            obj.bankReference = message.bankReference;
+        }
+        return obj;
+    },
+    create(base) {
+        return exports.PayPayableRequest.fromPartial(base ?? {});
+    },
+    fromPartial(object) {
+        const message = createBasePayPayableRequest();
+        message.paymentId = object.paymentId ?? "";
+        message.environment = object.environment ?? "";
+        message.accountGroup = object.accountGroup ?? "";
+        message.holder = object.holder ?? "";
+        message.currency = object.currency ?? "";
+        message.amount = object.amount ?? 0;
+        message.bankReference = object.bankReference ?? "";
+        return message;
+    },
+};
+function createBasePayPayableResponse() {
+    return {};
+}
+exports.PayPayableResponse = {
+    encode(_, writer = new wire_1.BinaryWriter()) {
+        return writer;
+    },
+    decode(input, length) {
+        const reader = input instanceof wire_1.BinaryReader ? input : new wire_1.BinaryReader(input);
+        const previousRecursionDepth = reader.__tsProtoDecodeDepth ?? 0;
+        if (previousRecursionDepth >= 100) {
+            throw new globalThis.Error("protobuf decode recursion limit exceeded");
+        }
+        reader.__tsProtoDecodeDepth = previousRecursionDepth + 1;
+        try {
+            const end = length === undefined ? reader.len : reader.pos + length;
+            const message = createBasePayPayableResponse();
+            while (reader.pos < end) {
+                const tag = reader.uint32();
+                switch (tag >>> 3) {
+                }
+                if ((tag & 7) === 4 || tag === 0) {
+                    break;
+                }
+                reader.skip(tag & 7);
+            }
+            return message;
+        }
+        finally {
+            reader.__tsProtoDecodeDepth = previousRecursionDepth;
+        }
+    },
+    fromJSON(_) {
+        return {};
+    },
+    toJSON(_) {
+        const obj = {};
+        return obj;
+    },
+    create(base) {
+        return exports.PayPayableResponse.fromPartial(base ?? {});
+    },
+    fromPartial(_) {
+        const message = createBasePayPayableResponse();
+        return message;
+    },
+};
+function createBaseRecordReturnRequest() {
+    return { paymentId: "", step: 0 };
+}
+exports.RecordReturnRequest = {
+    encode(message, writer = new wire_1.BinaryWriter()) {
+        if (message.paymentId !== "") {
+            writer.uint32(10).string(message.paymentId);
+        }
+        if (message.step !== 0) {
+            writer.uint32(16).int32(message.step);
+        }
+        return writer;
+    },
+    decode(input, length) {
+        const reader = input instanceof wire_1.BinaryReader ? input : new wire_1.BinaryReader(input);
+        const previousRecursionDepth = reader.__tsProtoDecodeDepth ?? 0;
+        if (previousRecursionDepth >= 100) {
+            throw new globalThis.Error("protobuf decode recursion limit exceeded");
+        }
+        reader.__tsProtoDecodeDepth = previousRecursionDepth + 1;
+        try {
+            const end = length === undefined ? reader.len : reader.pos + length;
+            const message = createBaseRecordReturnRequest();
+            while (reader.pos < end) {
+                const tag = reader.uint32();
+                switch (tag >>> 3) {
+                    case 1: {
+                        if (tag !== 10) {
+                            break;
+                        }
+                        message.paymentId = reader.string();
+                        continue;
+                    }
+                    case 2: {
+                        if (tag !== 16) {
+                            break;
+                        }
+                        message.step = reader.int32();
+                        continue;
+                    }
+                }
+                if ((tag & 7) === 4 || tag === 0) {
+                    break;
+                }
+                reader.skip(tag & 7);
+            }
+            return message;
+        }
+        finally {
+            reader.__tsProtoDecodeDepth = previousRecursionDepth;
+        }
+    },
+    fromJSON(object) {
+        return {
+            paymentId: isSet(object.paymentId)
+                ? globalThis.String(object.paymentId)
+                : isSet(object.payment_id)
+                    ? globalThis.String(object.payment_id)
+                    : "",
+            step: isSet(object.step) ? recordReturnRequest_StepFromJSON(object.step) : 0,
+        };
+    },
+    toJSON(message) {
+        const obj = {};
+        if (message.paymentId !== "") {
+            obj.paymentId = message.paymentId;
+        }
+        if (message.step !== 0) {
+            obj.step = recordReturnRequest_StepToJSON(message.step);
+        }
+        return obj;
+    },
+    create(base) {
+        return exports.RecordReturnRequest.fromPartial(base ?? {});
+    },
+    fromPartial(object) {
+        const message = createBaseRecordReturnRequest();
+        message.paymentId = object.paymentId ?? "";
+        message.step = object.step ?? 0;
+        return message;
+    },
+};
+function createBaseRecordReturnResponse() {
+    return {};
+}
+exports.RecordReturnResponse = {
+    encode(_, writer = new wire_1.BinaryWriter()) {
+        return writer;
+    },
+    decode(input, length) {
+        const reader = input instanceof wire_1.BinaryReader ? input : new wire_1.BinaryReader(input);
+        const previousRecursionDepth = reader.__tsProtoDecodeDepth ?? 0;
+        if (previousRecursionDepth >= 100) {
+            throw new globalThis.Error("protobuf decode recursion limit exceeded");
+        }
+        reader.__tsProtoDecodeDepth = previousRecursionDepth + 1;
+        try {
+            const end = length === undefined ? reader.len : reader.pos + length;
+            const message = createBaseRecordReturnResponse();
+            while (reader.pos < end) {
+                const tag = reader.uint32();
+                switch (tag >>> 3) {
+                }
+                if ((tag & 7) === 4 || tag === 0) {
+                    break;
+                }
+                reader.skip(tag & 7);
+            }
+            return message;
+        }
+        finally {
+            reader.__tsProtoDecodeDepth = previousRecursionDepth;
+        }
+    },
+    fromJSON(_) {
+        return {};
+    },
+    toJSON(_) {
+        const obj = {};
+        return obj;
+    },
+    create(base) {
+        return exports.RecordReturnResponse.fromPartial(base ?? {});
+    },
+    fromPartial(_) {
+        const message = createBaseRecordReturnResponse();
         return message;
     },
 };
 function createBaseRecordJournalEntryResponse() {
-    return { success: false, error: "", journalEntryId: "" };
+    return { success: false, error: "", journalEntryId: "", insufficientFunds: false };
 }
 exports.RecordJournalEntryResponse = {
     encode(message, writer = new wire_1.BinaryWriter()) {
@@ -299,6 +1808,9 @@ exports.RecordJournalEntryResponse = {
         }
         if (message.journalEntryId !== "") {
             writer.uint32(26).string(message.journalEntryId);
+        }
+        if (message.insufficientFunds !== false) {
+            writer.uint32(32).bool(message.insufficientFunds);
         }
         return writer;
     },
@@ -336,6 +1848,13 @@ exports.RecordJournalEntryResponse = {
                         message.journalEntryId = reader.string();
                         continue;
                     }
+                    case 4: {
+                        if (tag !== 32) {
+                            break;
+                        }
+                        message.insufficientFunds = reader.bool();
+                        continue;
+                    }
                 }
                 if ((tag & 7) === 4 || tag === 0) {
                     break;
@@ -357,6 +1876,11 @@ exports.RecordJournalEntryResponse = {
                 : isSet(object.journal_entry_id)
                     ? globalThis.String(object.journal_entry_id)
                     : "",
+            insufficientFunds: isSet(object.insufficientFunds)
+                ? globalThis.Boolean(object.insufficientFunds)
+                : isSet(object.insufficient_funds)
+                    ? globalThis.Boolean(object.insufficient_funds)
+                    : false,
         };
     },
     toJSON(message) {
@@ -370,6 +1894,9 @@ exports.RecordJournalEntryResponse = {
         if (message.journalEntryId !== "") {
             obj.journalEntryId = message.journalEntryId;
         }
+        if (message.insufficientFunds !== false) {
+            obj.insufficientFunds = message.insufficientFunds;
+        }
         return obj;
     },
     create(base) {
@@ -380,6 +1907,7 @@ exports.RecordJournalEntryResponse = {
         message.success = object.success ?? false;
         message.error = object.error ?? "";
         message.journalEntryId = object.journalEntryId ?? "";
+        message.insufficientFunds = object.insufficientFunds ?? false;
         return message;
     },
 };
@@ -1108,6 +2636,276 @@ exports.CompleteSettlementResponse = {
         return message;
     },
 };
+function createBaseGetOrCreateMerchantAccountRequest() {
+    return { merchantId: "", currency: "", environment: "", accountGroup: "" };
+}
+exports.GetOrCreateMerchantAccountRequest = {
+    encode(message, writer = new wire_1.BinaryWriter()) {
+        if (message.merchantId !== "") {
+            writer.uint32(10).string(message.merchantId);
+        }
+        if (message.currency !== "") {
+            writer.uint32(18).string(message.currency);
+        }
+        if (message.environment !== "") {
+            writer.uint32(26).string(message.environment);
+        }
+        if (message.accountGroup !== "") {
+            writer.uint32(34).string(message.accountGroup);
+        }
+        return writer;
+    },
+    decode(input, length) {
+        const reader = input instanceof wire_1.BinaryReader ? input : new wire_1.BinaryReader(input);
+        const previousRecursionDepth = reader.__tsProtoDecodeDepth ?? 0;
+        if (previousRecursionDepth >= 100) {
+            throw new globalThis.Error("protobuf decode recursion limit exceeded");
+        }
+        reader.__tsProtoDecodeDepth = previousRecursionDepth + 1;
+        try {
+            const end = length === undefined ? reader.len : reader.pos + length;
+            const message = createBaseGetOrCreateMerchantAccountRequest();
+            while (reader.pos < end) {
+                const tag = reader.uint32();
+                switch (tag >>> 3) {
+                    case 1: {
+                        if (tag !== 10) {
+                            break;
+                        }
+                        message.merchantId = reader.string();
+                        continue;
+                    }
+                    case 2: {
+                        if (tag !== 18) {
+                            break;
+                        }
+                        message.currency = reader.string();
+                        continue;
+                    }
+                    case 3: {
+                        if (tag !== 26) {
+                            break;
+                        }
+                        message.environment = reader.string();
+                        continue;
+                    }
+                    case 4: {
+                        if (tag !== 34) {
+                            break;
+                        }
+                        message.accountGroup = reader.string();
+                        continue;
+                    }
+                }
+                if ((tag & 7) === 4 || tag === 0) {
+                    break;
+                }
+                reader.skip(tag & 7);
+            }
+            return message;
+        }
+        finally {
+            reader.__tsProtoDecodeDepth = previousRecursionDepth;
+        }
+    },
+    fromJSON(object) {
+        return {
+            merchantId: isSet(object.merchantId)
+                ? globalThis.String(object.merchantId)
+                : isSet(object.merchant_id)
+                    ? globalThis.String(object.merchant_id)
+                    : "",
+            currency: isSet(object.currency) ? globalThis.String(object.currency) : "",
+            environment: isSet(object.environment) ? globalThis.String(object.environment) : "",
+            accountGroup: isSet(object.accountGroup)
+                ? globalThis.String(object.accountGroup)
+                : isSet(object.account_group)
+                    ? globalThis.String(object.account_group)
+                    : "",
+        };
+    },
+    toJSON(message) {
+        const obj = {};
+        if (message.merchantId !== "") {
+            obj.merchantId = message.merchantId;
+        }
+        if (message.currency !== "") {
+            obj.currency = message.currency;
+        }
+        if (message.environment !== "") {
+            obj.environment = message.environment;
+        }
+        if (message.accountGroup !== "") {
+            obj.accountGroup = message.accountGroup;
+        }
+        return obj;
+    },
+    create(base) {
+        return exports.GetOrCreateMerchantAccountRequest.fromPartial(base ?? {});
+    },
+    fromPartial(object) {
+        const message = createBaseGetOrCreateMerchantAccountRequest();
+        message.merchantId = object.merchantId ?? "";
+        message.currency = object.currency ?? "";
+        message.environment = object.environment ?? "";
+        message.accountGroup = object.accountGroup ?? "";
+        return message;
+    },
+};
+function createBaseGetOrCreateMerchantAccountResponse() {
+    return { accountId: "", name: "", accountType: "", accountGroup: "", currency: "", balanceMinorUnits: 0 };
+}
+exports.GetOrCreateMerchantAccountResponse = {
+    encode(message, writer = new wire_1.BinaryWriter()) {
+        if (message.accountId !== "") {
+            writer.uint32(10).string(message.accountId);
+        }
+        if (message.name !== "") {
+            writer.uint32(18).string(message.name);
+        }
+        if (message.accountType !== "") {
+            writer.uint32(26).string(message.accountType);
+        }
+        if (message.accountGroup !== "") {
+            writer.uint32(34).string(message.accountGroup);
+        }
+        if (message.currency !== "") {
+            writer.uint32(42).string(message.currency);
+        }
+        if (message.balanceMinorUnits !== 0) {
+            writer.uint32(48).int64(message.balanceMinorUnits);
+        }
+        return writer;
+    },
+    decode(input, length) {
+        const reader = input instanceof wire_1.BinaryReader ? input : new wire_1.BinaryReader(input);
+        const previousRecursionDepth = reader.__tsProtoDecodeDepth ?? 0;
+        if (previousRecursionDepth >= 100) {
+            throw new globalThis.Error("protobuf decode recursion limit exceeded");
+        }
+        reader.__tsProtoDecodeDepth = previousRecursionDepth + 1;
+        try {
+            const end = length === undefined ? reader.len : reader.pos + length;
+            const message = createBaseGetOrCreateMerchantAccountResponse();
+            while (reader.pos < end) {
+                const tag = reader.uint32();
+                switch (tag >>> 3) {
+                    case 1: {
+                        if (tag !== 10) {
+                            break;
+                        }
+                        message.accountId = reader.string();
+                        continue;
+                    }
+                    case 2: {
+                        if (tag !== 18) {
+                            break;
+                        }
+                        message.name = reader.string();
+                        continue;
+                    }
+                    case 3: {
+                        if (tag !== 26) {
+                            break;
+                        }
+                        message.accountType = reader.string();
+                        continue;
+                    }
+                    case 4: {
+                        if (tag !== 34) {
+                            break;
+                        }
+                        message.accountGroup = reader.string();
+                        continue;
+                    }
+                    case 5: {
+                        if (tag !== 42) {
+                            break;
+                        }
+                        message.currency = reader.string();
+                        continue;
+                    }
+                    case 6: {
+                        if (tag !== 48) {
+                            break;
+                        }
+                        message.balanceMinorUnits = longToNumber(reader.int64());
+                        continue;
+                    }
+                }
+                if ((tag & 7) === 4 || tag === 0) {
+                    break;
+                }
+                reader.skip(tag & 7);
+            }
+            return message;
+        }
+        finally {
+            reader.__tsProtoDecodeDepth = previousRecursionDepth;
+        }
+    },
+    fromJSON(object) {
+        return {
+            accountId: isSet(object.accountId)
+                ? globalThis.String(object.accountId)
+                : isSet(object.account_id)
+                    ? globalThis.String(object.account_id)
+                    : "",
+            name: isSet(object.name) ? globalThis.String(object.name) : "",
+            accountType: isSet(object.accountType)
+                ? globalThis.String(object.accountType)
+                : isSet(object.account_type)
+                    ? globalThis.String(object.account_type)
+                    : "",
+            accountGroup: isSet(object.accountGroup)
+                ? globalThis.String(object.accountGroup)
+                : isSet(object.account_group)
+                    ? globalThis.String(object.account_group)
+                    : "",
+            currency: isSet(object.currency) ? globalThis.String(object.currency) : "",
+            balanceMinorUnits: isSet(object.balanceMinorUnits)
+                ? globalThis.Number(object.balanceMinorUnits)
+                : isSet(object.balance_minor_units)
+                    ? globalThis.Number(object.balance_minor_units)
+                    : 0,
+        };
+    },
+    toJSON(message) {
+        const obj = {};
+        if (message.accountId !== "") {
+            obj.accountId = message.accountId;
+        }
+        if (message.name !== "") {
+            obj.name = message.name;
+        }
+        if (message.accountType !== "") {
+            obj.accountType = message.accountType;
+        }
+        if (message.accountGroup !== "") {
+            obj.accountGroup = message.accountGroup;
+        }
+        if (message.currency !== "") {
+            obj.currency = message.currency;
+        }
+        if (message.balanceMinorUnits !== 0) {
+            obj.balanceMinorUnits = Math.round(message.balanceMinorUnits);
+        }
+        return obj;
+    },
+    create(base) {
+        return exports.GetOrCreateMerchantAccountResponse.fromPartial(base ?? {});
+    },
+    fromPartial(object) {
+        const message = createBaseGetOrCreateMerchantAccountResponse();
+        message.accountId = object.accountId ?? "";
+        message.name = object.name ?? "";
+        message.accountType = object.accountType ?? "";
+        message.accountGroup = object.accountGroup ?? "";
+        message.currency = object.currency ?? "";
+        message.balanceMinorUnits = object.balanceMinorUnits ?? 0;
+        return message;
+    },
+};
 function createBaseLedgerEntry() {
     return {
         journalEntryId: "",
@@ -1118,6 +2916,7 @@ function createBaseLedgerEntry() {
         amount: 0,
         currency: "",
         effectiveAt: "",
+        changes: [],
     };
 }
 exports.LedgerEntry = {
@@ -1145,6 +2944,9 @@ exports.LedgerEntry = {
         }
         if (message.effectiveAt !== "") {
             writer.uint32(66).string(message.effectiveAt);
+        }
+        for (const v of message.changes) {
+            exports.BalanceChange.encode(v, writer.uint32(74).fork()).join();
         }
         return writer;
     },
@@ -1217,6 +3019,13 @@ exports.LedgerEntry = {
                         message.effectiveAt = reader.string();
                         continue;
                     }
+                    case 9: {
+                        if (tag !== 74) {
+                            break;
+                        }
+                        message.changes.push(exports.BalanceChange.decode(reader, reader.uint32()));
+                        continue;
+                    }
                 }
                 if ((tag & 7) === 4 || tag === 0) {
                     break;
@@ -1263,6 +3072,9 @@ exports.LedgerEntry = {
                 : isSet(object.effective_at)
                     ? globalThis.String(object.effective_at)
                     : "",
+            changes: globalThis.Array.isArray(object?.changes)
+                ? object.changes.map((e) => exports.BalanceChange.fromJSON(e))
+                : [],
         };
     },
     toJSON(message) {
@@ -1291,6 +3103,9 @@ exports.LedgerEntry = {
         if (message.effectiveAt !== "") {
             obj.effectiveAt = message.effectiveAt;
         }
+        if (message.changes?.length) {
+            obj.changes = message.changes.map((e) => exports.BalanceChange.toJSON(e));
+        }
         return obj;
     },
     create(base) {
@@ -1306,6 +3121,89 @@ exports.LedgerEntry = {
         message.amount = object.amount ?? 0;
         message.currency = object.currency ?? "";
         message.effectiveAt = object.effectiveAt ?? "";
+        message.changes = object.changes?.map((e) => exports.BalanceChange.fromPartial(e)) || [];
+        return message;
+    },
+};
+function createBaseBalanceChange() {
+    return { accountGroup: "", amount: 0 };
+}
+exports.BalanceChange = {
+    encode(message, writer = new wire_1.BinaryWriter()) {
+        if (message.accountGroup !== "") {
+            writer.uint32(10).string(message.accountGroup);
+        }
+        if (message.amount !== 0) {
+            writer.uint32(16).int64(message.amount);
+        }
+        return writer;
+    },
+    decode(input, length) {
+        const reader = input instanceof wire_1.BinaryReader ? input : new wire_1.BinaryReader(input);
+        const previousRecursionDepth = reader.__tsProtoDecodeDepth ?? 0;
+        if (previousRecursionDepth >= 100) {
+            throw new globalThis.Error("protobuf decode recursion limit exceeded");
+        }
+        reader.__tsProtoDecodeDepth = previousRecursionDepth + 1;
+        try {
+            const end = length === undefined ? reader.len : reader.pos + length;
+            const message = createBaseBalanceChange();
+            while (reader.pos < end) {
+                const tag = reader.uint32();
+                switch (tag >>> 3) {
+                    case 1: {
+                        if (tag !== 10) {
+                            break;
+                        }
+                        message.accountGroup = reader.string();
+                        continue;
+                    }
+                    case 2: {
+                        if (tag !== 16) {
+                            break;
+                        }
+                        message.amount = longToNumber(reader.int64());
+                        continue;
+                    }
+                }
+                if ((tag & 7) === 4 || tag === 0) {
+                    break;
+                }
+                reader.skip(tag & 7);
+            }
+            return message;
+        }
+        finally {
+            reader.__tsProtoDecodeDepth = previousRecursionDepth;
+        }
+    },
+    fromJSON(object) {
+        return {
+            accountGroup: isSet(object.accountGroup)
+                ? globalThis.String(object.accountGroup)
+                : isSet(object.account_group)
+                    ? globalThis.String(object.account_group)
+                    : "",
+            amount: isSet(object.amount) ? globalThis.Number(object.amount) : 0,
+        };
+    },
+    toJSON(message) {
+        const obj = {};
+        if (message.accountGroup !== "") {
+            obj.accountGroup = message.accountGroup;
+        }
+        if (message.amount !== 0) {
+            obj.amount = Math.round(message.amount);
+        }
+        return obj;
+    },
+    create(base) {
+        return exports.BalanceChange.fromPartial(base ?? {});
+    },
+    fromPartial(object) {
+        const message = createBaseBalanceChange();
+        message.accountGroup = object.accountGroup ?? "";
+        message.amount = object.amount ?? 0;
         return message;
     },
 };
@@ -1812,6 +3710,793 @@ exports.GetLedgerEntriesPaginatedResponse = {
         return message;
     },
 };
+function createBaseGetMerchantStatementRequest() {
+    return { merchantId: "", environment: "", currency: "", from: "", to: "" };
+}
+exports.GetMerchantStatementRequest = {
+    encode(message, writer = new wire_1.BinaryWriter()) {
+        if (message.merchantId !== "") {
+            writer.uint32(10).string(message.merchantId);
+        }
+        if (message.environment !== "") {
+            writer.uint32(18).string(message.environment);
+        }
+        if (message.currency !== "") {
+            writer.uint32(26).string(message.currency);
+        }
+        if (message.from !== "") {
+            writer.uint32(34).string(message.from);
+        }
+        if (message.to !== "") {
+            writer.uint32(42).string(message.to);
+        }
+        return writer;
+    },
+    decode(input, length) {
+        const reader = input instanceof wire_1.BinaryReader ? input : new wire_1.BinaryReader(input);
+        const previousRecursionDepth = reader.__tsProtoDecodeDepth ?? 0;
+        if (previousRecursionDepth >= 100) {
+            throw new globalThis.Error("protobuf decode recursion limit exceeded");
+        }
+        reader.__tsProtoDecodeDepth = previousRecursionDepth + 1;
+        try {
+            const end = length === undefined ? reader.len : reader.pos + length;
+            const message = createBaseGetMerchantStatementRequest();
+            while (reader.pos < end) {
+                const tag = reader.uint32();
+                switch (tag >>> 3) {
+                    case 1: {
+                        if (tag !== 10) {
+                            break;
+                        }
+                        message.merchantId = reader.string();
+                        continue;
+                    }
+                    case 2: {
+                        if (tag !== 18) {
+                            break;
+                        }
+                        message.environment = reader.string();
+                        continue;
+                    }
+                    case 3: {
+                        if (tag !== 26) {
+                            break;
+                        }
+                        message.currency = reader.string();
+                        continue;
+                    }
+                    case 4: {
+                        if (tag !== 34) {
+                            break;
+                        }
+                        message.from = reader.string();
+                        continue;
+                    }
+                    case 5: {
+                        if (tag !== 42) {
+                            break;
+                        }
+                        message.to = reader.string();
+                        continue;
+                    }
+                }
+                if ((tag & 7) === 4 || tag === 0) {
+                    break;
+                }
+                reader.skip(tag & 7);
+            }
+            return message;
+        }
+        finally {
+            reader.__tsProtoDecodeDepth = previousRecursionDepth;
+        }
+    },
+    fromJSON(object) {
+        return {
+            merchantId: isSet(object.merchantId)
+                ? globalThis.String(object.merchantId)
+                : isSet(object.merchant_id)
+                    ? globalThis.String(object.merchant_id)
+                    : "",
+            environment: isSet(object.environment) ? globalThis.String(object.environment) : "",
+            currency: isSet(object.currency) ? globalThis.String(object.currency) : "",
+            from: isSet(object.from) ? globalThis.String(object.from) : "",
+            to: isSet(object.to) ? globalThis.String(object.to) : "",
+        };
+    },
+    toJSON(message) {
+        const obj = {};
+        if (message.merchantId !== "") {
+            obj.merchantId = message.merchantId;
+        }
+        if (message.environment !== "") {
+            obj.environment = message.environment;
+        }
+        if (message.currency !== "") {
+            obj.currency = message.currency;
+        }
+        if (message.from !== "") {
+            obj.from = message.from;
+        }
+        if (message.to !== "") {
+            obj.to = message.to;
+        }
+        return obj;
+    },
+    create(base) {
+        return exports.GetMerchantStatementRequest.fromPartial(base ?? {});
+    },
+    fromPartial(object) {
+        const message = createBaseGetMerchantStatementRequest();
+        message.merchantId = object.merchantId ?? "";
+        message.environment = object.environment ?? "";
+        message.currency = object.currency ?? "";
+        message.from = object.from ?? "";
+        message.to = object.to ?? "";
+        return message;
+    },
+};
+function createBaseGetMerchantStatementResponse() {
+    return {
+        openingBalance: 0,
+        closingBalance: 0,
+        paymentsNet: 0,
+        paymentsCount: 0,
+        fees: 0,
+        refunds: 0,
+        reserved: 0,
+        released: 0,
+        paidOut: 0,
+        other: 0,
+    };
+}
+exports.GetMerchantStatementResponse = {
+    encode(message, writer = new wire_1.BinaryWriter()) {
+        if (message.openingBalance !== 0) {
+            writer.uint32(8).int64(message.openingBalance);
+        }
+        if (message.closingBalance !== 0) {
+            writer.uint32(16).int64(message.closingBalance);
+        }
+        if (message.paymentsNet !== 0) {
+            writer.uint32(24).int64(message.paymentsNet);
+        }
+        if (message.paymentsCount !== 0) {
+            writer.uint32(32).int64(message.paymentsCount);
+        }
+        if (message.fees !== 0) {
+            writer.uint32(40).int64(message.fees);
+        }
+        if (message.refunds !== 0) {
+            writer.uint32(48).int64(message.refunds);
+        }
+        if (message.reserved !== 0) {
+            writer.uint32(56).int64(message.reserved);
+        }
+        if (message.released !== 0) {
+            writer.uint32(64).int64(message.released);
+        }
+        if (message.paidOut !== 0) {
+            writer.uint32(72).int64(message.paidOut);
+        }
+        if (message.other !== 0) {
+            writer.uint32(80).int64(message.other);
+        }
+        return writer;
+    },
+    decode(input, length) {
+        const reader = input instanceof wire_1.BinaryReader ? input : new wire_1.BinaryReader(input);
+        const previousRecursionDepth = reader.__tsProtoDecodeDepth ?? 0;
+        if (previousRecursionDepth >= 100) {
+            throw new globalThis.Error("protobuf decode recursion limit exceeded");
+        }
+        reader.__tsProtoDecodeDepth = previousRecursionDepth + 1;
+        try {
+            const end = length === undefined ? reader.len : reader.pos + length;
+            const message = createBaseGetMerchantStatementResponse();
+            while (reader.pos < end) {
+                const tag = reader.uint32();
+                switch (tag >>> 3) {
+                    case 1: {
+                        if (tag !== 8) {
+                            break;
+                        }
+                        message.openingBalance = longToNumber(reader.int64());
+                        continue;
+                    }
+                    case 2: {
+                        if (tag !== 16) {
+                            break;
+                        }
+                        message.closingBalance = longToNumber(reader.int64());
+                        continue;
+                    }
+                    case 3: {
+                        if (tag !== 24) {
+                            break;
+                        }
+                        message.paymentsNet = longToNumber(reader.int64());
+                        continue;
+                    }
+                    case 4: {
+                        if (tag !== 32) {
+                            break;
+                        }
+                        message.paymentsCount = longToNumber(reader.int64());
+                        continue;
+                    }
+                    case 5: {
+                        if (tag !== 40) {
+                            break;
+                        }
+                        message.fees = longToNumber(reader.int64());
+                        continue;
+                    }
+                    case 6: {
+                        if (tag !== 48) {
+                            break;
+                        }
+                        message.refunds = longToNumber(reader.int64());
+                        continue;
+                    }
+                    case 7: {
+                        if (tag !== 56) {
+                            break;
+                        }
+                        message.reserved = longToNumber(reader.int64());
+                        continue;
+                    }
+                    case 8: {
+                        if (tag !== 64) {
+                            break;
+                        }
+                        message.released = longToNumber(reader.int64());
+                        continue;
+                    }
+                    case 9: {
+                        if (tag !== 72) {
+                            break;
+                        }
+                        message.paidOut = longToNumber(reader.int64());
+                        continue;
+                    }
+                    case 10: {
+                        if (tag !== 80) {
+                            break;
+                        }
+                        message.other = longToNumber(reader.int64());
+                        continue;
+                    }
+                }
+                if ((tag & 7) === 4 || tag === 0) {
+                    break;
+                }
+                reader.skip(tag & 7);
+            }
+            return message;
+        }
+        finally {
+            reader.__tsProtoDecodeDepth = previousRecursionDepth;
+        }
+    },
+    fromJSON(object) {
+        return {
+            openingBalance: isSet(object.openingBalance)
+                ? globalThis.Number(object.openingBalance)
+                : isSet(object.opening_balance)
+                    ? globalThis.Number(object.opening_balance)
+                    : 0,
+            closingBalance: isSet(object.closingBalance)
+                ? globalThis.Number(object.closingBalance)
+                : isSet(object.closing_balance)
+                    ? globalThis.Number(object.closing_balance)
+                    : 0,
+            paymentsNet: isSet(object.paymentsNet)
+                ? globalThis.Number(object.paymentsNet)
+                : isSet(object.payments_net)
+                    ? globalThis.Number(object.payments_net)
+                    : 0,
+            paymentsCount: isSet(object.paymentsCount)
+                ? globalThis.Number(object.paymentsCount)
+                : isSet(object.payments_count)
+                    ? globalThis.Number(object.payments_count)
+                    : 0,
+            fees: isSet(object.fees) ? globalThis.Number(object.fees) : 0,
+            refunds: isSet(object.refunds) ? globalThis.Number(object.refunds) : 0,
+            reserved: isSet(object.reserved) ? globalThis.Number(object.reserved) : 0,
+            released: isSet(object.released) ? globalThis.Number(object.released) : 0,
+            paidOut: isSet(object.paidOut)
+                ? globalThis.Number(object.paidOut)
+                : isSet(object.paid_out)
+                    ? globalThis.Number(object.paid_out)
+                    : 0,
+            other: isSet(object.other) ? globalThis.Number(object.other) : 0,
+        };
+    },
+    toJSON(message) {
+        const obj = {};
+        if (message.openingBalance !== 0) {
+            obj.openingBalance = Math.round(message.openingBalance);
+        }
+        if (message.closingBalance !== 0) {
+            obj.closingBalance = Math.round(message.closingBalance);
+        }
+        if (message.paymentsNet !== 0) {
+            obj.paymentsNet = Math.round(message.paymentsNet);
+        }
+        if (message.paymentsCount !== 0) {
+            obj.paymentsCount = Math.round(message.paymentsCount);
+        }
+        if (message.fees !== 0) {
+            obj.fees = Math.round(message.fees);
+        }
+        if (message.refunds !== 0) {
+            obj.refunds = Math.round(message.refunds);
+        }
+        if (message.reserved !== 0) {
+            obj.reserved = Math.round(message.reserved);
+        }
+        if (message.released !== 0) {
+            obj.released = Math.round(message.released);
+        }
+        if (message.paidOut !== 0) {
+            obj.paidOut = Math.round(message.paidOut);
+        }
+        if (message.other !== 0) {
+            obj.other = Math.round(message.other);
+        }
+        return obj;
+    },
+    create(base) {
+        return exports.GetMerchantStatementResponse.fromPartial(base ?? {});
+    },
+    fromPartial(object) {
+        const message = createBaseGetMerchantStatementResponse();
+        message.openingBalance = object.openingBalance ?? 0;
+        message.closingBalance = object.closingBalance ?? 0;
+        message.paymentsNet = object.paymentsNet ?? 0;
+        message.paymentsCount = object.paymentsCount ?? 0;
+        message.fees = object.fees ?? 0;
+        message.refunds = object.refunds ?? 0;
+        message.reserved = object.reserved ?? 0;
+        message.released = object.released ?? 0;
+        message.paidOut = object.paidOut ?? 0;
+        message.other = object.other ?? 0;
+        return message;
+    },
+};
+function createBasePartnerEntry() {
+    return { referenceId: "", environment: "", partner: "", currency: "", amount: 0, debitGroup: "", creditGroup: "" };
+}
+exports.PartnerEntry = {
+    encode(message, writer = new wire_1.BinaryWriter()) {
+        if (message.referenceId !== "") {
+            writer.uint32(10).string(message.referenceId);
+        }
+        if (message.environment !== "") {
+            writer.uint32(18).string(message.environment);
+        }
+        if (message.partner !== "") {
+            writer.uint32(26).string(message.partner);
+        }
+        if (message.currency !== "") {
+            writer.uint32(34).string(message.currency);
+        }
+        if (message.amount !== 0) {
+            writer.uint32(40).int64(message.amount);
+        }
+        if (message.debitGroup !== "") {
+            writer.uint32(50).string(message.debitGroup);
+        }
+        if (message.creditGroup !== "") {
+            writer.uint32(58).string(message.creditGroup);
+        }
+        return writer;
+    },
+    decode(input, length) {
+        const reader = input instanceof wire_1.BinaryReader ? input : new wire_1.BinaryReader(input);
+        const previousRecursionDepth = reader.__tsProtoDecodeDepth ?? 0;
+        if (previousRecursionDepth >= 100) {
+            throw new globalThis.Error("protobuf decode recursion limit exceeded");
+        }
+        reader.__tsProtoDecodeDepth = previousRecursionDepth + 1;
+        try {
+            const end = length === undefined ? reader.len : reader.pos + length;
+            const message = createBasePartnerEntry();
+            while (reader.pos < end) {
+                const tag = reader.uint32();
+                switch (tag >>> 3) {
+                    case 1: {
+                        if (tag !== 10) {
+                            break;
+                        }
+                        message.referenceId = reader.string();
+                        continue;
+                    }
+                    case 2: {
+                        if (tag !== 18) {
+                            break;
+                        }
+                        message.environment = reader.string();
+                        continue;
+                    }
+                    case 3: {
+                        if (tag !== 26) {
+                            break;
+                        }
+                        message.partner = reader.string();
+                        continue;
+                    }
+                    case 4: {
+                        if (tag !== 34) {
+                            break;
+                        }
+                        message.currency = reader.string();
+                        continue;
+                    }
+                    case 5: {
+                        if (tag !== 40) {
+                            break;
+                        }
+                        message.amount = longToNumber(reader.int64());
+                        continue;
+                    }
+                    case 6: {
+                        if (tag !== 50) {
+                            break;
+                        }
+                        message.debitGroup = reader.string();
+                        continue;
+                    }
+                    case 7: {
+                        if (tag !== 58) {
+                            break;
+                        }
+                        message.creditGroup = reader.string();
+                        continue;
+                    }
+                }
+                if ((tag & 7) === 4 || tag === 0) {
+                    break;
+                }
+                reader.skip(tag & 7);
+            }
+            return message;
+        }
+        finally {
+            reader.__tsProtoDecodeDepth = previousRecursionDepth;
+        }
+    },
+    fromJSON(object) {
+        return {
+            referenceId: isSet(object.referenceId)
+                ? globalThis.String(object.referenceId)
+                : isSet(object.reference_id)
+                    ? globalThis.String(object.reference_id)
+                    : "",
+            environment: isSet(object.environment) ? globalThis.String(object.environment) : "",
+            partner: isSet(object.partner) ? globalThis.String(object.partner) : "",
+            currency: isSet(object.currency) ? globalThis.String(object.currency) : "",
+            amount: isSet(object.amount) ? globalThis.Number(object.amount) : 0,
+            debitGroup: isSet(object.debitGroup)
+                ? globalThis.String(object.debitGroup)
+                : isSet(object.debit_group)
+                    ? globalThis.String(object.debit_group)
+                    : "",
+            creditGroup: isSet(object.creditGroup)
+                ? globalThis.String(object.creditGroup)
+                : isSet(object.credit_group)
+                    ? globalThis.String(object.credit_group)
+                    : "",
+        };
+    },
+    toJSON(message) {
+        const obj = {};
+        if (message.referenceId !== "") {
+            obj.referenceId = message.referenceId;
+        }
+        if (message.environment !== "") {
+            obj.environment = message.environment;
+        }
+        if (message.partner !== "") {
+            obj.partner = message.partner;
+        }
+        if (message.currency !== "") {
+            obj.currency = message.currency;
+        }
+        if (message.amount !== 0) {
+            obj.amount = Math.round(message.amount);
+        }
+        if (message.debitGroup !== "") {
+            obj.debitGroup = message.debitGroup;
+        }
+        if (message.creditGroup !== "") {
+            obj.creditGroup = message.creditGroup;
+        }
+        return obj;
+    },
+    create(base) {
+        return exports.PartnerEntry.fromPartial(base ?? {});
+    },
+    fromPartial(object) {
+        const message = createBasePartnerEntry();
+        message.referenceId = object.referenceId ?? "";
+        message.environment = object.environment ?? "";
+        message.partner = object.partner ?? "";
+        message.currency = object.currency ?? "";
+        message.amount = object.amount ?? 0;
+        message.debitGroup = object.debitGroup ?? "";
+        message.creditGroup = object.creditGroup ?? "";
+        return message;
+    },
+};
+function createBaseRecordPartnerEntriesRequest() {
+    return { entries: [] };
+}
+exports.RecordPartnerEntriesRequest = {
+    encode(message, writer = new wire_1.BinaryWriter()) {
+        for (const v of message.entries) {
+            exports.PartnerEntry.encode(v, writer.uint32(10).fork()).join();
+        }
+        return writer;
+    },
+    decode(input, length) {
+        const reader = input instanceof wire_1.BinaryReader ? input : new wire_1.BinaryReader(input);
+        const previousRecursionDepth = reader.__tsProtoDecodeDepth ?? 0;
+        if (previousRecursionDepth >= 100) {
+            throw new globalThis.Error("protobuf decode recursion limit exceeded");
+        }
+        reader.__tsProtoDecodeDepth = previousRecursionDepth + 1;
+        try {
+            const end = length === undefined ? reader.len : reader.pos + length;
+            const message = createBaseRecordPartnerEntriesRequest();
+            while (reader.pos < end) {
+                const tag = reader.uint32();
+                switch (tag >>> 3) {
+                    case 1: {
+                        if (tag !== 10) {
+                            break;
+                        }
+                        message.entries.push(exports.PartnerEntry.decode(reader, reader.uint32()));
+                        continue;
+                    }
+                }
+                if ((tag & 7) === 4 || tag === 0) {
+                    break;
+                }
+                reader.skip(tag & 7);
+            }
+            return message;
+        }
+        finally {
+            reader.__tsProtoDecodeDepth = previousRecursionDepth;
+        }
+    },
+    fromJSON(object) {
+        return {
+            entries: globalThis.Array.isArray(object?.entries)
+                ? object.entries.map((e) => exports.PartnerEntry.fromJSON(e))
+                : [],
+        };
+    },
+    toJSON(message) {
+        const obj = {};
+        if (message.entries?.length) {
+            obj.entries = message.entries.map((e) => exports.PartnerEntry.toJSON(e));
+        }
+        return obj;
+    },
+    create(base) {
+        return exports.RecordPartnerEntriesRequest.fromPartial(base ?? {});
+    },
+    fromPartial(object) {
+        const message = createBaseRecordPartnerEntriesRequest();
+        message.entries = object.entries?.map((e) => exports.PartnerEntry.fromPartial(e)) || [];
+        return message;
+    },
+};
+function createBaseRecordPartnerEntriesResponse() {
+    return {};
+}
+exports.RecordPartnerEntriesResponse = {
+    encode(_, writer = new wire_1.BinaryWriter()) {
+        return writer;
+    },
+    decode(input, length) {
+        const reader = input instanceof wire_1.BinaryReader ? input : new wire_1.BinaryReader(input);
+        const previousRecursionDepth = reader.__tsProtoDecodeDepth ?? 0;
+        if (previousRecursionDepth >= 100) {
+            throw new globalThis.Error("protobuf decode recursion limit exceeded");
+        }
+        reader.__tsProtoDecodeDepth = previousRecursionDepth + 1;
+        try {
+            const end = length === undefined ? reader.len : reader.pos + length;
+            const message = createBaseRecordPartnerEntriesResponse();
+            while (reader.pos < end) {
+                const tag = reader.uint32();
+                switch (tag >>> 3) {
+                }
+                if ((tag & 7) === 4 || tag === 0) {
+                    break;
+                }
+                reader.skip(tag & 7);
+            }
+            return message;
+        }
+        finally {
+            reader.__tsProtoDecodeDepth = previousRecursionDepth;
+        }
+    },
+    fromJSON(_) {
+        return {};
+    },
+    toJSON(_) {
+        const obj = {};
+        return obj;
+    },
+    create(base) {
+        return exports.RecordPartnerEntriesResponse.fromPartial(base ?? {});
+    },
+    fromPartial(_) {
+        const message = createBaseRecordPartnerEntriesResponse();
+        return message;
+    },
+};
+function createBaseGetPartnerBalanceRequest() {
+    return { environment: "", partner: "", currency: "" };
+}
+exports.GetPartnerBalanceRequest = {
+    encode(message, writer = new wire_1.BinaryWriter()) {
+        if (message.environment !== "") {
+            writer.uint32(10).string(message.environment);
+        }
+        if (message.partner !== "") {
+            writer.uint32(18).string(message.partner);
+        }
+        if (message.currency !== "") {
+            writer.uint32(26).string(message.currency);
+        }
+        return writer;
+    },
+    decode(input, length) {
+        const reader = input instanceof wire_1.BinaryReader ? input : new wire_1.BinaryReader(input);
+        const previousRecursionDepth = reader.__tsProtoDecodeDepth ?? 0;
+        if (previousRecursionDepth >= 100) {
+            throw new globalThis.Error("protobuf decode recursion limit exceeded");
+        }
+        reader.__tsProtoDecodeDepth = previousRecursionDepth + 1;
+        try {
+            const end = length === undefined ? reader.len : reader.pos + length;
+            const message = createBaseGetPartnerBalanceRequest();
+            while (reader.pos < end) {
+                const tag = reader.uint32();
+                switch (tag >>> 3) {
+                    case 1: {
+                        if (tag !== 10) {
+                            break;
+                        }
+                        message.environment = reader.string();
+                        continue;
+                    }
+                    case 2: {
+                        if (tag !== 18) {
+                            break;
+                        }
+                        message.partner = reader.string();
+                        continue;
+                    }
+                    case 3: {
+                        if (tag !== 26) {
+                            break;
+                        }
+                        message.currency = reader.string();
+                        continue;
+                    }
+                }
+                if ((tag & 7) === 4 || tag === 0) {
+                    break;
+                }
+                reader.skip(tag & 7);
+            }
+            return message;
+        }
+        finally {
+            reader.__tsProtoDecodeDepth = previousRecursionDepth;
+        }
+    },
+    fromJSON(object) {
+        return {
+            environment: isSet(object.environment) ? globalThis.String(object.environment) : "",
+            partner: isSet(object.partner) ? globalThis.String(object.partner) : "",
+            currency: isSet(object.currency) ? globalThis.String(object.currency) : "",
+        };
+    },
+    toJSON(message) {
+        const obj = {};
+        if (message.environment !== "") {
+            obj.environment = message.environment;
+        }
+        if (message.partner !== "") {
+            obj.partner = message.partner;
+        }
+        if (message.currency !== "") {
+            obj.currency = message.currency;
+        }
+        return obj;
+    },
+    create(base) {
+        return exports.GetPartnerBalanceRequest.fromPartial(base ?? {});
+    },
+    fromPartial(object) {
+        const message = createBaseGetPartnerBalanceRequest();
+        message.environment = object.environment ?? "";
+        message.partner = object.partner ?? "";
+        message.currency = object.currency ?? "";
+        return message;
+    },
+};
+function createBaseGetPartnerBalanceResponse() {
+    return { balance: 0 };
+}
+exports.GetPartnerBalanceResponse = {
+    encode(message, writer = new wire_1.BinaryWriter()) {
+        if (message.balance !== 0) {
+            writer.uint32(8).int64(message.balance);
+        }
+        return writer;
+    },
+    decode(input, length) {
+        const reader = input instanceof wire_1.BinaryReader ? input : new wire_1.BinaryReader(input);
+        const previousRecursionDepth = reader.__tsProtoDecodeDepth ?? 0;
+        if (previousRecursionDepth >= 100) {
+            throw new globalThis.Error("protobuf decode recursion limit exceeded");
+        }
+        reader.__tsProtoDecodeDepth = previousRecursionDepth + 1;
+        try {
+            const end = length === undefined ? reader.len : reader.pos + length;
+            const message = createBaseGetPartnerBalanceResponse();
+            while (reader.pos < end) {
+                const tag = reader.uint32();
+                switch (tag >>> 3) {
+                    case 1: {
+                        if (tag !== 8) {
+                            break;
+                        }
+                        message.balance = longToNumber(reader.int64());
+                        continue;
+                    }
+                }
+                if ((tag & 7) === 4 || tag === 0) {
+                    break;
+                }
+                reader.skip(tag & 7);
+            }
+            return message;
+        }
+        finally {
+            reader.__tsProtoDecodeDepth = previousRecursionDepth;
+        }
+    },
+    fromJSON(object) {
+        return { balance: isSet(object.balance) ? globalThis.Number(object.balance) : 0 };
+    },
+    toJSON(message) {
+        const obj = {};
+        if (message.balance !== 0) {
+            obj.balance = Math.round(message.balance);
+        }
+        return obj;
+    },
+    create(base) {
+        return exports.GetPartnerBalanceResponse.fromPartial(base ?? {});
+    },
+    fromPartial(object) {
+        const message = createBaseGetPartnerBalanceResponse();
+        message.balance = object.balance ?? 0;
+        return message;
+    },
+};
 exports.LedgerServiceService = {
     recordJournalEntry: {
         path: "/ledger.LedgerService/RecordJournalEntry",
@@ -1822,6 +4507,78 @@ exports.LedgerServiceService = {
         responseSerialize: (value) => Buffer.from(exports.RecordJournalEntryResponse.encode(value).finish()),
         responseDeserialize: (value) => exports.RecordJournalEntryResponse.decode(value),
     },
+    /**
+     * RecordCrossBorderEntry posts a cross-border payment as two entries in one
+     * transaction, each balanced in its own currency, linked through FX_POSITION.
+     */
+    recordCrossBorderEntry: {
+        path: "/ledger.LedgerService/RecordCrossBorderEntry",
+        requestStream: false,
+        responseStream: false,
+        requestSerialize: (value) => Buffer.from(exports.RecordCrossBorderEntryRequest.encode(value).finish()),
+        requestDeserialize: (value) => exports.RecordCrossBorderEntryRequest.decode(value),
+        responseSerialize: (value) => Buffer.from(exports.RecordCrossBorderEntryResponse.encode(value).finish()),
+        responseDeserialize: (value) => exports.RecordCrossBorderEntryResponse.decode(value),
+    },
+    /**
+     * RecordReturn books a cross-border payment going back to its payer after the
+     * payout failed for good. Both steps are idempotent by payment.
+     */
+    recordReturn: {
+        path: "/ledger.LedgerService/RecordReturn",
+        requestStream: false,
+        responseStream: false,
+        requestSerialize: (value) => Buffer.from(exports.RecordReturnRequest.encode(value).finish()),
+        requestDeserialize: (value) => exports.RecordReturnRequest.decode(value),
+        responseSerialize: (value) => Buffer.from(exports.RecordReturnResponse.encode(value).finish()),
+        responseDeserialize: (value) => exports.RecordReturnResponse.decode(value),
+    },
+    /** ListFxPositions returns the FX_POSITION balance of every currency. */
+    listFxPositions: {
+        path: "/ledger.LedgerService/ListFxPositions",
+        requestStream: false,
+        responseStream: false,
+        requestSerialize: (value) => Buffer.from(exports.ListFxPositionsRequest.encode(value).finish()),
+        requestDeserialize: (value) => exports.ListFxPositionsRequest.decode(value),
+        responseSerialize: (value) => Buffer.from(exports.ListFxPositionsResponse.encode(value).finish()),
+        responseDeserialize: (value) => exports.ListFxPositionsResponse.decode(value),
+    },
+    /**
+     * RecordFxTrade books a currency exchange that treasury made at a bank. It
+     * brings the positions of both currencies back. Idempotent by trade_id.
+     */
+    recordFxTrade: {
+        path: "/ledger.LedgerService/RecordFxTrade",
+        requestStream: false,
+        responseStream: false,
+        requestSerialize: (value) => Buffer.from(exports.RecordFxTradeRequest.encode(value).finish()),
+        requestDeserialize: (value) => exports.RecordFxTradeRequest.decode(value),
+        responseSerialize: (value) => Buffer.from(exports.RecordFxTradeResponse.encode(value).finish()),
+        responseDeserialize: (value) => exports.RecordFxTradeResponse.decode(value),
+    },
+    /**
+     * ListPayables returns what the platform owes its partners (revenue shares)
+     * and the tax offices.
+     */
+    listPayables: {
+        path: "/ledger.LedgerService/ListPayables",
+        requestStream: false,
+        responseStream: false,
+        requestSerialize: (value) => Buffer.from(exports.ListPayablesRequest.encode(value).finish()),
+        requestDeserialize: (value) => exports.ListPayablesRequest.decode(value),
+        responseSerialize: (value) => Buffer.from(exports.ListPayablesResponse.encode(value).finish()),
+        responseDeserialize: (value) => exports.ListPayablesResponse.decode(value),
+    },
+    /** PayPayable books a bank payment of such a debt. Idempotent by payment_id. */
+    payPayable: {
+        path: "/ledger.LedgerService/PayPayable",
+        requestStream: false,
+        responseStream: false,
+        requestSerialize: (value) => Buffer.from(exports.PayPayableRequest.encode(value).finish()),
+        requestDeserialize: (value) => exports.PayPayableRequest.decode(value),
+        responseSerialize: (value) => Buffer.from(exports.PayPayableResponse.encode(value).finish()),
+        responseDeserialize: (value) => exports.PayPayableResponse.decode(value),
+    },
     getLedgerEntriesByReferences: {
         path: "/ledger.LedgerService/GetLedgerEntriesByReferences",
         requestStream: false,
@@ -1830,6 +4587,25 @@ exports.LedgerServiceService = {
         requestDeserialize: (value) => exports.GetLedgerEntriesRequest.decode(value),
         responseSerialize: (value) => Buffer.from(exports.GetLedgerEntriesResponse.encode(value).finish()),
         responseDeserialize: (value) => exports.GetLedgerEntriesResponse.decode(value),
+    },
+    /** Books what partners' statements say, for reconciliation-service. */
+    recordPartnerEntries: {
+        path: "/ledger.LedgerService/RecordPartnerEntries",
+        requestStream: false,
+        responseStream: false,
+        requestSerialize: (value) => Buffer.from(exports.RecordPartnerEntriesRequest.encode(value).finish()),
+        requestDeserialize: (value) => exports.RecordPartnerEntriesRequest.decode(value),
+        responseSerialize: (value) => Buffer.from(exports.RecordPartnerEntriesResponse.encode(value).finish()),
+        responseDeserialize: (value) => exports.RecordPartnerEntriesResponse.decode(value),
+    },
+    getPartnerBalance: {
+        path: "/ledger.LedgerService/GetPartnerBalance",
+        requestStream: false,
+        responseStream: false,
+        requestSerialize: (value) => Buffer.from(exports.GetPartnerBalanceRequest.encode(value).finish()),
+        requestDeserialize: (value) => exports.GetPartnerBalanceRequest.decode(value),
+        responseSerialize: (value) => Buffer.from(exports.GetPartnerBalanceResponse.encode(value).finish()),
+        responseDeserialize: (value) => exports.GetPartnerBalanceResponse.decode(value),
     },
     /** Settlement Financial Operations */
     reserveFunds: {
@@ -1858,6 +4634,29 @@ exports.LedgerServiceService = {
         requestDeserialize: (value) => exports.CompleteSettlementRequest.decode(value),
         responseSerialize: (value) => Buffer.from(exports.CompleteSettlementResponse.encode(value).finish()),
         responseDeserialize: (value) => exports.CompleteSettlementResponse.decode(value),
+    },
+    /**
+     * GetMerchantStatement sums a merchant's ledger for a period, for settlement
+     * calculations and statements (settlement-service only).
+     */
+    getMerchantStatement: {
+        path: "/ledger.LedgerService/GetMerchantStatement",
+        requestStream: false,
+        responseStream: false,
+        requestSerialize: (value) => Buffer.from(exports.GetMerchantStatementRequest.encode(value).finish()),
+        requestDeserialize: (value) => exports.GetMerchantStatementRequest.decode(value),
+        responseSerialize: (value) => Buffer.from(exports.GetMerchantStatementResponse.encode(value).finish()),
+        responseDeserialize: (value) => exports.GetMerchantStatementResponse.decode(value),
+    },
+    /** Merchant Account Management */
+    getOrCreateMerchantAccount: {
+        path: "/ledger.LedgerService/GetOrCreateMerchantAccount",
+        requestStream: false,
+        responseStream: false,
+        requestSerialize: (value) => Buffer.from(exports.GetOrCreateMerchantAccountRequest.encode(value).finish()),
+        requestDeserialize: (value) => exports.GetOrCreateMerchantAccountRequest.decode(value),
+        responseSerialize: (value) => Buffer.from(exports.GetOrCreateMerchantAccountResponse.encode(value).finish()),
+        responseDeserialize: (value) => exports.GetOrCreateMerchantAccountResponse.decode(value),
     },
     /** BFF Read APIs — caller MUST provide valid RequestContext with merchant_id */
     getLedgerBalances: {

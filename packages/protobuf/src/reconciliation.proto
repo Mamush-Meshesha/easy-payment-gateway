@@ -1,0 +1,224 @@
+syntax = "proto3";
+
+package reconciliation;
+
+option go_package = "payment-gateway/reconciliation-service/proto";
+
+// What a service believes happened to money at a partner. payment-, settlement-
+// and liquidity-service each serve their own; reconciliation-service compares
+// them with the partners' statements.
+service MovementSource {
+  // Movements that ended, oldest change first. One may come again when it changes.
+  rpc ListMovements (ListMovementsRequest) returns (ListMovementsResponse);
+}
+
+message ListMovementsRequest {
+  string environment = 1;       // TEST or LIVE
+  string after = 2;             // changed_at and id of the last one seen; empty = from the first
+  string after_id = 3;
+  int32 limit = 4;              // 1 to 500
+}
+
+message Movement {
+  string id = 1;                // unique with its kind
+  string kind = 2;              // COLLECTION, PAYOUT, REFUND, RETURN, TRANSFER; SETTLEMENT has no money at a partner
+  string payment_id = 3;
+  string corridor_id = 4;       // cross-border payments
+  string partner = 5;           // provider code or ID, or the bank's BIC
+  bool out = 6;                 // the money left our account
+  int64 amount = 7;             // minor units
+  string currency = 8;
+  repeated string references = 9; // any of them may be on the statement
+  bool failed = 10;             // ended without money moving
+  string at = 11;               // RFC 3339 with fractions: when the money moved
+  string changed_at = 12;       // the place in the list
+}
+
+message ListMovementsResponse {
+  repeated Movement movements = 1;
+}
+
+// payment-service: payments whose every leg is on the partners' statements.
+service ReconciledPayments {
+  rpc MarkReconciled (MarkReconciledRequest) returns (MarkReconciledResponse);
+}
+
+message LegCost {
+  string leg = 1;               // COLLECTION or PAYOUT
+  int64 amount = 2;             // what the partner's statement says it charged
+  string currency = 3;
+}
+
+message ReconciledPayment {
+  string payment_id = 1;
+  string at = 2;                // RFC 3339
+  repeated LegCost costs = 3;
+}
+
+message MarkReconciledRequest {
+  repeated ReconciledPayment payments = 1; // at most 200; repeating is harmless
+}
+
+message MarkReconciledResponse {}
+
+// Statements, breaks and the daily close, for the admin console.
+service ReconciliationService {
+  rpc ListAccounts (ListAccountsRequest) returns (ListAccountsResponse);
+  // How an account's statements are read. The account itself comes with its first movement or statement.
+  rpc SaveAccount (SaveAccountRequest) returns (Account);
+  rpc LoadStatement (LoadStatementRequest) returns (Statement);
+  // Asks the partner's API for everything since the last statement.
+  rpc FetchStatement (FetchStatementRequest) returns (Statement);
+  rpc ListStatements (ListStatementsRequest) returns (ListStatementsResponse);
+  rpc ListBreaks (ListBreaksRequest) returns (ListBreaksResponse);
+  rpc GetBreak (GetBreakRequest) returns (Break);
+  rpc AssignBreak (AssignBreakRequest) returns (Break);
+  rpc AddBreakNote (AddBreakNoteRequest) returns (Break);
+  // A decision that posts to the ledger takes two people.
+  rpc DecideBreak (DecideBreakRequest) returns (Break);
+  // Payments settled end to end, per corridor and day.
+  rpc GetProof (GetProofRequest) returns (GetProofResponse);
+}
+
+message AccountKey {
+  string environment = 1;
+  string partner = 2;
+  string currency = 3;
+}
+
+message Account {
+  AccountKey key = 1;
+  string format = 2;            // JSON: how the partner's CSV is read; empty = the standard columns
+  int32 late_after_hours = 3;   // how long a movement may be missing on the statements
+  bool pull = 4;                // its statements come from the partner's API every day
+  string starts_at = 5;         // of the first statement
+  string covered_to = 6;        // of the last statement
+  int64 statement_balance = 7;  // the last closing balance the partner gave
+  bool balance_given = 8;
+  int64 book_balance = 9;       // the first opening balance and every line since
+  int64 ledger_balance = 10;    // the same in the ledger
+  bool ledger_known = 11;
+  int32 open_breaks = 12;
+  int32 waiting = 13;           // movements not on a statement yet
+  string oldest_waiting = 14;
+  string problem = 15;          // why the last statement could not be had
+}
+
+message ListAccountsRequest { string environment = 1; }
+message ListAccountsResponse { repeated Account accounts = 1; }
+
+message SaveAccountRequest {
+  AccountKey key = 1;
+  string format = 2;
+  int32 late_after_hours = 3;
+  bool pull = 4;
+  string actor_id = 5;
+}
+
+message LoadStatementRequest {
+  AccountKey key = 1;
+  string file_name = 2;
+  bytes content = 3;            // CSV, MT940, camt.053 or camt.054
+  // For files that do not say it themselves. RFC 3339; `to` is not included.
+  string from = 4;
+  string to = 5;
+  string opening_balance = 6;   // major units
+  string closing_balance = 7;
+  string actor_id = 8;
+}
+
+message FetchStatementRequest {
+  AccountKey key = 1;
+  string actor_id = 2;
+}
+
+message Statement {
+  string id = 1;
+  AccountKey key = 2;
+  string source = 3;            // FILE or API
+  string file_name = 4;
+  string from = 5;
+  string to = 6;
+  int32 lines = 7;
+  int32 matched = 8;
+  int32 breaks = 9;             // found on it
+  bool closing_given = 10;
+  int64 closing_balance = 11;
+  int64 difference = 12;        // closing balance less our book
+  string actor_id = 13;
+  string created_at = 14;
+}
+
+message ListStatementsRequest {
+  string environment = 1;
+  string partner = 2;           // optional, as the currency
+  string currency = 3;
+  int32 limit = 4;
+}
+message ListStatementsResponse { repeated Statement statements = 1; }
+
+message BreakEvent {
+  string kind = 1;              // OPENED, ASSIGNED, NOTE, PROPOSED, DECIDED, CLOSED
+  string actor_id = 2;
+  string text = 3;
+  string at = 4;
+}
+
+message Break {
+  string id = 1;
+  AccountKey key = 2;
+  string kind = 3;              // MISSING_AT_PARTNER, UNKNOWN_HERE, AMOUNT_MISMATCH, STATUS_MISMATCH, DUPLICATE, BALANCE
+  string status = 4;            // OPEN, PROPOSED, RESOLVED
+  string movement_kind = 5;
+  string payment_id = 6;
+  string reference = 7;
+  bool out = 8;
+  int64 our_amount = 9;
+  int64 their_amount = 10;
+  string summary = 11;
+  string assignee_id = 12;
+  string proposal = 13;
+  string proposed_by = 14;
+  string resolution = 15;       // ACCEPT, COST, FLOAT or ARRIVED
+  string resolved_by = 16;
+  string occurred_at = 17;
+  string created_at = 18;
+  string closed_at = 19;
+  repeated string decisions = 20; // only in GetBreak, as the events
+  repeated BreakEvent events = 21;
+}
+
+message ListBreaksRequest {
+  string environment = 1;
+  string status = 2;            // WAITING = OPEN and PROPOSED; empty = all
+  string kind = 3;
+  string partner = 4;
+  int32 limit = 5;
+  int32 offset = 6;
+}
+message ListBreaksResponse {
+  repeated Break breaks = 1;
+  int32 total = 2;
+}
+
+message GetBreakRequest { string id = 1; }
+message AssignBreakRequest { string id = 1; string assignee_id = 2; string actor_id = 3; }
+message AddBreakNoteRequest { string id = 1; string text = 2; string actor_id = 3; }
+message DecideBreakRequest { string id = 1; string decision = 2; string reason = 3; string actor_id = 4; }
+
+message GetProofRequest {
+  string environment = 1;
+  string from = 2;              // RFC 3339; by when the payer paid; `to` is not included
+  string to = 3;
+}
+
+message ProofRow {
+  string day = 1;               // UTC
+  string corridor_id = 2;       // empty = domestic
+  int32 payments = 3;
+  int32 reconciled = 4;         // every leg is on the partners' statements
+  int32 clean = 5;              // of those, without any break
+  int32 broken = 6;             // with a break nobody has resolved
+  int32 waiting = 7;
+}
+message GetProofResponse { repeated ProofRow rows = 1; }

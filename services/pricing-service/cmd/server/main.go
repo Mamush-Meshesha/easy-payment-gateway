@@ -5,7 +5,6 @@ import (
 	"net"
 	"os"
 
-	"google.golang.org/grpc"
 	"google.golang.org/grpc/reflection"
 	grpcauth "payment-gateway/go-grpc-auth"
 	grpc_handler "payment-gateway/pricing-service/internal/handler/grpc"
@@ -25,24 +24,13 @@ func main() {
 		log.Fatalf("Failed to connect to database: %v", err)
 	}
 
-	engine := service.NewPricingEngine(repo)
-	handler := grpc_handler.NewPricingGrpcHandler(engine)
+	settings := service.NewSettings(repo)
+	engine := service.NewPricingEngine(repo, settings)
+	handler := grpc_handler.NewPricingGrpcHandler(engine, service.NewPriceAdmin(repo), settings)
 
-	caCert := os.Getenv("MTLS_CA_CERT")
-	serverCert := os.Getenv("MTLS_SERVER_CERT")
-	serverKey := os.Getenv("MTLS_SERVER_KEY")
-
-	var server *grpc.Server
-	if caCert != "" && serverCert != "" && serverKey != "" {
-		tlsCredentials, err := grpcauth.LoadServerTLSCredentials(caCert, serverCert, serverKey)
-		if err == nil {
-			server = grpc.NewServer(grpc.Creds(tlsCredentials))
-		} else {
-			log.Printf("Failed to load TLS credentials: %v, falling back to insecure", err)
-			server = grpc.NewServer()
-		}
-	} else {
-		server = grpc.NewServer()
+	server, err := grpcauth.NewServerFromEnv(grpcauth.GlobalPolicy)
+	if err != nil {
+		log.Fatalf("gRPC server: %v", err)
 	}
 	pb.RegisterPricingServiceServer(server, handler)
 	reflection.Register(server)

@@ -83,7 +83,7 @@ export const QrCodeDisplay: React.FC<QrCodeDisplayProps> = ({
 
   return (
     <div
-      className={`flex flex-col items-center rounded-2xl border border-slate-200 bg-white shadow-sm w-full ${
+      className={`flex flex-col items-center rounded-2xl border border-slate-200 bg-white shadow-xs w-full ${
         compact ? 'gap-2 p-2.5' : 'gap-3 p-4 sm:p-5'
       }`}
       style={{ maxWidth: size + (compact ? 24 : 44) }}
@@ -112,7 +112,7 @@ export const QrCodeDisplay: React.FC<QrCodeDisplayProps> = ({
       )}
 
       {subtitle && (
-        <p className="text-center text-xs text-slate-500 max-w-xs break-words">{subtitle}</p>
+        <p className="text-center text-xs text-slate-500 max-w-xs wrap-break-word">{subtitle}</p>
       )}
 
       {showDownload && dataUrl && (

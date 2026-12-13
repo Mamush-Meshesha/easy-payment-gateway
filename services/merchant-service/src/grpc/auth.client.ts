@@ -1,12 +1,13 @@
 import * as grpc from '@grpc/grpc-js';
 import { AuthProto } from '@payment-gateway/protobuf';
+import { clientCredentialsFromEnv } from 'ts-grpc-auth';
 
 const port = process.env.AUTH_GRPC_PORT || 50051;
 const host = process.env.AUTH_SERVICE_HOST || 'localhost';
 
 export const authClient = new AuthProto.AuthServiceClient(
   `${host}:${port}`,
-  grpc.credentials.createInsecure()
+  clientCredentialsFromEnv()
 );
 
 export const provisionOwnerViaGrpc = (merchantId: string, email: string, legalName: string): Promise<boolean> => {

@@ -67,7 +67,6 @@ require (
 	golang.org/x/arch v0.30.0 // indirect
 	golang.org/x/crypto v0.55.0 // indirect
 	golang.org/x/net v0.58.0 // indirect
-	golang.org/x/sync v0.22.0 // indirect
 	golang.org/x/sys v0.47.0 // indirect
 	golang.org/x/text v0.41.0 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20260819154853-08b0e4226688 // indirect
@@ -81,9 +80,35 @@ replace payment-gateway/ledger-service => ../ledger-service
 replace payment-gateway/payment-service => ../payment-service
 
 require (
+	golang.org/x/sync v0.22.0
 	payment-gateway/go-observability v0.0.0-00010101000000-000000000000
 	payment-gateway/ledger-service v0.0.0-00010101000000-000000000000
 	payment-gateway/payment-service v0.0.0-00010101000000-000000000000
+	payment-gateway/provider-service v0.0.0-00010101000000-000000000000
+	payment-gateway/reconciliation-service v0.0.0-00010101000000-000000000000
+	payment-gateway/routing-service v0.0.0-00010101000000-000000000000
 )
 
 replace payment-gateway/go-observability => ../../packages/go-observability
+
+replace payment-gateway/provider-service => ../provider-service
+
+replace payment-gateway/routing-service => ../routing-service
+
+replace payment-gateway/go-money => ../../packages/go-money
+
+replace payment-gateway/go-schemes => ../../packages/go-schemes
+
+replace payment-gateway/compliance-service => ../compliance-service
+
+replace payment-gateway/go-pii => ../../packages/go-pii
+
+replace payment-gateway/reconciliation-service => ../reconciliation-service
+
+replace payment-gateway/go-iso20022 => ../../packages/go-iso20022
+
+replace payment-gateway/go-callbackauth => ../../packages/go-callbackauth
+
+replace payment-gateway/go-msisdn => ../../packages/go-msisdn
+
+replace payment-gateway/go-apierrors => ../../packages/go-apierrors

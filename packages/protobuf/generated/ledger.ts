@@ -36,12 +36,183 @@ export interface JournalLineRequest {
   /** "DEBIT" or "CREDIT" */
   direction: string;
   amount: number;
+  /**
+   * Instead of account_id: a platform account group (PROVIDER_RECEIVABLE,
+   * PLATFORM_REVENUE, DISPUTE_HOLD, FX_POSITION, PAYER_RETURN_PAYABLE), resolved to the system
+   * account for the entry's currency and environment.
+   */
+  accountGroup: string;
+  /** refuse the entry if the account holds less than amount */
+  noOverdraft: boolean;
+  /**
+   * For REVENUE_SHARE_PAYABLE and TAX_PAYABLE, which have one account per
+   * holder: the party (e.g. LICENSEE) or the country (e.g. ET).
+   */
+  holder: string;
+}
+
+export interface RecordCrossBorderEntryRequest {
+  paymentId: string;
+  merchantId: string;
+  environment: string;
+  providerId: string;
+  providerTransactionId: string;
+  /** collected from the payer */
+  sourceCurrency: string;
+  /** minor units of source_currency */
+  sourceAmount: number;
+  /** minor units of source_currency, kept by the platform */
+  platformFee: number;
+  /** the merchant's settlement currency */
+  targetCurrency: string;
+  /** source_amount converted at the locked rate (minor units) */
+  targetAmount: number;
+  fxLockId: string;
+  /** the part of platform_fee that is tax */
+  taxAmount: number;
+  /** whose tax it is; required with tax_amount */
+  taxCountry: string;
+}
+
+export interface RecordCrossBorderEntryResponse {
+  success: boolean;
+  error: string;
+  /** credited to the merchant, minor units of target_currency */
+  merchantCredit: number;
+}
+
+export interface ListFxPositionsRequest {
+  /** TEST or LIVE */
+  environment: string;
+}
+
+export interface CurrencyPosition {
+  currency: string;
+  /** of the asset account FX_POSITION, minor units: negative = collected and not exchanged yet */
+  balance: number;
+}
+
+export interface ListFxPositionsResponse {
+  positions: CurrencyPosition[];
+}
+
+export interface RecordFxTradeRequest {
+  /** UUID chosen by the caller */
+  tradeId: string;
+  environment: string;
+  soldCurrency: string;
+  /** minor units */
+  soldAmount: number;
+  boughtCurrency: string;
+  boughtAmount: number;
+  /** the bank's reference of the deal */
+  bankReference: string;
+}
+
+/**
+ * INVALID_ARGUMENT: amounts, currencies or the reference are missing.
+ * ALREADY_EXISTS: the trade_id is booked with other amounts.
+ */
+export interface RecordFxTradeResponse {
+}
+
+export interface ListPayablesRequest {
+  /** TEST or LIVE */
+  environment: string;
+}
+
+export interface Payable {
+  /** REVENUE_SHARE_PAYABLE or TAX_PAYABLE */
+  accountGroup: string;
+  /** the party or the country */
+  holder: string;
+  currency: string;
+  /** owed, minor units */
+  balance: number;
+}
+
+export interface ListPayablesResponse {
+  payables: Payable[];
+}
+
+export interface PayPayableRequest {
+  /** UUID chosen by the caller */
+  paymentId: string;
+  environment: string;
+  accountGroup: string;
+  holder: string;
+  currency: string;
+  /** minor units */
+  amount: number;
+  bankReference: string;
+}
+
+/**
+ * INVALID_ARGUMENT: something is missing. FAILED_PRECONDITION: more than is owed.
+ * ALREADY_EXISTS: the payment_id is booked with another amount.
+ */
+export interface PayPayableResponse {
+}
+
+export interface RecordReturnRequest {
+  paymentId: string;
+  step: RecordReturnRequest_Step;
+}
+
+export enum RecordReturnRequest_Step {
+  STEP_UNSPECIFIED = 0,
+  /** OWED - take the credit back from the merchant; the platform owes the payer the full amount */
+  OWED = 1,
+  /** PAID - the provider returned the money to the payer */
+  PAID = 2,
+  UNRECOGNIZED = -1,
+}
+
+export function recordReturnRequest_StepFromJSON(object: any): RecordReturnRequest_Step {
+  switch (object) {
+    case 0:
+    case "STEP_UNSPECIFIED":
+      return RecordReturnRequest_Step.STEP_UNSPECIFIED;
+    case 1:
+    case "OWED":
+      return RecordReturnRequest_Step.OWED;
+    case 2:
+    case "PAID":
+      return RecordReturnRequest_Step.PAID;
+    case -1:
+    case "UNRECOGNIZED":
+    default:
+      return RecordReturnRequest_Step.UNRECOGNIZED;
+  }
+}
+
+export function recordReturnRequest_StepToJSON(object: RecordReturnRequest_Step): string {
+  switch (object) {
+    case RecordReturnRequest_Step.STEP_UNSPECIFIED:
+      return "STEP_UNSPECIFIED";
+    case RecordReturnRequest_Step.OWED:
+      return "OWED";
+    case RecordReturnRequest_Step.PAID:
+      return "PAID";
+    case RecordReturnRequest_Step.UNRECOGNIZED:
+    default:
+      return "UNRECOGNIZED";
+  }
+}
+
+/**
+ * NOT_FOUND: the payment is not posted as cross-border, or PAID before OWED.
+ * FAILED_PRECONDITION: the merchant no longer has the money.
+ */
+export interface RecordReturnResponse {
 }
 
 export interface RecordJournalEntryResponse {
   success: boolean;
   error: string;
   journalEntryId: string;
+  /** a no_overdraft line was not covered; nothing was posted */
+  insufficientFunds: boolean;
 }
 
 export interface GetLedgerEntriesRequest {
@@ -92,6 +263,23 @@ export interface CompleteSettlementResponse {
   status: string;
 }
 
+export interface GetOrCreateMerchantAccountRequest {
+  merchantId: string;
+  currency: string;
+  environment: string;
+  /** e.g. "MERCHANT_PAYABLE", "SETTLEMENT_RESERVE", "DISPUTE_HOLD" */
+  accountGroup: string;
+}
+
+export interface GetOrCreateMerchantAccountResponse {
+  accountId: string;
+  name: string;
+  accountType: string;
+  accountGroup: string;
+  currency: string;
+  balanceMinorUnits: number;
+}
+
 export interface LedgerEntry {
   journalEntryId: string;
   referenceType: string;
@@ -101,6 +289,18 @@ export interface LedgerEntry {
   amount: number;
   currency: string;
   effectiveAt: string;
+  /**
+   * What the entry did to the requesting merchant's balances; empty when the
+   * request names no merchant. amount above is the entry's total size.
+   */
+  changes: BalanceChange[];
+}
+
+export interface BalanceChange {
+  /** MERCHANT_PAYABLE, SETTLEMENT_RESERVE or SETTLED */
+  accountGroup: string;
+  /** signed change in minor units */
+  amount: number;
 }
 
 export interface GetLedgerBalancesRequest {
@@ -138,6 +338,82 @@ export interface GetLedgerEntriesPaginatedResponse {
   /** Empty if no more pages */
   nextCursor: string;
   hasMore: boolean;
+}
+
+/**
+ * Statement Messages
+ * All amounts are minor units of currency, from journal lines created in
+ * [from, to). Available balance = the merchant's MERCHANT_PAYABLE account, and
+ * closing_balance = opening_balance + payments_net - refunds - reserved
+ *                   + released + other, exactly.
+ */
+export interface GetMerchantStatementRequest {
+  merchantId: string;
+  /** LIVE or TEST */
+  environment: string;
+  currency: string;
+  /** RFC 3339, inclusive */
+  from: string;
+  /** RFC 3339, exclusive */
+  to: string;
+}
+
+export interface GetMerchantStatementResponse {
+  /** available balance at from */
+  openingBalance: number;
+  /** available balance at to */
+  closingBalance: number;
+  /** credited by payments (after fees) */
+  paymentsNet: number;
+  paymentsCount: number;
+  /** platform fees charged in this currency on the merchant's payments */
+  fees: number;
+  /** debited by refunds */
+  refunds: number;
+  /** moved to payouts in progress */
+  reserved: number;
+  /** returned from failed payouts */
+  released: number;
+  /** payouts completed (from the reserve; informational) */
+  paidOut: number;
+  /** any other movement of the available balance (signed) */
+  other: number;
+}
+
+/**
+ * One amount moved between two accounts of the platform. PARTNER_BALANCE is the
+ * partner's own; the others exist once per currency: PROVIDER_RECEIVABLE,
+ * PAYOUTS_CONFIRMED, TREASURY_FLOAT, PARTNER_COST, PARTNER_SUSPENSE, PARTNER_OPENING.
+ */
+export interface PartnerEntry {
+  /** a repeated one changes nothing */
+  referenceId: string;
+  environment: string;
+  partner: string;
+  currency: string;
+  /** minor units, above 0 */
+  amount: number;
+  debitGroup: string;
+  creditGroup: string;
+}
+
+export interface RecordPartnerEntriesRequest {
+  /** at most 500 */
+  entries: PartnerEntry[];
+}
+
+/** INVALID_ARGUMENT: something is missing. ALREADY_EXISTS: booked with other figures. */
+export interface RecordPartnerEntriesResponse {
+}
+
+export interface GetPartnerBalanceRequest {
+  environment: string;
+  partner: string;
+  currency: string;
+}
+
+export interface GetPartnerBalanceResponse {
+  balance: number;
 }
 
 function createBaseRecordJournalEntryRequest(): RecordJournalEntryRequest {
@@ -332,7 +608,7 @@ export const RecordJournalEntryRequest: MessageFns<RecordJournalEntryRequest> = 
 };
 
 function createBaseJournalLineRequest(): JournalLineRequest {
-  return { accountId: "", direction: "", amount: 0 };
+  return { accountId: "", direction: "", amount: 0, accountGroup: "", noOverdraft: false, holder: "" };
 }
 
 export const JournalLineRequest: MessageFns<JournalLineRequest> = {
@@ -345,6 +621,15 @@ export const JournalLineRequest: MessageFns<JournalLineRequest> = {
     }
     if (message.amount !== 0) {
       writer.uint32(24).int64(message.amount);
+    }
+    if (message.accountGroup !== "") {
+      writer.uint32(34).string(message.accountGroup);
+    }
+    if (message.noOverdraft !== false) {
+      writer.uint32(40).bool(message.noOverdraft);
+    }
+    if (message.holder !== "") {
+      writer.uint32(50).string(message.holder);
     }
     return writer;
   },
@@ -386,6 +671,30 @@ export const JournalLineRequest: MessageFns<JournalLineRequest> = {
             message.amount = longToNumber(reader.int64());
             continue;
           }
+          case 4: {
+            if (tag !== 34) {
+              break;
+            }
+
+            message.accountGroup = reader.string();
+            continue;
+          }
+          case 5: {
+            if (tag !== 40) {
+              break;
+            }
+
+            message.noOverdraft = reader.bool();
+            continue;
+          }
+          case 6: {
+            if (tag !== 50) {
+              break;
+            }
+
+            message.holder = reader.string();
+            continue;
+          }
         }
         if ((tag & 7) === 4 || tag === 0) {
           break;
@@ -407,6 +716,17 @@ export const JournalLineRequest: MessageFns<JournalLineRequest> = {
         : "",
       direction: isSet(object.direction) ? globalThis.String(object.direction) : "",
       amount: isSet(object.amount) ? globalThis.Number(object.amount) : 0,
+      accountGroup: isSet(object.accountGroup)
+        ? globalThis.String(object.accountGroup)
+        : isSet(object.account_group)
+        ? globalThis.String(object.account_group)
+        : "",
+      noOverdraft: isSet(object.noOverdraft)
+        ? globalThis.Boolean(object.noOverdraft)
+        : isSet(object.no_overdraft)
+        ? globalThis.Boolean(object.no_overdraft)
+        : false,
+      holder: isSet(object.holder) ? globalThis.String(object.holder) : "",
     };
   },
 
@@ -421,6 +741,15 @@ export const JournalLineRequest: MessageFns<JournalLineRequest> = {
     if (message.amount !== 0) {
       obj.amount = Math.round(message.amount);
     }
+    if (message.accountGroup !== "") {
+      obj.accountGroup = message.accountGroup;
+    }
+    if (message.noOverdraft !== false) {
+      obj.noOverdraft = message.noOverdraft;
+    }
+    if (message.holder !== "") {
+      obj.holder = message.holder;
+    }
     return obj;
   },
 
@@ -432,12 +761,1546 @@ export const JournalLineRequest: MessageFns<JournalLineRequest> = {
     message.accountId = object.accountId ?? "";
     message.direction = object.direction ?? "";
     message.amount = object.amount ?? 0;
+    message.accountGroup = object.accountGroup ?? "";
+    message.noOverdraft = object.noOverdraft ?? false;
+    message.holder = object.holder ?? "";
+    return message;
+  },
+};
+
+function createBaseRecordCrossBorderEntryRequest(): RecordCrossBorderEntryRequest {
+  return {
+    paymentId: "",
+    merchantId: "",
+    environment: "",
+    providerId: "",
+    providerTransactionId: "",
+    sourceCurrency: "",
+    sourceAmount: 0,
+    platformFee: 0,
+    targetCurrency: "",
+    targetAmount: 0,
+    fxLockId: "",
+    taxAmount: 0,
+    taxCountry: "",
+  };
+}
+
+export const RecordCrossBorderEntryRequest: MessageFns<RecordCrossBorderEntryRequest> = {
+  encode(message: RecordCrossBorderEntryRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.paymentId !== "") {
+      writer.uint32(10).string(message.paymentId);
+    }
+    if (message.merchantId !== "") {
+      writer.uint32(18).string(message.merchantId);
+    }
+    if (message.environment !== "") {
+      writer.uint32(26).string(message.environment);
+    }
+    if (message.providerId !== "") {
+      writer.uint32(34).string(message.providerId);
+    }
+    if (message.providerTransactionId !== "") {
+      writer.uint32(42).string(message.providerTransactionId);
+    }
+    if (message.sourceCurrency !== "") {
+      writer.uint32(50).string(message.sourceCurrency);
+    }
+    if (message.sourceAmount !== 0) {
+      writer.uint32(56).int64(message.sourceAmount);
+    }
+    if (message.platformFee !== 0) {
+      writer.uint32(64).int64(message.platformFee);
+    }
+    if (message.targetCurrency !== "") {
+      writer.uint32(74).string(message.targetCurrency);
+    }
+    if (message.targetAmount !== 0) {
+      writer.uint32(80).int64(message.targetAmount);
+    }
+    if (message.fxLockId !== "") {
+      writer.uint32(90).string(message.fxLockId);
+    }
+    if (message.taxAmount !== 0) {
+      writer.uint32(96).int64(message.taxAmount);
+    }
+    if (message.taxCountry !== "") {
+      writer.uint32(106).string(message.taxCountry);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): RecordCrossBorderEntryRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseRecordCrossBorderEntryRequest();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.paymentId = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.merchantId = reader.string();
+            continue;
+          }
+          case 3: {
+            if (tag !== 26) {
+              break;
+            }
+
+            message.environment = reader.string();
+            continue;
+          }
+          case 4: {
+            if (tag !== 34) {
+              break;
+            }
+
+            message.providerId = reader.string();
+            continue;
+          }
+          case 5: {
+            if (tag !== 42) {
+              break;
+            }
+
+            message.providerTransactionId = reader.string();
+            continue;
+          }
+          case 6: {
+            if (tag !== 50) {
+              break;
+            }
+
+            message.sourceCurrency = reader.string();
+            continue;
+          }
+          case 7: {
+            if (tag !== 56) {
+              break;
+            }
+
+            message.sourceAmount = longToNumber(reader.int64());
+            continue;
+          }
+          case 8: {
+            if (tag !== 64) {
+              break;
+            }
+
+            message.platformFee = longToNumber(reader.int64());
+            continue;
+          }
+          case 9: {
+            if (tag !== 74) {
+              break;
+            }
+
+            message.targetCurrency = reader.string();
+            continue;
+          }
+          case 10: {
+            if (tag !== 80) {
+              break;
+            }
+
+            message.targetAmount = longToNumber(reader.int64());
+            continue;
+          }
+          case 11: {
+            if (tag !== 90) {
+              break;
+            }
+
+            message.fxLockId = reader.string();
+            continue;
+          }
+          case 12: {
+            if (tag !== 96) {
+              break;
+            }
+
+            message.taxAmount = longToNumber(reader.int64());
+            continue;
+          }
+          case 13: {
+            if (tag !== 106) {
+              break;
+            }
+
+            message.taxCountry = reader.string();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): RecordCrossBorderEntryRequest {
+    return {
+      paymentId: isSet(object.paymentId)
+        ? globalThis.String(object.paymentId)
+        : isSet(object.payment_id)
+        ? globalThis.String(object.payment_id)
+        : "",
+      merchantId: isSet(object.merchantId)
+        ? globalThis.String(object.merchantId)
+        : isSet(object.merchant_id)
+        ? globalThis.String(object.merchant_id)
+        : "",
+      environment: isSet(object.environment) ? globalThis.String(object.environment) : "",
+      providerId: isSet(object.providerId)
+        ? globalThis.String(object.providerId)
+        : isSet(object.provider_id)
+        ? globalThis.String(object.provider_id)
+        : "",
+      providerTransactionId: isSet(object.providerTransactionId)
+        ? globalThis.String(object.providerTransactionId)
+        : isSet(object.provider_transaction_id)
+        ? globalThis.String(object.provider_transaction_id)
+        : "",
+      sourceCurrency: isSet(object.sourceCurrency)
+        ? globalThis.String(object.sourceCurrency)
+        : isSet(object.source_currency)
+        ? globalThis.String(object.source_currency)
+        : "",
+      sourceAmount: isSet(object.sourceAmount)
+        ? globalThis.Number(object.sourceAmount)
+        : isSet(object.source_amount)
+        ? globalThis.Number(object.source_amount)
+        : 0,
+      platformFee: isSet(object.platformFee)
+        ? globalThis.Number(object.platformFee)
+        : isSet(object.platform_fee)
+        ? globalThis.Number(object.platform_fee)
+        : 0,
+      targetCurrency: isSet(object.targetCurrency)
+        ? globalThis.String(object.targetCurrency)
+        : isSet(object.target_currency)
+        ? globalThis.String(object.target_currency)
+        : "",
+      targetAmount: isSet(object.targetAmount)
+        ? globalThis.Number(object.targetAmount)
+        : isSet(object.target_amount)
+        ? globalThis.Number(object.target_amount)
+        : 0,
+      fxLockId: isSet(object.fxLockId)
+        ? globalThis.String(object.fxLockId)
+        : isSet(object.fx_lock_id)
+        ? globalThis.String(object.fx_lock_id)
+        : "",
+      taxAmount: isSet(object.taxAmount)
+        ? globalThis.Number(object.taxAmount)
+        : isSet(object.tax_amount)
+        ? globalThis.Number(object.tax_amount)
+        : 0,
+      taxCountry: isSet(object.taxCountry)
+        ? globalThis.String(object.taxCountry)
+        : isSet(object.tax_country)
+        ? globalThis.String(object.tax_country)
+        : "",
+    };
+  },
+
+  toJSON(message: RecordCrossBorderEntryRequest): unknown {
+    const obj: any = {};
+    if (message.paymentId !== "") {
+      obj.paymentId = message.paymentId;
+    }
+    if (message.merchantId !== "") {
+      obj.merchantId = message.merchantId;
+    }
+    if (message.environment !== "") {
+      obj.environment = message.environment;
+    }
+    if (message.providerId !== "") {
+      obj.providerId = message.providerId;
+    }
+    if (message.providerTransactionId !== "") {
+      obj.providerTransactionId = message.providerTransactionId;
+    }
+    if (message.sourceCurrency !== "") {
+      obj.sourceCurrency = message.sourceCurrency;
+    }
+    if (message.sourceAmount !== 0) {
+      obj.sourceAmount = Math.round(message.sourceAmount);
+    }
+    if (message.platformFee !== 0) {
+      obj.platformFee = Math.round(message.platformFee);
+    }
+    if (message.targetCurrency !== "") {
+      obj.targetCurrency = message.targetCurrency;
+    }
+    if (message.targetAmount !== 0) {
+      obj.targetAmount = Math.round(message.targetAmount);
+    }
+    if (message.fxLockId !== "") {
+      obj.fxLockId = message.fxLockId;
+    }
+    if (message.taxAmount !== 0) {
+      obj.taxAmount = Math.round(message.taxAmount);
+    }
+    if (message.taxCountry !== "") {
+      obj.taxCountry = message.taxCountry;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<RecordCrossBorderEntryRequest>, I>>(base?: I): RecordCrossBorderEntryRequest {
+    return RecordCrossBorderEntryRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<RecordCrossBorderEntryRequest>, I>>(
+    object: I,
+  ): RecordCrossBorderEntryRequest {
+    const message = createBaseRecordCrossBorderEntryRequest();
+    message.paymentId = object.paymentId ?? "";
+    message.merchantId = object.merchantId ?? "";
+    message.environment = object.environment ?? "";
+    message.providerId = object.providerId ?? "";
+    message.providerTransactionId = object.providerTransactionId ?? "";
+    message.sourceCurrency = object.sourceCurrency ?? "";
+    message.sourceAmount = object.sourceAmount ?? 0;
+    message.platformFee = object.platformFee ?? 0;
+    message.targetCurrency = object.targetCurrency ?? "";
+    message.targetAmount = object.targetAmount ?? 0;
+    message.fxLockId = object.fxLockId ?? "";
+    message.taxAmount = object.taxAmount ?? 0;
+    message.taxCountry = object.taxCountry ?? "";
+    return message;
+  },
+};
+
+function createBaseRecordCrossBorderEntryResponse(): RecordCrossBorderEntryResponse {
+  return { success: false, error: "", merchantCredit: 0 };
+}
+
+export const RecordCrossBorderEntryResponse: MessageFns<RecordCrossBorderEntryResponse> = {
+  encode(message: RecordCrossBorderEntryResponse, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.success !== false) {
+      writer.uint32(8).bool(message.success);
+    }
+    if (message.error !== "") {
+      writer.uint32(18).string(message.error);
+    }
+    if (message.merchantCredit !== 0) {
+      writer.uint32(24).int64(message.merchantCredit);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): RecordCrossBorderEntryResponse {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseRecordCrossBorderEntryResponse();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 8) {
+              break;
+            }
+
+            message.success = reader.bool();
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.error = reader.string();
+            continue;
+          }
+          case 3: {
+            if (tag !== 24) {
+              break;
+            }
+
+            message.merchantCredit = longToNumber(reader.int64());
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): RecordCrossBorderEntryResponse {
+    return {
+      success: isSet(object.success) ? globalThis.Boolean(object.success) : false,
+      error: isSet(object.error) ? globalThis.String(object.error) : "",
+      merchantCredit: isSet(object.merchantCredit)
+        ? globalThis.Number(object.merchantCredit)
+        : isSet(object.merchant_credit)
+        ? globalThis.Number(object.merchant_credit)
+        : 0,
+    };
+  },
+
+  toJSON(message: RecordCrossBorderEntryResponse): unknown {
+    const obj: any = {};
+    if (message.success !== false) {
+      obj.success = message.success;
+    }
+    if (message.error !== "") {
+      obj.error = message.error;
+    }
+    if (message.merchantCredit !== 0) {
+      obj.merchantCredit = Math.round(message.merchantCredit);
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<RecordCrossBorderEntryResponse>, I>>(base?: I): RecordCrossBorderEntryResponse {
+    return RecordCrossBorderEntryResponse.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<RecordCrossBorderEntryResponse>, I>>(
+    object: I,
+  ): RecordCrossBorderEntryResponse {
+    const message = createBaseRecordCrossBorderEntryResponse();
+    message.success = object.success ?? false;
+    message.error = object.error ?? "";
+    message.merchantCredit = object.merchantCredit ?? 0;
+    return message;
+  },
+};
+
+function createBaseListFxPositionsRequest(): ListFxPositionsRequest {
+  return { environment: "" };
+}
+
+export const ListFxPositionsRequest: MessageFns<ListFxPositionsRequest> = {
+  encode(message: ListFxPositionsRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.environment !== "") {
+      writer.uint32(10).string(message.environment);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): ListFxPositionsRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseListFxPositionsRequest();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.environment = reader.string();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): ListFxPositionsRequest {
+    return { environment: isSet(object.environment) ? globalThis.String(object.environment) : "" };
+  },
+
+  toJSON(message: ListFxPositionsRequest): unknown {
+    const obj: any = {};
+    if (message.environment !== "") {
+      obj.environment = message.environment;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<ListFxPositionsRequest>, I>>(base?: I): ListFxPositionsRequest {
+    return ListFxPositionsRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<ListFxPositionsRequest>, I>>(object: I): ListFxPositionsRequest {
+    const message = createBaseListFxPositionsRequest();
+    message.environment = object.environment ?? "";
+    return message;
+  },
+};
+
+function createBaseCurrencyPosition(): CurrencyPosition {
+  return { currency: "", balance: 0 };
+}
+
+export const CurrencyPosition: MessageFns<CurrencyPosition> = {
+  encode(message: CurrencyPosition, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.currency !== "") {
+      writer.uint32(10).string(message.currency);
+    }
+    if (message.balance !== 0) {
+      writer.uint32(16).int64(message.balance);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): CurrencyPosition {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseCurrencyPosition();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.currency = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 16) {
+              break;
+            }
+
+            message.balance = longToNumber(reader.int64());
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): CurrencyPosition {
+    return {
+      currency: isSet(object.currency) ? globalThis.String(object.currency) : "",
+      balance: isSet(object.balance) ? globalThis.Number(object.balance) : 0,
+    };
+  },
+
+  toJSON(message: CurrencyPosition): unknown {
+    const obj: any = {};
+    if (message.currency !== "") {
+      obj.currency = message.currency;
+    }
+    if (message.balance !== 0) {
+      obj.balance = Math.round(message.balance);
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<CurrencyPosition>, I>>(base?: I): CurrencyPosition {
+    return CurrencyPosition.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<CurrencyPosition>, I>>(object: I): CurrencyPosition {
+    const message = createBaseCurrencyPosition();
+    message.currency = object.currency ?? "";
+    message.balance = object.balance ?? 0;
+    return message;
+  },
+};
+
+function createBaseListFxPositionsResponse(): ListFxPositionsResponse {
+  return { positions: [] };
+}
+
+export const ListFxPositionsResponse: MessageFns<ListFxPositionsResponse> = {
+  encode(message: ListFxPositionsResponse, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    for (const v of message.positions) {
+      CurrencyPosition.encode(v!, writer.uint32(10).fork()).join();
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): ListFxPositionsResponse {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseListFxPositionsResponse();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.positions.push(CurrencyPosition.decode(reader, reader.uint32()));
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): ListFxPositionsResponse {
+    return {
+      positions: globalThis.Array.isArray(object?.positions)
+        ? object.positions.map((e: any) => CurrencyPosition.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: ListFxPositionsResponse): unknown {
+    const obj: any = {};
+    if (message.positions?.length) {
+      obj.positions = message.positions.map((e) => CurrencyPosition.toJSON(e));
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<ListFxPositionsResponse>, I>>(base?: I): ListFxPositionsResponse {
+    return ListFxPositionsResponse.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<ListFxPositionsResponse>, I>>(object: I): ListFxPositionsResponse {
+    const message = createBaseListFxPositionsResponse();
+    message.positions = object.positions?.map((e) => CurrencyPosition.fromPartial(e)) || [];
+    return message;
+  },
+};
+
+function createBaseRecordFxTradeRequest(): RecordFxTradeRequest {
+  return {
+    tradeId: "",
+    environment: "",
+    soldCurrency: "",
+    soldAmount: 0,
+    boughtCurrency: "",
+    boughtAmount: 0,
+    bankReference: "",
+  };
+}
+
+export const RecordFxTradeRequest: MessageFns<RecordFxTradeRequest> = {
+  encode(message: RecordFxTradeRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.tradeId !== "") {
+      writer.uint32(10).string(message.tradeId);
+    }
+    if (message.environment !== "") {
+      writer.uint32(18).string(message.environment);
+    }
+    if (message.soldCurrency !== "") {
+      writer.uint32(26).string(message.soldCurrency);
+    }
+    if (message.soldAmount !== 0) {
+      writer.uint32(32).int64(message.soldAmount);
+    }
+    if (message.boughtCurrency !== "") {
+      writer.uint32(42).string(message.boughtCurrency);
+    }
+    if (message.boughtAmount !== 0) {
+      writer.uint32(48).int64(message.boughtAmount);
+    }
+    if (message.bankReference !== "") {
+      writer.uint32(58).string(message.bankReference);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): RecordFxTradeRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseRecordFxTradeRequest();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.tradeId = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.environment = reader.string();
+            continue;
+          }
+          case 3: {
+            if (tag !== 26) {
+              break;
+            }
+
+            message.soldCurrency = reader.string();
+            continue;
+          }
+          case 4: {
+            if (tag !== 32) {
+              break;
+            }
+
+            message.soldAmount = longToNumber(reader.int64());
+            continue;
+          }
+          case 5: {
+            if (tag !== 42) {
+              break;
+            }
+
+            message.boughtCurrency = reader.string();
+            continue;
+          }
+          case 6: {
+            if (tag !== 48) {
+              break;
+            }
+
+            message.boughtAmount = longToNumber(reader.int64());
+            continue;
+          }
+          case 7: {
+            if (tag !== 58) {
+              break;
+            }
+
+            message.bankReference = reader.string();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): RecordFxTradeRequest {
+    return {
+      tradeId: isSet(object.tradeId)
+        ? globalThis.String(object.tradeId)
+        : isSet(object.trade_id)
+        ? globalThis.String(object.trade_id)
+        : "",
+      environment: isSet(object.environment) ? globalThis.String(object.environment) : "",
+      soldCurrency: isSet(object.soldCurrency)
+        ? globalThis.String(object.soldCurrency)
+        : isSet(object.sold_currency)
+        ? globalThis.String(object.sold_currency)
+        : "",
+      soldAmount: isSet(object.soldAmount)
+        ? globalThis.Number(object.soldAmount)
+        : isSet(object.sold_amount)
+        ? globalThis.Number(object.sold_amount)
+        : 0,
+      boughtCurrency: isSet(object.boughtCurrency)
+        ? globalThis.String(object.boughtCurrency)
+        : isSet(object.bought_currency)
+        ? globalThis.String(object.bought_currency)
+        : "",
+      boughtAmount: isSet(object.boughtAmount)
+        ? globalThis.Number(object.boughtAmount)
+        : isSet(object.bought_amount)
+        ? globalThis.Number(object.bought_amount)
+        : 0,
+      bankReference: isSet(object.bankReference)
+        ? globalThis.String(object.bankReference)
+        : isSet(object.bank_reference)
+        ? globalThis.String(object.bank_reference)
+        : "",
+    };
+  },
+
+  toJSON(message: RecordFxTradeRequest): unknown {
+    const obj: any = {};
+    if (message.tradeId !== "") {
+      obj.tradeId = message.tradeId;
+    }
+    if (message.environment !== "") {
+      obj.environment = message.environment;
+    }
+    if (message.soldCurrency !== "") {
+      obj.soldCurrency = message.soldCurrency;
+    }
+    if (message.soldAmount !== 0) {
+      obj.soldAmount = Math.round(message.soldAmount);
+    }
+    if (message.boughtCurrency !== "") {
+      obj.boughtCurrency = message.boughtCurrency;
+    }
+    if (message.boughtAmount !== 0) {
+      obj.boughtAmount = Math.round(message.boughtAmount);
+    }
+    if (message.bankReference !== "") {
+      obj.bankReference = message.bankReference;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<RecordFxTradeRequest>, I>>(base?: I): RecordFxTradeRequest {
+    return RecordFxTradeRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<RecordFxTradeRequest>, I>>(object: I): RecordFxTradeRequest {
+    const message = createBaseRecordFxTradeRequest();
+    message.tradeId = object.tradeId ?? "";
+    message.environment = object.environment ?? "";
+    message.soldCurrency = object.soldCurrency ?? "";
+    message.soldAmount = object.soldAmount ?? 0;
+    message.boughtCurrency = object.boughtCurrency ?? "";
+    message.boughtAmount = object.boughtAmount ?? 0;
+    message.bankReference = object.bankReference ?? "";
+    return message;
+  },
+};
+
+function createBaseRecordFxTradeResponse(): RecordFxTradeResponse {
+  return {};
+}
+
+export const RecordFxTradeResponse: MessageFns<RecordFxTradeResponse> = {
+  encode(_: RecordFxTradeResponse, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): RecordFxTradeResponse {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseRecordFxTradeResponse();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(_: any): RecordFxTradeResponse {
+    return {};
+  },
+
+  toJSON(_: RecordFxTradeResponse): unknown {
+    const obj: any = {};
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<RecordFxTradeResponse>, I>>(base?: I): RecordFxTradeResponse {
+    return RecordFxTradeResponse.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<RecordFxTradeResponse>, I>>(_: I): RecordFxTradeResponse {
+    const message = createBaseRecordFxTradeResponse();
+    return message;
+  },
+};
+
+function createBaseListPayablesRequest(): ListPayablesRequest {
+  return { environment: "" };
+}
+
+export const ListPayablesRequest: MessageFns<ListPayablesRequest> = {
+  encode(message: ListPayablesRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.environment !== "") {
+      writer.uint32(10).string(message.environment);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): ListPayablesRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseListPayablesRequest();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.environment = reader.string();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): ListPayablesRequest {
+    return { environment: isSet(object.environment) ? globalThis.String(object.environment) : "" };
+  },
+
+  toJSON(message: ListPayablesRequest): unknown {
+    const obj: any = {};
+    if (message.environment !== "") {
+      obj.environment = message.environment;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<ListPayablesRequest>, I>>(base?: I): ListPayablesRequest {
+    return ListPayablesRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<ListPayablesRequest>, I>>(object: I): ListPayablesRequest {
+    const message = createBaseListPayablesRequest();
+    message.environment = object.environment ?? "";
+    return message;
+  },
+};
+
+function createBasePayable(): Payable {
+  return { accountGroup: "", holder: "", currency: "", balance: 0 };
+}
+
+export const Payable: MessageFns<Payable> = {
+  encode(message: Payable, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.accountGroup !== "") {
+      writer.uint32(10).string(message.accountGroup);
+    }
+    if (message.holder !== "") {
+      writer.uint32(18).string(message.holder);
+    }
+    if (message.currency !== "") {
+      writer.uint32(26).string(message.currency);
+    }
+    if (message.balance !== 0) {
+      writer.uint32(32).int64(message.balance);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): Payable {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBasePayable();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.accountGroup = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.holder = reader.string();
+            continue;
+          }
+          case 3: {
+            if (tag !== 26) {
+              break;
+            }
+
+            message.currency = reader.string();
+            continue;
+          }
+          case 4: {
+            if (tag !== 32) {
+              break;
+            }
+
+            message.balance = longToNumber(reader.int64());
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): Payable {
+    return {
+      accountGroup: isSet(object.accountGroup)
+        ? globalThis.String(object.accountGroup)
+        : isSet(object.account_group)
+        ? globalThis.String(object.account_group)
+        : "",
+      holder: isSet(object.holder) ? globalThis.String(object.holder) : "",
+      currency: isSet(object.currency) ? globalThis.String(object.currency) : "",
+      balance: isSet(object.balance) ? globalThis.Number(object.balance) : 0,
+    };
+  },
+
+  toJSON(message: Payable): unknown {
+    const obj: any = {};
+    if (message.accountGroup !== "") {
+      obj.accountGroup = message.accountGroup;
+    }
+    if (message.holder !== "") {
+      obj.holder = message.holder;
+    }
+    if (message.currency !== "") {
+      obj.currency = message.currency;
+    }
+    if (message.balance !== 0) {
+      obj.balance = Math.round(message.balance);
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<Payable>, I>>(base?: I): Payable {
+    return Payable.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<Payable>, I>>(object: I): Payable {
+    const message = createBasePayable();
+    message.accountGroup = object.accountGroup ?? "";
+    message.holder = object.holder ?? "";
+    message.currency = object.currency ?? "";
+    message.balance = object.balance ?? 0;
+    return message;
+  },
+};
+
+function createBaseListPayablesResponse(): ListPayablesResponse {
+  return { payables: [] };
+}
+
+export const ListPayablesResponse: MessageFns<ListPayablesResponse> = {
+  encode(message: ListPayablesResponse, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    for (const v of message.payables) {
+      Payable.encode(v!, writer.uint32(10).fork()).join();
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): ListPayablesResponse {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseListPayablesResponse();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.payables.push(Payable.decode(reader, reader.uint32()));
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): ListPayablesResponse {
+    return {
+      payables: globalThis.Array.isArray(object?.payables) ? object.payables.map((e: any) => Payable.fromJSON(e)) : [],
+    };
+  },
+
+  toJSON(message: ListPayablesResponse): unknown {
+    const obj: any = {};
+    if (message.payables?.length) {
+      obj.payables = message.payables.map((e) => Payable.toJSON(e));
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<ListPayablesResponse>, I>>(base?: I): ListPayablesResponse {
+    return ListPayablesResponse.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<ListPayablesResponse>, I>>(object: I): ListPayablesResponse {
+    const message = createBaseListPayablesResponse();
+    message.payables = object.payables?.map((e) => Payable.fromPartial(e)) || [];
+    return message;
+  },
+};
+
+function createBasePayPayableRequest(): PayPayableRequest {
+  return { paymentId: "", environment: "", accountGroup: "", holder: "", currency: "", amount: 0, bankReference: "" };
+}
+
+export const PayPayableRequest: MessageFns<PayPayableRequest> = {
+  encode(message: PayPayableRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.paymentId !== "") {
+      writer.uint32(10).string(message.paymentId);
+    }
+    if (message.environment !== "") {
+      writer.uint32(18).string(message.environment);
+    }
+    if (message.accountGroup !== "") {
+      writer.uint32(26).string(message.accountGroup);
+    }
+    if (message.holder !== "") {
+      writer.uint32(34).string(message.holder);
+    }
+    if (message.currency !== "") {
+      writer.uint32(42).string(message.currency);
+    }
+    if (message.amount !== 0) {
+      writer.uint32(48).int64(message.amount);
+    }
+    if (message.bankReference !== "") {
+      writer.uint32(58).string(message.bankReference);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): PayPayableRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBasePayPayableRequest();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.paymentId = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.environment = reader.string();
+            continue;
+          }
+          case 3: {
+            if (tag !== 26) {
+              break;
+            }
+
+            message.accountGroup = reader.string();
+            continue;
+          }
+          case 4: {
+            if (tag !== 34) {
+              break;
+            }
+
+            message.holder = reader.string();
+            continue;
+          }
+          case 5: {
+            if (tag !== 42) {
+              break;
+            }
+
+            message.currency = reader.string();
+            continue;
+          }
+          case 6: {
+            if (tag !== 48) {
+              break;
+            }
+
+            message.amount = longToNumber(reader.int64());
+            continue;
+          }
+          case 7: {
+            if (tag !== 58) {
+              break;
+            }
+
+            message.bankReference = reader.string();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): PayPayableRequest {
+    return {
+      paymentId: isSet(object.paymentId)
+        ? globalThis.String(object.paymentId)
+        : isSet(object.payment_id)
+        ? globalThis.String(object.payment_id)
+        : "",
+      environment: isSet(object.environment) ? globalThis.String(object.environment) : "",
+      accountGroup: isSet(object.accountGroup)
+        ? globalThis.String(object.accountGroup)
+        : isSet(object.account_group)
+        ? globalThis.String(object.account_group)
+        : "",
+      holder: isSet(object.holder) ? globalThis.String(object.holder) : "",
+      currency: isSet(object.currency) ? globalThis.String(object.currency) : "",
+      amount: isSet(object.amount) ? globalThis.Number(object.amount) : 0,
+      bankReference: isSet(object.bankReference)
+        ? globalThis.String(object.bankReference)
+        : isSet(object.bank_reference)
+        ? globalThis.String(object.bank_reference)
+        : "",
+    };
+  },
+
+  toJSON(message: PayPayableRequest): unknown {
+    const obj: any = {};
+    if (message.paymentId !== "") {
+      obj.paymentId = message.paymentId;
+    }
+    if (message.environment !== "") {
+      obj.environment = message.environment;
+    }
+    if (message.accountGroup !== "") {
+      obj.accountGroup = message.accountGroup;
+    }
+    if (message.holder !== "") {
+      obj.holder = message.holder;
+    }
+    if (message.currency !== "") {
+      obj.currency = message.currency;
+    }
+    if (message.amount !== 0) {
+      obj.amount = Math.round(message.amount);
+    }
+    if (message.bankReference !== "") {
+      obj.bankReference = message.bankReference;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<PayPayableRequest>, I>>(base?: I): PayPayableRequest {
+    return PayPayableRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<PayPayableRequest>, I>>(object: I): PayPayableRequest {
+    const message = createBasePayPayableRequest();
+    message.paymentId = object.paymentId ?? "";
+    message.environment = object.environment ?? "";
+    message.accountGroup = object.accountGroup ?? "";
+    message.holder = object.holder ?? "";
+    message.currency = object.currency ?? "";
+    message.amount = object.amount ?? 0;
+    message.bankReference = object.bankReference ?? "";
+    return message;
+  },
+};
+
+function createBasePayPayableResponse(): PayPayableResponse {
+  return {};
+}
+
+export const PayPayableResponse: MessageFns<PayPayableResponse> = {
+  encode(_: PayPayableResponse, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): PayPayableResponse {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBasePayPayableResponse();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(_: any): PayPayableResponse {
+    return {};
+  },
+
+  toJSON(_: PayPayableResponse): unknown {
+    const obj: any = {};
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<PayPayableResponse>, I>>(base?: I): PayPayableResponse {
+    return PayPayableResponse.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<PayPayableResponse>, I>>(_: I): PayPayableResponse {
+    const message = createBasePayPayableResponse();
+    return message;
+  },
+};
+
+function createBaseRecordReturnRequest(): RecordReturnRequest {
+  return { paymentId: "", step: 0 };
+}
+
+export const RecordReturnRequest: MessageFns<RecordReturnRequest> = {
+  encode(message: RecordReturnRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.paymentId !== "") {
+      writer.uint32(10).string(message.paymentId);
+    }
+    if (message.step !== 0) {
+      writer.uint32(16).int32(message.step);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): RecordReturnRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseRecordReturnRequest();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.paymentId = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 16) {
+              break;
+            }
+
+            message.step = reader.int32() as any;
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): RecordReturnRequest {
+    return {
+      paymentId: isSet(object.paymentId)
+        ? globalThis.String(object.paymentId)
+        : isSet(object.payment_id)
+        ? globalThis.String(object.payment_id)
+        : "",
+      step: isSet(object.step) ? recordReturnRequest_StepFromJSON(object.step) : 0,
+    };
+  },
+
+  toJSON(message: RecordReturnRequest): unknown {
+    const obj: any = {};
+    if (message.paymentId !== "") {
+      obj.paymentId = message.paymentId;
+    }
+    if (message.step !== 0) {
+      obj.step = recordReturnRequest_StepToJSON(message.step);
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<RecordReturnRequest>, I>>(base?: I): RecordReturnRequest {
+    return RecordReturnRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<RecordReturnRequest>, I>>(object: I): RecordReturnRequest {
+    const message = createBaseRecordReturnRequest();
+    message.paymentId = object.paymentId ?? "";
+    message.step = object.step ?? 0;
+    return message;
+  },
+};
+
+function createBaseRecordReturnResponse(): RecordReturnResponse {
+  return {};
+}
+
+export const RecordReturnResponse: MessageFns<RecordReturnResponse> = {
+  encode(_: RecordReturnResponse, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): RecordReturnResponse {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseRecordReturnResponse();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(_: any): RecordReturnResponse {
+    return {};
+  },
+
+  toJSON(_: RecordReturnResponse): unknown {
+    const obj: any = {};
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<RecordReturnResponse>, I>>(base?: I): RecordReturnResponse {
+    return RecordReturnResponse.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<RecordReturnResponse>, I>>(_: I): RecordReturnResponse {
+    const message = createBaseRecordReturnResponse();
     return message;
   },
 };
 
 function createBaseRecordJournalEntryResponse(): RecordJournalEntryResponse {
-  return { success: false, error: "", journalEntryId: "" };
+  return { success: false, error: "", journalEntryId: "", insufficientFunds: false };
 }
 
 export const RecordJournalEntryResponse: MessageFns<RecordJournalEntryResponse> = {
@@ -450,6 +2313,9 @@ export const RecordJournalEntryResponse: MessageFns<RecordJournalEntryResponse> 
     }
     if (message.journalEntryId !== "") {
       writer.uint32(26).string(message.journalEntryId);
+    }
+    if (message.insufficientFunds !== false) {
+      writer.uint32(32).bool(message.insufficientFunds);
     }
     return writer;
   },
@@ -491,6 +2357,14 @@ export const RecordJournalEntryResponse: MessageFns<RecordJournalEntryResponse> 
             message.journalEntryId = reader.string();
             continue;
           }
+          case 4: {
+            if (tag !== 32) {
+              break;
+            }
+
+            message.insufficientFunds = reader.bool();
+            continue;
+          }
         }
         if ((tag & 7) === 4 || tag === 0) {
           break;
@@ -512,6 +2386,11 @@ export const RecordJournalEntryResponse: MessageFns<RecordJournalEntryResponse> 
         : isSet(object.journal_entry_id)
         ? globalThis.String(object.journal_entry_id)
         : "",
+      insufficientFunds: isSet(object.insufficientFunds)
+        ? globalThis.Boolean(object.insufficientFunds)
+        : isSet(object.insufficient_funds)
+        ? globalThis.Boolean(object.insufficient_funds)
+        : false,
     };
   },
 
@@ -526,6 +2405,9 @@ export const RecordJournalEntryResponse: MessageFns<RecordJournalEntryResponse> 
     if (message.journalEntryId !== "") {
       obj.journalEntryId = message.journalEntryId;
     }
+    if (message.insufficientFunds !== false) {
+      obj.insufficientFunds = message.insufficientFunds;
+    }
     return obj;
   },
 
@@ -537,6 +2419,7 @@ export const RecordJournalEntryResponse: MessageFns<RecordJournalEntryResponse> 
     message.success = object.success ?? false;
     message.error = object.error ?? "";
     message.journalEntryId = object.journalEntryId ?? "";
+    message.insufficientFunds = object.insufficientFunds ?? false;
     return message;
   },
 };
@@ -1327,6 +3210,304 @@ export const CompleteSettlementResponse: MessageFns<CompleteSettlementResponse> 
   },
 };
 
+function createBaseGetOrCreateMerchantAccountRequest(): GetOrCreateMerchantAccountRequest {
+  return { merchantId: "", currency: "", environment: "", accountGroup: "" };
+}
+
+export const GetOrCreateMerchantAccountRequest: MessageFns<GetOrCreateMerchantAccountRequest> = {
+  encode(message: GetOrCreateMerchantAccountRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.merchantId !== "") {
+      writer.uint32(10).string(message.merchantId);
+    }
+    if (message.currency !== "") {
+      writer.uint32(18).string(message.currency);
+    }
+    if (message.environment !== "") {
+      writer.uint32(26).string(message.environment);
+    }
+    if (message.accountGroup !== "") {
+      writer.uint32(34).string(message.accountGroup);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): GetOrCreateMerchantAccountRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseGetOrCreateMerchantAccountRequest();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.merchantId = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.currency = reader.string();
+            continue;
+          }
+          case 3: {
+            if (tag !== 26) {
+              break;
+            }
+
+            message.environment = reader.string();
+            continue;
+          }
+          case 4: {
+            if (tag !== 34) {
+              break;
+            }
+
+            message.accountGroup = reader.string();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): GetOrCreateMerchantAccountRequest {
+    return {
+      merchantId: isSet(object.merchantId)
+        ? globalThis.String(object.merchantId)
+        : isSet(object.merchant_id)
+        ? globalThis.String(object.merchant_id)
+        : "",
+      currency: isSet(object.currency) ? globalThis.String(object.currency) : "",
+      environment: isSet(object.environment) ? globalThis.String(object.environment) : "",
+      accountGroup: isSet(object.accountGroup)
+        ? globalThis.String(object.accountGroup)
+        : isSet(object.account_group)
+        ? globalThis.String(object.account_group)
+        : "",
+    };
+  },
+
+  toJSON(message: GetOrCreateMerchantAccountRequest): unknown {
+    const obj: any = {};
+    if (message.merchantId !== "") {
+      obj.merchantId = message.merchantId;
+    }
+    if (message.currency !== "") {
+      obj.currency = message.currency;
+    }
+    if (message.environment !== "") {
+      obj.environment = message.environment;
+    }
+    if (message.accountGroup !== "") {
+      obj.accountGroup = message.accountGroup;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<GetOrCreateMerchantAccountRequest>, I>>(
+    base?: I,
+  ): GetOrCreateMerchantAccountRequest {
+    return GetOrCreateMerchantAccountRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<GetOrCreateMerchantAccountRequest>, I>>(
+    object: I,
+  ): GetOrCreateMerchantAccountRequest {
+    const message = createBaseGetOrCreateMerchantAccountRequest();
+    message.merchantId = object.merchantId ?? "";
+    message.currency = object.currency ?? "";
+    message.environment = object.environment ?? "";
+    message.accountGroup = object.accountGroup ?? "";
+    return message;
+  },
+};
+
+function createBaseGetOrCreateMerchantAccountResponse(): GetOrCreateMerchantAccountResponse {
+  return { accountId: "", name: "", accountType: "", accountGroup: "", currency: "", balanceMinorUnits: 0 };
+}
+
+export const GetOrCreateMerchantAccountResponse: MessageFns<GetOrCreateMerchantAccountResponse> = {
+  encode(message: GetOrCreateMerchantAccountResponse, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.accountId !== "") {
+      writer.uint32(10).string(message.accountId);
+    }
+    if (message.name !== "") {
+      writer.uint32(18).string(message.name);
+    }
+    if (message.accountType !== "") {
+      writer.uint32(26).string(message.accountType);
+    }
+    if (message.accountGroup !== "") {
+      writer.uint32(34).string(message.accountGroup);
+    }
+    if (message.currency !== "") {
+      writer.uint32(42).string(message.currency);
+    }
+    if (message.balanceMinorUnits !== 0) {
+      writer.uint32(48).int64(message.balanceMinorUnits);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): GetOrCreateMerchantAccountResponse {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseGetOrCreateMerchantAccountResponse();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.accountId = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.name = reader.string();
+            continue;
+          }
+          case 3: {
+            if (tag !== 26) {
+              break;
+            }
+
+            message.accountType = reader.string();
+            continue;
+          }
+          case 4: {
+            if (tag !== 34) {
+              break;
+            }
+
+            message.accountGroup = reader.string();
+            continue;
+          }
+          case 5: {
+            if (tag !== 42) {
+              break;
+            }
+
+            message.currency = reader.string();
+            continue;
+          }
+          case 6: {
+            if (tag !== 48) {
+              break;
+            }
+
+            message.balanceMinorUnits = longToNumber(reader.int64());
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): GetOrCreateMerchantAccountResponse {
+    return {
+      accountId: isSet(object.accountId)
+        ? globalThis.String(object.accountId)
+        : isSet(object.account_id)
+        ? globalThis.String(object.account_id)
+        : "",
+      name: isSet(object.name) ? globalThis.String(object.name) : "",
+      accountType: isSet(object.accountType)
+        ? globalThis.String(object.accountType)
+        : isSet(object.account_type)
+        ? globalThis.String(object.account_type)
+        : "",
+      accountGroup: isSet(object.accountGroup)
+        ? globalThis.String(object.accountGroup)
+        : isSet(object.account_group)
+        ? globalThis.String(object.account_group)
+        : "",
+      currency: isSet(object.currency) ? globalThis.String(object.currency) : "",
+      balanceMinorUnits: isSet(object.balanceMinorUnits)
+        ? globalThis.Number(object.balanceMinorUnits)
+        : isSet(object.balance_minor_units)
+        ? globalThis.Number(object.balance_minor_units)
+        : 0,
+    };
+  },
+
+  toJSON(message: GetOrCreateMerchantAccountResponse): unknown {
+    const obj: any = {};
+    if (message.accountId !== "") {
+      obj.accountId = message.accountId;
+    }
+    if (message.name !== "") {
+      obj.name = message.name;
+    }
+    if (message.accountType !== "") {
+      obj.accountType = message.accountType;
+    }
+    if (message.accountGroup !== "") {
+      obj.accountGroup = message.accountGroup;
+    }
+    if (message.currency !== "") {
+      obj.currency = message.currency;
+    }
+    if (message.balanceMinorUnits !== 0) {
+      obj.balanceMinorUnits = Math.round(message.balanceMinorUnits);
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<GetOrCreateMerchantAccountResponse>, I>>(
+    base?: I,
+  ): GetOrCreateMerchantAccountResponse {
+    return GetOrCreateMerchantAccountResponse.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<GetOrCreateMerchantAccountResponse>, I>>(
+    object: I,
+  ): GetOrCreateMerchantAccountResponse {
+    const message = createBaseGetOrCreateMerchantAccountResponse();
+    message.accountId = object.accountId ?? "";
+    message.name = object.name ?? "";
+    message.accountType = object.accountType ?? "";
+    message.accountGroup = object.accountGroup ?? "";
+    message.currency = object.currency ?? "";
+    message.balanceMinorUnits = object.balanceMinorUnits ?? 0;
+    return message;
+  },
+};
+
 function createBaseLedgerEntry(): LedgerEntry {
   return {
     journalEntryId: "",
@@ -1337,6 +3518,7 @@ function createBaseLedgerEntry(): LedgerEntry {
     amount: 0,
     currency: "",
     effectiveAt: "",
+    changes: [],
   };
 }
 
@@ -1365,6 +3547,9 @@ export const LedgerEntry: MessageFns<LedgerEntry> = {
     }
     if (message.effectiveAt !== "") {
       writer.uint32(66).string(message.effectiveAt);
+    }
+    for (const v of message.changes) {
+      BalanceChange.encode(v!, writer.uint32(74).fork()).join();
     }
     return writer;
   },
@@ -1446,6 +3631,14 @@ export const LedgerEntry: MessageFns<LedgerEntry> = {
             message.effectiveAt = reader.string();
             continue;
           }
+          case 9: {
+            if (tag !== 74) {
+              break;
+            }
+
+            message.changes.push(BalanceChange.decode(reader, reader.uint32()));
+            continue;
+          }
         }
         if ((tag & 7) === 4 || tag === 0) {
           break;
@@ -1492,6 +3685,9 @@ export const LedgerEntry: MessageFns<LedgerEntry> = {
         : isSet(object.effective_at)
         ? globalThis.String(object.effective_at)
         : "",
+      changes: globalThis.Array.isArray(object?.changes)
+        ? object.changes.map((e: any) => BalanceChange.fromJSON(e))
+        : [],
     };
   },
 
@@ -1521,6 +3717,9 @@ export const LedgerEntry: MessageFns<LedgerEntry> = {
     if (message.effectiveAt !== "") {
       obj.effectiveAt = message.effectiveAt;
     }
+    if (message.changes?.length) {
+      obj.changes = message.changes.map((e) => BalanceChange.toJSON(e));
+    }
     return obj;
   },
 
@@ -1537,6 +3736,96 @@ export const LedgerEntry: MessageFns<LedgerEntry> = {
     message.amount = object.amount ?? 0;
     message.currency = object.currency ?? "";
     message.effectiveAt = object.effectiveAt ?? "";
+    message.changes = object.changes?.map((e) => BalanceChange.fromPartial(e)) || [];
+    return message;
+  },
+};
+
+function createBaseBalanceChange(): BalanceChange {
+  return { accountGroup: "", amount: 0 };
+}
+
+export const BalanceChange: MessageFns<BalanceChange> = {
+  encode(message: BalanceChange, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.accountGroup !== "") {
+      writer.uint32(10).string(message.accountGroup);
+    }
+    if (message.amount !== 0) {
+      writer.uint32(16).int64(message.amount);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): BalanceChange {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseBalanceChange();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.accountGroup = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 16) {
+              break;
+            }
+
+            message.amount = longToNumber(reader.int64());
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): BalanceChange {
+    return {
+      accountGroup: isSet(object.accountGroup)
+        ? globalThis.String(object.accountGroup)
+        : isSet(object.account_group)
+        ? globalThis.String(object.account_group)
+        : "",
+      amount: isSet(object.amount) ? globalThis.Number(object.amount) : 0,
+    };
+  },
+
+  toJSON(message: BalanceChange): unknown {
+    const obj: any = {};
+    if (message.accountGroup !== "") {
+      obj.accountGroup = message.accountGroup;
+    }
+    if (message.amount !== 0) {
+      obj.amount = Math.round(message.amount);
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<BalanceChange>, I>>(base?: I): BalanceChange {
+    return BalanceChange.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<BalanceChange>, I>>(object: I): BalanceChange {
+    const message = createBaseBalanceChange();
+    message.accountGroup = object.accountGroup ?? "";
+    message.amount = object.amount ?? 0;
     return message;
   },
 };
@@ -2092,6 +4381,855 @@ export const GetLedgerEntriesPaginatedResponse: MessageFns<GetLedgerEntriesPagin
   },
 };
 
+function createBaseGetMerchantStatementRequest(): GetMerchantStatementRequest {
+  return { merchantId: "", environment: "", currency: "", from: "", to: "" };
+}
+
+export const GetMerchantStatementRequest: MessageFns<GetMerchantStatementRequest> = {
+  encode(message: GetMerchantStatementRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.merchantId !== "") {
+      writer.uint32(10).string(message.merchantId);
+    }
+    if (message.environment !== "") {
+      writer.uint32(18).string(message.environment);
+    }
+    if (message.currency !== "") {
+      writer.uint32(26).string(message.currency);
+    }
+    if (message.from !== "") {
+      writer.uint32(34).string(message.from);
+    }
+    if (message.to !== "") {
+      writer.uint32(42).string(message.to);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): GetMerchantStatementRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseGetMerchantStatementRequest();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.merchantId = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.environment = reader.string();
+            continue;
+          }
+          case 3: {
+            if (tag !== 26) {
+              break;
+            }
+
+            message.currency = reader.string();
+            continue;
+          }
+          case 4: {
+            if (tag !== 34) {
+              break;
+            }
+
+            message.from = reader.string();
+            continue;
+          }
+          case 5: {
+            if (tag !== 42) {
+              break;
+            }
+
+            message.to = reader.string();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): GetMerchantStatementRequest {
+    return {
+      merchantId: isSet(object.merchantId)
+        ? globalThis.String(object.merchantId)
+        : isSet(object.merchant_id)
+        ? globalThis.String(object.merchant_id)
+        : "",
+      environment: isSet(object.environment) ? globalThis.String(object.environment) : "",
+      currency: isSet(object.currency) ? globalThis.String(object.currency) : "",
+      from: isSet(object.from) ? globalThis.String(object.from) : "",
+      to: isSet(object.to) ? globalThis.String(object.to) : "",
+    };
+  },
+
+  toJSON(message: GetMerchantStatementRequest): unknown {
+    const obj: any = {};
+    if (message.merchantId !== "") {
+      obj.merchantId = message.merchantId;
+    }
+    if (message.environment !== "") {
+      obj.environment = message.environment;
+    }
+    if (message.currency !== "") {
+      obj.currency = message.currency;
+    }
+    if (message.from !== "") {
+      obj.from = message.from;
+    }
+    if (message.to !== "") {
+      obj.to = message.to;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<GetMerchantStatementRequest>, I>>(base?: I): GetMerchantStatementRequest {
+    return GetMerchantStatementRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<GetMerchantStatementRequest>, I>>(object: I): GetMerchantStatementRequest {
+    const message = createBaseGetMerchantStatementRequest();
+    message.merchantId = object.merchantId ?? "";
+    message.environment = object.environment ?? "";
+    message.currency = object.currency ?? "";
+    message.from = object.from ?? "";
+    message.to = object.to ?? "";
+    return message;
+  },
+};
+
+function createBaseGetMerchantStatementResponse(): GetMerchantStatementResponse {
+  return {
+    openingBalance: 0,
+    closingBalance: 0,
+    paymentsNet: 0,
+    paymentsCount: 0,
+    fees: 0,
+    refunds: 0,
+    reserved: 0,
+    released: 0,
+    paidOut: 0,
+    other: 0,
+  };
+}
+
+export const GetMerchantStatementResponse: MessageFns<GetMerchantStatementResponse> = {
+  encode(message: GetMerchantStatementResponse, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.openingBalance !== 0) {
+      writer.uint32(8).int64(message.openingBalance);
+    }
+    if (message.closingBalance !== 0) {
+      writer.uint32(16).int64(message.closingBalance);
+    }
+    if (message.paymentsNet !== 0) {
+      writer.uint32(24).int64(message.paymentsNet);
+    }
+    if (message.paymentsCount !== 0) {
+      writer.uint32(32).int64(message.paymentsCount);
+    }
+    if (message.fees !== 0) {
+      writer.uint32(40).int64(message.fees);
+    }
+    if (message.refunds !== 0) {
+      writer.uint32(48).int64(message.refunds);
+    }
+    if (message.reserved !== 0) {
+      writer.uint32(56).int64(message.reserved);
+    }
+    if (message.released !== 0) {
+      writer.uint32(64).int64(message.released);
+    }
+    if (message.paidOut !== 0) {
+      writer.uint32(72).int64(message.paidOut);
+    }
+    if (message.other !== 0) {
+      writer.uint32(80).int64(message.other);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): GetMerchantStatementResponse {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseGetMerchantStatementResponse();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 8) {
+              break;
+            }
+
+            message.openingBalance = longToNumber(reader.int64());
+            continue;
+          }
+          case 2: {
+            if (tag !== 16) {
+              break;
+            }
+
+            message.closingBalance = longToNumber(reader.int64());
+            continue;
+          }
+          case 3: {
+            if (tag !== 24) {
+              break;
+            }
+
+            message.paymentsNet = longToNumber(reader.int64());
+            continue;
+          }
+          case 4: {
+            if (tag !== 32) {
+              break;
+            }
+
+            message.paymentsCount = longToNumber(reader.int64());
+            continue;
+          }
+          case 5: {
+            if (tag !== 40) {
+              break;
+            }
+
+            message.fees = longToNumber(reader.int64());
+            continue;
+          }
+          case 6: {
+            if (tag !== 48) {
+              break;
+            }
+
+            message.refunds = longToNumber(reader.int64());
+            continue;
+          }
+          case 7: {
+            if (tag !== 56) {
+              break;
+            }
+
+            message.reserved = longToNumber(reader.int64());
+            continue;
+          }
+          case 8: {
+            if (tag !== 64) {
+              break;
+            }
+
+            message.released = longToNumber(reader.int64());
+            continue;
+          }
+          case 9: {
+            if (tag !== 72) {
+              break;
+            }
+
+            message.paidOut = longToNumber(reader.int64());
+            continue;
+          }
+          case 10: {
+            if (tag !== 80) {
+              break;
+            }
+
+            message.other = longToNumber(reader.int64());
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): GetMerchantStatementResponse {
+    return {
+      openingBalance: isSet(object.openingBalance)
+        ? globalThis.Number(object.openingBalance)
+        : isSet(object.opening_balance)
+        ? globalThis.Number(object.opening_balance)
+        : 0,
+      closingBalance: isSet(object.closingBalance)
+        ? globalThis.Number(object.closingBalance)
+        : isSet(object.closing_balance)
+        ? globalThis.Number(object.closing_balance)
+        : 0,
+      paymentsNet: isSet(object.paymentsNet)
+        ? globalThis.Number(object.paymentsNet)
+        : isSet(object.payments_net)
+        ? globalThis.Number(object.payments_net)
+        : 0,
+      paymentsCount: isSet(object.paymentsCount)
+        ? globalThis.Number(object.paymentsCount)
+        : isSet(object.payments_count)
+        ? globalThis.Number(object.payments_count)
+        : 0,
+      fees: isSet(object.fees) ? globalThis.Number(object.fees) : 0,
+      refunds: isSet(object.refunds) ? globalThis.Number(object.refunds) : 0,
+      reserved: isSet(object.reserved) ? globalThis.Number(object.reserved) : 0,
+      released: isSet(object.released) ? globalThis.Number(object.released) : 0,
+      paidOut: isSet(object.paidOut)
+        ? globalThis.Number(object.paidOut)
+        : isSet(object.paid_out)
+        ? globalThis.Number(object.paid_out)
+        : 0,
+      other: isSet(object.other) ? globalThis.Number(object.other) : 0,
+    };
+  },
+
+  toJSON(message: GetMerchantStatementResponse): unknown {
+    const obj: any = {};
+    if (message.openingBalance !== 0) {
+      obj.openingBalance = Math.round(message.openingBalance);
+    }
+    if (message.closingBalance !== 0) {
+      obj.closingBalance = Math.round(message.closingBalance);
+    }
+    if (message.paymentsNet !== 0) {
+      obj.paymentsNet = Math.round(message.paymentsNet);
+    }
+    if (message.paymentsCount !== 0) {
+      obj.paymentsCount = Math.round(message.paymentsCount);
+    }
+    if (message.fees !== 0) {
+      obj.fees = Math.round(message.fees);
+    }
+    if (message.refunds !== 0) {
+      obj.refunds = Math.round(message.refunds);
+    }
+    if (message.reserved !== 0) {
+      obj.reserved = Math.round(message.reserved);
+    }
+    if (message.released !== 0) {
+      obj.released = Math.round(message.released);
+    }
+    if (message.paidOut !== 0) {
+      obj.paidOut = Math.round(message.paidOut);
+    }
+    if (message.other !== 0) {
+      obj.other = Math.round(message.other);
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<GetMerchantStatementResponse>, I>>(base?: I): GetMerchantStatementResponse {
+    return GetMerchantStatementResponse.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<GetMerchantStatementResponse>, I>>(object: I): GetMerchantStatementResponse {
+    const message = createBaseGetMerchantStatementResponse();
+    message.openingBalance = object.openingBalance ?? 0;
+    message.closingBalance = object.closingBalance ?? 0;
+    message.paymentsNet = object.paymentsNet ?? 0;
+    message.paymentsCount = object.paymentsCount ?? 0;
+    message.fees = object.fees ?? 0;
+    message.refunds = object.refunds ?? 0;
+    message.reserved = object.reserved ?? 0;
+    message.released = object.released ?? 0;
+    message.paidOut = object.paidOut ?? 0;
+    message.other = object.other ?? 0;
+    return message;
+  },
+};
+
+function createBasePartnerEntry(): PartnerEntry {
+  return { referenceId: "", environment: "", partner: "", currency: "", amount: 0, debitGroup: "", creditGroup: "" };
+}
+
+export const PartnerEntry: MessageFns<PartnerEntry> = {
+  encode(message: PartnerEntry, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.referenceId !== "") {
+      writer.uint32(10).string(message.referenceId);
+    }
+    if (message.environment !== "") {
+      writer.uint32(18).string(message.environment);
+    }
+    if (message.partner !== "") {
+      writer.uint32(26).string(message.partner);
+    }
+    if (message.currency !== "") {
+      writer.uint32(34).string(message.currency);
+    }
+    if (message.amount !== 0) {
+      writer.uint32(40).int64(message.amount);
+    }
+    if (message.debitGroup !== "") {
+      writer.uint32(50).string(message.debitGroup);
+    }
+    if (message.creditGroup !== "") {
+      writer.uint32(58).string(message.creditGroup);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): PartnerEntry {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBasePartnerEntry();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.referenceId = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.environment = reader.string();
+            continue;
+          }
+          case 3: {
+            if (tag !== 26) {
+              break;
+            }
+
+            message.partner = reader.string();
+            continue;
+          }
+          case 4: {
+            if (tag !== 34) {
+              break;
+            }
+
+            message.currency = reader.string();
+            continue;
+          }
+          case 5: {
+            if (tag !== 40) {
+              break;
+            }
+
+            message.amount = longToNumber(reader.int64());
+            continue;
+          }
+          case 6: {
+            if (tag !== 50) {
+              break;
+            }
+
+            message.debitGroup = reader.string();
+            continue;
+          }
+          case 7: {
+            if (tag !== 58) {
+              break;
+            }
+
+            message.creditGroup = reader.string();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): PartnerEntry {
+    return {
+      referenceId: isSet(object.referenceId)
+        ? globalThis.String(object.referenceId)
+        : isSet(object.reference_id)
+        ? globalThis.String(object.reference_id)
+        : "",
+      environment: isSet(object.environment) ? globalThis.String(object.environment) : "",
+      partner: isSet(object.partner) ? globalThis.String(object.partner) : "",
+      currency: isSet(object.currency) ? globalThis.String(object.currency) : "",
+      amount: isSet(object.amount) ? globalThis.Number(object.amount) : 0,
+      debitGroup: isSet(object.debitGroup)
+        ? globalThis.String(object.debitGroup)
+        : isSet(object.debit_group)
+        ? globalThis.String(object.debit_group)
+        : "",
+      creditGroup: isSet(object.creditGroup)
+        ? globalThis.String(object.creditGroup)
+        : isSet(object.credit_group)
+        ? globalThis.String(object.credit_group)
+        : "",
+    };
+  },
+
+  toJSON(message: PartnerEntry): unknown {
+    const obj: any = {};
+    if (message.referenceId !== "") {
+      obj.referenceId = message.referenceId;
+    }
+    if (message.environment !== "") {
+      obj.environment = message.environment;
+    }
+    if (message.partner !== "") {
+      obj.partner = message.partner;
+    }
+    if (message.currency !== "") {
+      obj.currency = message.currency;
+    }
+    if (message.amount !== 0) {
+      obj.amount = Math.round(message.amount);
+    }
+    if (message.debitGroup !== "") {
+      obj.debitGroup = message.debitGroup;
+    }
+    if (message.creditGroup !== "") {
+      obj.creditGroup = message.creditGroup;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<PartnerEntry>, I>>(base?: I): PartnerEntry {
+    return PartnerEntry.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<PartnerEntry>, I>>(object: I): PartnerEntry {
+    const message = createBasePartnerEntry();
+    message.referenceId = object.referenceId ?? "";
+    message.environment = object.environment ?? "";
+    message.partner = object.partner ?? "";
+    message.currency = object.currency ?? "";
+    message.amount = object.amount ?? 0;
+    message.debitGroup = object.debitGroup ?? "";
+    message.creditGroup = object.creditGroup ?? "";
+    return message;
+  },
+};
+
+function createBaseRecordPartnerEntriesRequest(): RecordPartnerEntriesRequest {
+  return { entries: [] };
+}
+
+export const RecordPartnerEntriesRequest: MessageFns<RecordPartnerEntriesRequest> = {
+  encode(message: RecordPartnerEntriesRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    for (const v of message.entries) {
+      PartnerEntry.encode(v!, writer.uint32(10).fork()).join();
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): RecordPartnerEntriesRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseRecordPartnerEntriesRequest();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.entries.push(PartnerEntry.decode(reader, reader.uint32()));
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): RecordPartnerEntriesRequest {
+    return {
+      entries: globalThis.Array.isArray(object?.entries)
+        ? object.entries.map((e: any) => PartnerEntry.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: RecordPartnerEntriesRequest): unknown {
+    const obj: any = {};
+    if (message.entries?.length) {
+      obj.entries = message.entries.map((e) => PartnerEntry.toJSON(e));
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<RecordPartnerEntriesRequest>, I>>(base?: I): RecordPartnerEntriesRequest {
+    return RecordPartnerEntriesRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<RecordPartnerEntriesRequest>, I>>(object: I): RecordPartnerEntriesRequest {
+    const message = createBaseRecordPartnerEntriesRequest();
+    message.entries = object.entries?.map((e) => PartnerEntry.fromPartial(e)) || [];
+    return message;
+  },
+};
+
+function createBaseRecordPartnerEntriesResponse(): RecordPartnerEntriesResponse {
+  return {};
+}
+
+export const RecordPartnerEntriesResponse: MessageFns<RecordPartnerEntriesResponse> = {
+  encode(_: RecordPartnerEntriesResponse, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): RecordPartnerEntriesResponse {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseRecordPartnerEntriesResponse();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(_: any): RecordPartnerEntriesResponse {
+    return {};
+  },
+
+  toJSON(_: RecordPartnerEntriesResponse): unknown {
+    const obj: any = {};
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<RecordPartnerEntriesResponse>, I>>(base?: I): RecordPartnerEntriesResponse {
+    return RecordPartnerEntriesResponse.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<RecordPartnerEntriesResponse>, I>>(_: I): RecordPartnerEntriesResponse {
+    const message = createBaseRecordPartnerEntriesResponse();
+    return message;
+  },
+};
+
+function createBaseGetPartnerBalanceRequest(): GetPartnerBalanceRequest {
+  return { environment: "", partner: "", currency: "" };
+}
+
+export const GetPartnerBalanceRequest: MessageFns<GetPartnerBalanceRequest> = {
+  encode(message: GetPartnerBalanceRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.environment !== "") {
+      writer.uint32(10).string(message.environment);
+    }
+    if (message.partner !== "") {
+      writer.uint32(18).string(message.partner);
+    }
+    if (message.currency !== "") {
+      writer.uint32(26).string(message.currency);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): GetPartnerBalanceRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseGetPartnerBalanceRequest();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.environment = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.partner = reader.string();
+            continue;
+          }
+          case 3: {
+            if (tag !== 26) {
+              break;
+            }
+
+            message.currency = reader.string();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): GetPartnerBalanceRequest {
+    return {
+      environment: isSet(object.environment) ? globalThis.String(object.environment) : "",
+      partner: isSet(object.partner) ? globalThis.String(object.partner) : "",
+      currency: isSet(object.currency) ? globalThis.String(object.currency) : "",
+    };
+  },
+
+  toJSON(message: GetPartnerBalanceRequest): unknown {
+    const obj: any = {};
+    if (message.environment !== "") {
+      obj.environment = message.environment;
+    }
+    if (message.partner !== "") {
+      obj.partner = message.partner;
+    }
+    if (message.currency !== "") {
+      obj.currency = message.currency;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<GetPartnerBalanceRequest>, I>>(base?: I): GetPartnerBalanceRequest {
+    return GetPartnerBalanceRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<GetPartnerBalanceRequest>, I>>(object: I): GetPartnerBalanceRequest {
+    const message = createBaseGetPartnerBalanceRequest();
+    message.environment = object.environment ?? "";
+    message.partner = object.partner ?? "";
+    message.currency = object.currency ?? "";
+    return message;
+  },
+};
+
+function createBaseGetPartnerBalanceResponse(): GetPartnerBalanceResponse {
+  return { balance: 0 };
+}
+
+export const GetPartnerBalanceResponse: MessageFns<GetPartnerBalanceResponse> = {
+  encode(message: GetPartnerBalanceResponse, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.balance !== 0) {
+      writer.uint32(8).int64(message.balance);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): GetPartnerBalanceResponse {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseGetPartnerBalanceResponse();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 8) {
+              break;
+            }
+
+            message.balance = longToNumber(reader.int64());
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): GetPartnerBalanceResponse {
+    return { balance: isSet(object.balance) ? globalThis.Number(object.balance) : 0 };
+  },
+
+  toJSON(message: GetPartnerBalanceResponse): unknown {
+    const obj: any = {};
+    if (message.balance !== 0) {
+      obj.balance = Math.round(message.balance);
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<GetPartnerBalanceResponse>, I>>(base?: I): GetPartnerBalanceResponse {
+    return GetPartnerBalanceResponse.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<GetPartnerBalanceResponse>, I>>(object: I): GetPartnerBalanceResponse {
+    const message = createBaseGetPartnerBalanceResponse();
+    message.balance = object.balance ?? 0;
+    return message;
+  },
+};
+
 export type LedgerServiceService = typeof LedgerServiceService;
 export const LedgerServiceService = {
   recordJournalEntry: {
@@ -2105,6 +5243,86 @@ export const LedgerServiceService = {
       Buffer.from(RecordJournalEntryResponse.encode(value).finish()),
     responseDeserialize: (value: Buffer): RecordJournalEntryResponse => RecordJournalEntryResponse.decode(value),
   },
+  /**
+   * RecordCrossBorderEntry posts a cross-border payment as two entries in one
+   * transaction, each balanced in its own currency, linked through FX_POSITION.
+   */
+  recordCrossBorderEntry: {
+    path: "/ledger.LedgerService/RecordCrossBorderEntry" as const,
+    requestStream: false as const,
+    responseStream: false as const,
+    requestSerialize: (value: RecordCrossBorderEntryRequest): Buffer =>
+      Buffer.from(RecordCrossBorderEntryRequest.encode(value).finish()),
+    requestDeserialize: (value: Buffer): RecordCrossBorderEntryRequest => RecordCrossBorderEntryRequest.decode(value),
+    responseSerialize: (value: RecordCrossBorderEntryResponse): Buffer =>
+      Buffer.from(RecordCrossBorderEntryResponse.encode(value).finish()),
+    responseDeserialize: (value: Buffer): RecordCrossBorderEntryResponse =>
+      RecordCrossBorderEntryResponse.decode(value),
+  },
+  /**
+   * RecordReturn books a cross-border payment going back to its payer after the
+   * payout failed for good. Both steps are idempotent by payment.
+   */
+  recordReturn: {
+    path: "/ledger.LedgerService/RecordReturn" as const,
+    requestStream: false as const,
+    responseStream: false as const,
+    requestSerialize: (value: RecordReturnRequest): Buffer => Buffer.from(RecordReturnRequest.encode(value).finish()),
+    requestDeserialize: (value: Buffer): RecordReturnRequest => RecordReturnRequest.decode(value),
+    responseSerialize: (value: RecordReturnResponse): Buffer =>
+      Buffer.from(RecordReturnResponse.encode(value).finish()),
+    responseDeserialize: (value: Buffer): RecordReturnResponse => RecordReturnResponse.decode(value),
+  },
+  /** ListFxPositions returns the FX_POSITION balance of every currency. */
+  listFxPositions: {
+    path: "/ledger.LedgerService/ListFxPositions" as const,
+    requestStream: false as const,
+    responseStream: false as const,
+    requestSerialize: (value: ListFxPositionsRequest): Buffer =>
+      Buffer.from(ListFxPositionsRequest.encode(value).finish()),
+    requestDeserialize: (value: Buffer): ListFxPositionsRequest => ListFxPositionsRequest.decode(value),
+    responseSerialize: (value: ListFxPositionsResponse): Buffer =>
+      Buffer.from(ListFxPositionsResponse.encode(value).finish()),
+    responseDeserialize: (value: Buffer): ListFxPositionsResponse => ListFxPositionsResponse.decode(value),
+  },
+  /**
+   * RecordFxTrade books a currency exchange that treasury made at a bank. It
+   * brings the positions of both currencies back. Idempotent by trade_id.
+   */
+  recordFxTrade: {
+    path: "/ledger.LedgerService/RecordFxTrade" as const,
+    requestStream: false as const,
+    responseStream: false as const,
+    requestSerialize: (value: RecordFxTradeRequest): Buffer => Buffer.from(RecordFxTradeRequest.encode(value).finish()),
+    requestDeserialize: (value: Buffer): RecordFxTradeRequest => RecordFxTradeRequest.decode(value),
+    responseSerialize: (value: RecordFxTradeResponse): Buffer =>
+      Buffer.from(RecordFxTradeResponse.encode(value).finish()),
+    responseDeserialize: (value: Buffer): RecordFxTradeResponse => RecordFxTradeResponse.decode(value),
+  },
+  /**
+   * ListPayables returns what the platform owes its partners (revenue shares)
+   * and the tax offices.
+   */
+  listPayables: {
+    path: "/ledger.LedgerService/ListPayables" as const,
+    requestStream: false as const,
+    responseStream: false as const,
+    requestSerialize: (value: ListPayablesRequest): Buffer => Buffer.from(ListPayablesRequest.encode(value).finish()),
+    requestDeserialize: (value: Buffer): ListPayablesRequest => ListPayablesRequest.decode(value),
+    responseSerialize: (value: ListPayablesResponse): Buffer =>
+      Buffer.from(ListPayablesResponse.encode(value).finish()),
+    responseDeserialize: (value: Buffer): ListPayablesResponse => ListPayablesResponse.decode(value),
+  },
+  /** PayPayable books a bank payment of such a debt. Idempotent by payment_id. */
+  payPayable: {
+    path: "/ledger.LedgerService/PayPayable" as const,
+    requestStream: false as const,
+    responseStream: false as const,
+    requestSerialize: (value: PayPayableRequest): Buffer => Buffer.from(PayPayableRequest.encode(value).finish()),
+    requestDeserialize: (value: Buffer): PayPayableRequest => PayPayableRequest.decode(value),
+    responseSerialize: (value: PayPayableResponse): Buffer => Buffer.from(PayPayableResponse.encode(value).finish()),
+    responseDeserialize: (value: Buffer): PayPayableResponse => PayPayableResponse.decode(value),
+  },
   getLedgerEntriesByReferences: {
     path: "/ledger.LedgerService/GetLedgerEntriesByReferences" as const,
     requestStream: false as const,
@@ -2115,6 +5333,29 @@ export const LedgerServiceService = {
     responseSerialize: (value: GetLedgerEntriesResponse): Buffer =>
       Buffer.from(GetLedgerEntriesResponse.encode(value).finish()),
     responseDeserialize: (value: Buffer): GetLedgerEntriesResponse => GetLedgerEntriesResponse.decode(value),
+  },
+  /** Books what partners' statements say, for reconciliation-service. */
+  recordPartnerEntries: {
+    path: "/ledger.LedgerService/RecordPartnerEntries" as const,
+    requestStream: false as const,
+    responseStream: false as const,
+    requestSerialize: (value: RecordPartnerEntriesRequest): Buffer =>
+      Buffer.from(RecordPartnerEntriesRequest.encode(value).finish()),
+    requestDeserialize: (value: Buffer): RecordPartnerEntriesRequest => RecordPartnerEntriesRequest.decode(value),
+    responseSerialize: (value: RecordPartnerEntriesResponse): Buffer =>
+      Buffer.from(RecordPartnerEntriesResponse.encode(value).finish()),
+    responseDeserialize: (value: Buffer): RecordPartnerEntriesResponse => RecordPartnerEntriesResponse.decode(value),
+  },
+  getPartnerBalance: {
+    path: "/ledger.LedgerService/GetPartnerBalance" as const,
+    requestStream: false as const,
+    responseStream: false as const,
+    requestSerialize: (value: GetPartnerBalanceRequest): Buffer =>
+      Buffer.from(GetPartnerBalanceRequest.encode(value).finish()),
+    requestDeserialize: (value: Buffer): GetPartnerBalanceRequest => GetPartnerBalanceRequest.decode(value),
+    responseSerialize: (value: GetPartnerBalanceResponse): Buffer =>
+      Buffer.from(GetPartnerBalanceResponse.encode(value).finish()),
+    responseDeserialize: (value: Buffer): GetPartnerBalanceResponse => GetPartnerBalanceResponse.decode(value),
   },
   /** Settlement Financial Operations */
   reserveFunds: {
@@ -2149,6 +5390,35 @@ export const LedgerServiceService = {
       Buffer.from(CompleteSettlementResponse.encode(value).finish()),
     responseDeserialize: (value: Buffer): CompleteSettlementResponse => CompleteSettlementResponse.decode(value),
   },
+  /**
+   * GetMerchantStatement sums a merchant's ledger for a period, for settlement
+   * calculations and statements (settlement-service only).
+   */
+  getMerchantStatement: {
+    path: "/ledger.LedgerService/GetMerchantStatement" as const,
+    requestStream: false as const,
+    responseStream: false as const,
+    requestSerialize: (value: GetMerchantStatementRequest): Buffer =>
+      Buffer.from(GetMerchantStatementRequest.encode(value).finish()),
+    requestDeserialize: (value: Buffer): GetMerchantStatementRequest => GetMerchantStatementRequest.decode(value),
+    responseSerialize: (value: GetMerchantStatementResponse): Buffer =>
+      Buffer.from(GetMerchantStatementResponse.encode(value).finish()),
+    responseDeserialize: (value: Buffer): GetMerchantStatementResponse => GetMerchantStatementResponse.decode(value),
+  },
+  /** Merchant Account Management */
+  getOrCreateMerchantAccount: {
+    path: "/ledger.LedgerService/GetOrCreateMerchantAccount" as const,
+    requestStream: false as const,
+    responseStream: false as const,
+    requestSerialize: (value: GetOrCreateMerchantAccountRequest): Buffer =>
+      Buffer.from(GetOrCreateMerchantAccountRequest.encode(value).finish()),
+    requestDeserialize: (value: Buffer): GetOrCreateMerchantAccountRequest =>
+      GetOrCreateMerchantAccountRequest.decode(value),
+    responseSerialize: (value: GetOrCreateMerchantAccountResponse): Buffer =>
+      Buffer.from(GetOrCreateMerchantAccountResponse.encode(value).finish()),
+    responseDeserialize: (value: Buffer): GetOrCreateMerchantAccountResponse =>
+      GetOrCreateMerchantAccountResponse.decode(value),
+  },
   /** BFF Read APIs — caller MUST provide valid RequestContext with merchant_id */
   getLedgerBalances: {
     path: "/ledger.LedgerService/GetLedgerBalances" as const,
@@ -2178,11 +5448,45 @@ export const LedgerServiceService = {
 
 export interface LedgerServiceServer extends UntypedServiceImplementation {
   recordJournalEntry: handleUnaryCall<RecordJournalEntryRequest, RecordJournalEntryResponse>;
+  /**
+   * RecordCrossBorderEntry posts a cross-border payment as two entries in one
+   * transaction, each balanced in its own currency, linked through FX_POSITION.
+   */
+  recordCrossBorderEntry: handleUnaryCall<RecordCrossBorderEntryRequest, RecordCrossBorderEntryResponse>;
+  /**
+   * RecordReturn books a cross-border payment going back to its payer after the
+   * payout failed for good. Both steps are idempotent by payment.
+   */
+  recordReturn: handleUnaryCall<RecordReturnRequest, RecordReturnResponse>;
+  /** ListFxPositions returns the FX_POSITION balance of every currency. */
+  listFxPositions: handleUnaryCall<ListFxPositionsRequest, ListFxPositionsResponse>;
+  /**
+   * RecordFxTrade books a currency exchange that treasury made at a bank. It
+   * brings the positions of both currencies back. Idempotent by trade_id.
+   */
+  recordFxTrade: handleUnaryCall<RecordFxTradeRequest, RecordFxTradeResponse>;
+  /**
+   * ListPayables returns what the platform owes its partners (revenue shares)
+   * and the tax offices.
+   */
+  listPayables: handleUnaryCall<ListPayablesRequest, ListPayablesResponse>;
+  /** PayPayable books a bank payment of such a debt. Idempotent by payment_id. */
+  payPayable: handleUnaryCall<PayPayableRequest, PayPayableResponse>;
   getLedgerEntriesByReferences: handleUnaryCall<GetLedgerEntriesRequest, GetLedgerEntriesResponse>;
+  /** Books what partners' statements say, for reconciliation-service. */
+  recordPartnerEntries: handleUnaryCall<RecordPartnerEntriesRequest, RecordPartnerEntriesResponse>;
+  getPartnerBalance: handleUnaryCall<GetPartnerBalanceRequest, GetPartnerBalanceResponse>;
   /** Settlement Financial Operations */
   reserveFunds: handleUnaryCall<ReserveFundsRequest, ReserveFundsResponse>;
   releaseReservedFunds: handleUnaryCall<ReleaseReservedFundsRequest, ReleaseReservedFundsResponse>;
   completeSettlement: handleUnaryCall<CompleteSettlementRequest, CompleteSettlementResponse>;
+  /**
+   * GetMerchantStatement sums a merchant's ledger for a period, for settlement
+   * calculations and statements (settlement-service only).
+   */
+  getMerchantStatement: handleUnaryCall<GetMerchantStatementRequest, GetMerchantStatementResponse>;
+  /** Merchant Account Management */
+  getOrCreateMerchantAccount: handleUnaryCall<GetOrCreateMerchantAccountRequest, GetOrCreateMerchantAccountResponse>;
   /** BFF Read APIs — caller MUST provide valid RequestContext with merchant_id */
   getLedgerBalances: handleUnaryCall<GetLedgerBalancesRequest, GetLedgerBalancesResponse>;
   getLedgerEntriesPaginated: handleUnaryCall<GetLedgerEntriesPaginatedRequest, GetLedgerEntriesPaginatedResponse>;
@@ -2204,6 +5508,114 @@ export interface LedgerServiceClient extends Client {
     options: Partial<CallOptions>,
     callback: (error: ServiceError | null, response: RecordJournalEntryResponse) => void,
   ): ClientUnaryCall;
+  /**
+   * RecordCrossBorderEntry posts a cross-border payment as two entries in one
+   * transaction, each balanced in its own currency, linked through FX_POSITION.
+   */
+  recordCrossBorderEntry(
+    request: RecordCrossBorderEntryRequest,
+    callback: (error: ServiceError | null, response: RecordCrossBorderEntryResponse) => void,
+  ): ClientUnaryCall;
+  recordCrossBorderEntry(
+    request: RecordCrossBorderEntryRequest,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: RecordCrossBorderEntryResponse) => void,
+  ): ClientUnaryCall;
+  recordCrossBorderEntry(
+    request: RecordCrossBorderEntryRequest,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: RecordCrossBorderEntryResponse) => void,
+  ): ClientUnaryCall;
+  /**
+   * RecordReturn books a cross-border payment going back to its payer after the
+   * payout failed for good. Both steps are idempotent by payment.
+   */
+  recordReturn(
+    request: RecordReturnRequest,
+    callback: (error: ServiceError | null, response: RecordReturnResponse) => void,
+  ): ClientUnaryCall;
+  recordReturn(
+    request: RecordReturnRequest,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: RecordReturnResponse) => void,
+  ): ClientUnaryCall;
+  recordReturn(
+    request: RecordReturnRequest,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: RecordReturnResponse) => void,
+  ): ClientUnaryCall;
+  /** ListFxPositions returns the FX_POSITION balance of every currency. */
+  listFxPositions(
+    request: ListFxPositionsRequest,
+    callback: (error: ServiceError | null, response: ListFxPositionsResponse) => void,
+  ): ClientUnaryCall;
+  listFxPositions(
+    request: ListFxPositionsRequest,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: ListFxPositionsResponse) => void,
+  ): ClientUnaryCall;
+  listFxPositions(
+    request: ListFxPositionsRequest,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: ListFxPositionsResponse) => void,
+  ): ClientUnaryCall;
+  /**
+   * RecordFxTrade books a currency exchange that treasury made at a bank. It
+   * brings the positions of both currencies back. Idempotent by trade_id.
+   */
+  recordFxTrade(
+    request: RecordFxTradeRequest,
+    callback: (error: ServiceError | null, response: RecordFxTradeResponse) => void,
+  ): ClientUnaryCall;
+  recordFxTrade(
+    request: RecordFxTradeRequest,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: RecordFxTradeResponse) => void,
+  ): ClientUnaryCall;
+  recordFxTrade(
+    request: RecordFxTradeRequest,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: RecordFxTradeResponse) => void,
+  ): ClientUnaryCall;
+  /**
+   * ListPayables returns what the platform owes its partners (revenue shares)
+   * and the tax offices.
+   */
+  listPayables(
+    request: ListPayablesRequest,
+    callback: (error: ServiceError | null, response: ListPayablesResponse) => void,
+  ): ClientUnaryCall;
+  listPayables(
+    request: ListPayablesRequest,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: ListPayablesResponse) => void,
+  ): ClientUnaryCall;
+  listPayables(
+    request: ListPayablesRequest,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: ListPayablesResponse) => void,
+  ): ClientUnaryCall;
+  /** PayPayable books a bank payment of such a debt. Idempotent by payment_id. */
+  payPayable(
+    request: PayPayableRequest,
+    callback: (error: ServiceError | null, response: PayPayableResponse) => void,
+  ): ClientUnaryCall;
+  payPayable(
+    request: PayPayableRequest,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: PayPayableResponse) => void,
+  ): ClientUnaryCall;
+  payPayable(
+    request: PayPayableRequest,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: PayPayableResponse) => void,
+  ): ClientUnaryCall;
   getLedgerEntriesByReferences(
     request: GetLedgerEntriesRequest,
     callback: (error: ServiceError | null, response: GetLedgerEntriesResponse) => void,
@@ -2218,6 +5630,37 @@ export interface LedgerServiceClient extends Client {
     metadata: Metadata,
     options: Partial<CallOptions>,
     callback: (error: ServiceError | null, response: GetLedgerEntriesResponse) => void,
+  ): ClientUnaryCall;
+  /** Books what partners' statements say, for reconciliation-service. */
+  recordPartnerEntries(
+    request: RecordPartnerEntriesRequest,
+    callback: (error: ServiceError | null, response: RecordPartnerEntriesResponse) => void,
+  ): ClientUnaryCall;
+  recordPartnerEntries(
+    request: RecordPartnerEntriesRequest,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: RecordPartnerEntriesResponse) => void,
+  ): ClientUnaryCall;
+  recordPartnerEntries(
+    request: RecordPartnerEntriesRequest,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: RecordPartnerEntriesResponse) => void,
+  ): ClientUnaryCall;
+  getPartnerBalance(
+    request: GetPartnerBalanceRequest,
+    callback: (error: ServiceError | null, response: GetPartnerBalanceResponse) => void,
+  ): ClientUnaryCall;
+  getPartnerBalance(
+    request: GetPartnerBalanceRequest,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: GetPartnerBalanceResponse) => void,
+  ): ClientUnaryCall;
+  getPartnerBalance(
+    request: GetPartnerBalanceRequest,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: GetPartnerBalanceResponse) => void,
   ): ClientUnaryCall;
   /** Settlement Financial Operations */
   reserveFunds(
@@ -2264,6 +5707,41 @@ export interface LedgerServiceClient extends Client {
     metadata: Metadata,
     options: Partial<CallOptions>,
     callback: (error: ServiceError | null, response: CompleteSettlementResponse) => void,
+  ): ClientUnaryCall;
+  /**
+   * GetMerchantStatement sums a merchant's ledger for a period, for settlement
+   * calculations and statements (settlement-service only).
+   */
+  getMerchantStatement(
+    request: GetMerchantStatementRequest,
+    callback: (error: ServiceError | null, response: GetMerchantStatementResponse) => void,
+  ): ClientUnaryCall;
+  getMerchantStatement(
+    request: GetMerchantStatementRequest,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: GetMerchantStatementResponse) => void,
+  ): ClientUnaryCall;
+  getMerchantStatement(
+    request: GetMerchantStatementRequest,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: GetMerchantStatementResponse) => void,
+  ): ClientUnaryCall;
+  /** Merchant Account Management */
+  getOrCreateMerchantAccount(
+    request: GetOrCreateMerchantAccountRequest,
+    callback: (error: ServiceError | null, response: GetOrCreateMerchantAccountResponse) => void,
+  ): ClientUnaryCall;
+  getOrCreateMerchantAccount(
+    request: GetOrCreateMerchantAccountRequest,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: GetOrCreateMerchantAccountResponse) => void,
+  ): ClientUnaryCall;
+  getOrCreateMerchantAccount(
+    request: GetOrCreateMerchantAccountRequest,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: GetOrCreateMerchantAccountResponse) => void,
   ): ClientUnaryCall;
   /** BFF Read APIs — caller MUST provide valid RequestContext with merchant_id */
   getLedgerBalances(

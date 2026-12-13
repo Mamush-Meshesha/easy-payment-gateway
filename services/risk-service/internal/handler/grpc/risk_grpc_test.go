@@ -11,21 +11,29 @@ import (
 	"google.golang.org/grpc"
 )
 
-// Mock RiskService
-type MockRiskService struct{}
+// Mock RiskService. action is what the rules engine decides (default ALLOW).
+type MockRiskService struct{ action domain.RiskAction }
 
 func (m *MockRiskService) CheckRisk(ctx context.Context, req *domain.CheckRiskRequest) (*domain.CheckRiskResponse, error) {
+	action := m.action
+	if action == "" {
+		action = domain.ActionAllow
+	}
 	return &domain.CheckRiskResponse{
 		DecisionID: uuid.New(),
-		Action:     domain.ActionAllow,
-		Reason:     "Default Allow from Basic Rules",
+		Action:     action,
+		Reason:     "rules decision",
 	}, nil
 }
 func (m *MockRiskService) CreateRule(ctx context.Context, rule *domain.RiskRule) error { return nil }
 func (m *MockRiskService) GetActiveRules(ctx context.Context) ([]domain.RiskRule, error) {
 	return nil, nil
 }
-func (m *MockRiskService) GetAnalytics(ctx context.Context) (interface{}, error) {
+func (m *MockRiskService) ListRules(ctx context.Context) ([]domain.RiskRule, error) { return nil, nil }
+func (m *MockRiskService) SetRuleActive(ctx context.Context, id uuid.UUID, active bool, actor string) (*domain.RiskRule, error) {
+	return nil, nil
+}
+func (m *MockRiskService) ListDecisions(ctx context.Context, q domain.DecisionQuery) (*domain.DecisionPage, error) {
 	return nil, nil
 }
 func (m *MockRiskService) RecordDecision(ctx context.Context, decision *domain.RiskDecision) error {
@@ -91,5 +99,26 @@ func TestRiskGrpcServer_CheckRisk_MLIntegration(t *testing.T) {
 				t.Errorf("expected requires3DS=%v, got %v", tt.expected3DS, res.Requires_3Ds)
 			}
 		})
+	}
+}
+
+// The ML score may escalate a decision but never soften one the rules made.
+func TestRiskGrpcServer_MLNeverSoftensRules(t *testing.T) {
+	req := &pb.CheckRiskRequest{PaymentId: uuid.New().String(), MerchantId: uuid.New().String(), Amount: 50000, Currency: "ETB"}
+	for _, rules := range []domain.RiskAction{domain.ActionBlock, domain.ActionReview} {
+		server := NewRiskGrpcServer(&MockRiskService{action: rules}, &MockMLClient{score: 0.5})
+		res, err := server.CheckRisk(context.Background(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Action != string(rules) {
+			t.Errorf("rules said %s, ML 0.5 turned it into %s", rules, res.Action)
+		}
+	}
+
+	// No ML client configured: the rules decision stands.
+	res, err := NewRiskGrpcServer(&MockRiskService{}, nil).CheckRisk(context.Background(), req)
+	if err != nil || res.Action != "ALLOW" {
+		t.Errorf("without ML: action=%s err=%v, want ALLOW", res.Action, err)
 	}
 }

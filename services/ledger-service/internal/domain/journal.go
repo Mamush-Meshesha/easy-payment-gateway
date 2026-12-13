@@ -32,4 +32,11 @@ type JournalLine struct {
 	Direction      JournalDirection `json:"direction" gorm:"type:varchar(10);not null"`
 	Amount         int64            `json:"amount" gorm:"not null"` // MUST be > 0
 	CreatedAt      time.Time        `json:"createdAt" gorm:"primaryKey;autoCreateTime"`
+	// SystemGroup, when set, names a system account group; the repository
+	// resolves it to the account for the entry's currency and environment.
+	SystemGroup string `json:"-" gorm:"-"`
+	// Holder names whose account in SystemGroup it is, for a group with holders.
+	Holder string `json:"-" gorm:"-"`
+	// NoOverdraft refuses the entry when the account holds less than Amount.
+	NoOverdraft bool `json:"-" gorm:"-"`
 }

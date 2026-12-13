@@ -1,0 +1,147 @@
+name: CI
+
+# Every test suite in the repo. Runs on pull requests and is called by
+# ecs-deploy.yml before anything is built or deployed, so a red suite blocks
+# both the merge (once branch protection requires the "CI" checks) and the deploy.
+
+on:
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 2 * * *' # every night: the sandbox schemes, the bank schemas and everything else
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  discover:
+    name: Discover modules
+    runs-on: ubuntu-latest
+    outputs:
+      go: ${{ steps.find.outputs.go }}
+      node: ${{ steps.find.outputs.node }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: find
+        run: |
+          go=$(find packages services -name go.mod -not -path '*/node_modules/*' -printf '%h\n' | sort | jq -Rsc 'split("\n") | map(select(length > 0))')
+          node=$(for f in services/*/package.json; do
+                   d=$(dirname "$f")
+                   jq -e '.scripts.test' "$f" >/dev/null && echo "$d"
+                 done | jq -Rsc 'split("\n") | map(select(length > 0))')
+          echo "go=$go" >> "$GITHUB_OUTPUT"
+          echo "node=$node" >> "$GITHUB_OUTPUT"
+
+  go:
+    name: Go ${{ matrix.module }}
+    needs: discover
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        module: ${{ fromJson(needs.discover.outputs.go) }}
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: payment_gateway
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Throwaway CI database; integration tests skip when it is unreachable.
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5433/payment_gateway?sslmode=disable
+      # Bank messages must be checked against the official schemas (packages/go-iso20022/xsd).
+      REQUIRE_XSD: "true"
+    defaults:
+      run:
+        working-directory: ${{ matrix.module }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: ${{ matrix.module }}/go.mod
+          cache-dependency-path: ${{ matrix.module }}/go.sum
+      - name: go mod verify
+        run: go mod verify
+      - name: go vet
+        run: go vet ./...
+      - name: xmllint
+        if: endsWith(matrix.module, 'go-iso20022')
+        run: sudo apt-get update -q && sudo apt-get install -yq libxml2-utils
+      - name: go test, with the coverage it must keep
+        working-directory: .
+        run: scripts/ci/go-coverage.sh ${{ matrix.module }}
+
+  node:
+    name: Node ${{ matrix.service }}
+    needs: discover
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJson(needs.discover.outputs.node) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Install workspace
+        run: npm ci
+      - name: Prisma generate
+        working-directory: ${{ matrix.service }}
+        run: if [ -f prisma/schema.prisma ]; then npx prisma generate; fi
+      - name: Type check (build)
+        working-directory: ${{ matrix.service }}
+        run: npm run build
+      - name: Test
+        working-directory: ${{ matrix.service }}
+        env:
+          CI: 'true'
+        run: npm test -- --forceExit --coverage --coverageReporters=text-summary
+
+  sdk:
+    name: Node SDK
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sdks/node
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: sdks/node/package-lock.json
+      - run: npm ci
+      - run: npm test
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build

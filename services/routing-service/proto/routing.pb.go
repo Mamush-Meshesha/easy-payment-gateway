@@ -21,6 +21,2822 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// One scheme in one currency; code and currency identify it. A scheme used in
+// two currencies has two rows, because limits and rails differ.
+type Scheme struct {
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	Code                string                 `protobuf:"bytes,1,opt,name=code,proto3" json:"code,omitempty"`         // ends with the country, e.g. mtn_momo_gh
+	Currency            string                 `protobuf:"bytes,2,opt,name=currency,proto3" json:"currency,omitempty"` // ISO 4217
+	Country             string                 `protobuf:"bytes,3,opt,name=country,proto3" json:"country,omitempty"`   // ISO 3166-1 alpha-2
+	Type                string                 `protobuf:"bytes,4,opt,name=type,proto3" json:"type,omitempty"`         // MOBILE_MONEY | BANK | CARD
+	Name                string                 `protobuf:"bytes,5,opt,name=name,proto3" json:"name,omitempty"`
+	Capabilities        []string               `protobuf:"bytes,6,rep,name=capabilities,proto3" json:"capabilities,omitempty"`             // COLLECT | PAYOUT | REFUND | QUERY | NAME_CHECK
+	MinAmount           int64                  `protobuf:"varint,7,opt,name=min_amount,json=minAmount,proto3" json:"min_amount,omitempty"` // per payment, minor units; 0 = none
+	MaxAmount           int64                  `protobuf:"varint,8,opt,name=max_amount,json=maxAmount,proto3" json:"max_amount,omitempty"`
+	CutOff              string                 `protobuf:"bytes,9,opt,name=cut_off,json=cutOff,proto3" json:"cut_off,omitempty"` // HH:MM in the country's time zone; "" = none
+	Enabled             bool                   `protobuf:"varint,10,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	Rails               []*SchemeRail          `protobuf:"bytes,11,rep,name=rails,proto3" json:"rails,omitempty"`                                                           // best first
+	Version             int64                  `protobuf:"varint,12,opt,name=version,proto3" json:"version,omitempty"`                                                      // send back unchanged; 0 creates
+	UpdatedBy           string                 `protobuf:"bytes,13,opt,name=updated_by,json=updatedBy,proto3" json:"updated_by,omitempty"`                                  // output only; empty for seeded rows
+	UpdatedAt           string                 `protobuf:"bytes,14,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`                                  // output only, RFC 3339
+	DisputeResponseDays int32                  `protobuf:"varint,15,opt,name=dispute_response_days,json=disputeResponseDays,proto3" json:"dispute_response_days,omitempty"` // how long a merchant has to answer a dispute; 0 = leave as it is
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *Scheme) Reset() {
+	*x = Scheme{}
+	mi := &file_routing_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Scheme) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Scheme) ProtoMessage() {}
+
+func (x *Scheme) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Scheme.ProtoReflect.Descriptor instead.
+func (*Scheme) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *Scheme) GetCode() string {
+	if x != nil {
+		return x.Code
+	}
+	return ""
+}
+
+func (x *Scheme) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *Scheme) GetCountry() string {
+	if x != nil {
+		return x.Country
+	}
+	return ""
+}
+
+func (x *Scheme) GetType() string {
+	if x != nil {
+		return x.Type
+	}
+	return ""
+}
+
+func (x *Scheme) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *Scheme) GetCapabilities() []string {
+	if x != nil {
+		return x.Capabilities
+	}
+	return nil
+}
+
+func (x *Scheme) GetMinAmount() int64 {
+	if x != nil {
+		return x.MinAmount
+	}
+	return 0
+}
+
+func (x *Scheme) GetMaxAmount() int64 {
+	if x != nil {
+		return x.MaxAmount
+	}
+	return 0
+}
+
+func (x *Scheme) GetCutOff() string {
+	if x != nil {
+		return x.CutOff
+	}
+	return ""
+}
+
+func (x *Scheme) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+func (x *Scheme) GetRails() []*SchemeRail {
+	if x != nil {
+		return x.Rails
+	}
+	return nil
+}
+
+func (x *Scheme) GetVersion() int64 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
+func (x *Scheme) GetUpdatedBy() string {
+	if x != nil {
+		return x.UpdatedBy
+	}
+	return ""
+}
+
+func (x *Scheme) GetUpdatedAt() string {
+	if x != nil {
+		return x.UpdatedAt
+	}
+	return ""
+}
+
+func (x *Scheme) GetDisputeResponseDays() int32 {
+	if x != nil {
+		return x.DisputeResponseDays
+	}
+	return 0
+}
+
+type SchemeRail struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Rail          string                 `protobuf:"bytes,1,opt,name=rail,proto3" json:"rail,omitempty"`                 // provider code
+	Capabilities  []string               `protobuf:"bytes,2,rep,name=capabilities,proto3" json:"capabilities,omitempty"` // what this rail can do; part of the scheme's
+	Enabled       bool                   `protobuf:"varint,3,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	CertifiedAt   string                 `protobuf:"bytes,4,opt,name=certified_at,json=certifiedAt,proto3" json:"certified_at,omitempty"` // output only: passed the conformance kit; "" = not certified
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SchemeRail) Reset() {
+	*x = SchemeRail{}
+	mi := &file_routing_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SchemeRail) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SchemeRail) ProtoMessage() {}
+
+func (x *SchemeRail) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SchemeRail.ProtoReflect.Descriptor instead.
+func (*SchemeRail) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *SchemeRail) GetRail() string {
+	if x != nil {
+		return x.Rail
+	}
+	return ""
+}
+
+func (x *SchemeRail) GetCapabilities() []string {
+	if x != nil {
+		return x.Capabilities
+	}
+	return nil
+}
+
+func (x *SchemeRail) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+func (x *SchemeRail) GetCertifiedAt() string {
+	if x != nil {
+		return x.CertifiedAt
+	}
+	return ""
+}
+
+type GetDisputeRulesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Method        string                 `protobuf:"bytes,1,opt,name=method,proto3" json:"method,omitempty"` // as in ResolveRailsRequest
+	ProviderId    string                 `protobuf:"bytes,2,opt,name=provider_id,json=providerId,proto3" json:"provider_id,omitempty"`
+	Country       string                 `protobuf:"bytes,3,opt,name=country,proto3" json:"country,omitempty"` // of the payer
+	Currency      string                 `protobuf:"bytes,4,opt,name=currency,proto3" json:"currency,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetDisputeRulesRequest) Reset() {
+	*x = GetDisputeRulesRequest{}
+	mi := &file_routing_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetDisputeRulesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetDisputeRulesRequest) ProtoMessage() {}
+
+func (x *GetDisputeRulesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetDisputeRulesRequest.ProtoReflect.Descriptor instead.
+func (*GetDisputeRulesRequest) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *GetDisputeRulesRequest) GetMethod() string {
+	if x != nil {
+		return x.Method
+	}
+	return ""
+}
+
+func (x *GetDisputeRulesRequest) GetProviderId() string {
+	if x != nil {
+		return x.ProviderId
+	}
+	return ""
+}
+
+func (x *GetDisputeRulesRequest) GetCountry() string {
+	if x != nil {
+		return x.Country
+	}
+	return ""
+}
+
+func (x *GetDisputeRulesRequest) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+// NOT_FOUND: no single scheme of the catalog collected the payment.
+type GetDisputeRulesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Scheme        string                 `protobuf:"bytes,1,opt,name=scheme,proto3" json:"scheme,omitempty"`
+	ResponseDays  int32                  `protobuf:"varint,2,opt,name=response_days,json=responseDays,proto3" json:"response_days,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetDisputeRulesResponse) Reset() {
+	*x = GetDisputeRulesResponse{}
+	mi := &file_routing_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetDisputeRulesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetDisputeRulesResponse) ProtoMessage() {}
+
+func (x *GetDisputeRulesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetDisputeRulesResponse.ProtoReflect.Descriptor instead.
+func (*GetDisputeRulesResponse) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *GetDisputeRulesResponse) GetScheme() string {
+	if x != nil {
+		return x.Scheme
+	}
+	return ""
+}
+
+func (x *GetDisputeRulesResponse) GetResponseDays() int32 {
+	if x != nil {
+		return x.ResponseDays
+	}
+	return 0
+}
+
+type ListSchemesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Country       string                 `protobuf:"bytes,1,opt,name=country,proto3" json:"country,omitempty"` // "" = all
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListSchemesRequest) Reset() {
+	*x = ListSchemesRequest{}
+	mi := &file_routing_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListSchemesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListSchemesRequest) ProtoMessage() {}
+
+func (x *ListSchemesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListSchemesRequest.ProtoReflect.Descriptor instead.
+func (*ListSchemesRequest) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *ListSchemesRequest) GetCountry() string {
+	if x != nil {
+		return x.Country
+	}
+	return ""
+}
+
+type ListSchemesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Schemes       []*Scheme              `protobuf:"bytes,1,rep,name=schemes,proto3" json:"schemes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListSchemesResponse) Reset() {
+	*x = ListSchemesResponse{}
+	mi := &file_routing_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListSchemesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListSchemesResponse) ProtoMessage() {}
+
+func (x *ListSchemesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListSchemesResponse.ProtoReflect.Descriptor instead.
+func (*ListSchemesResponse) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *ListSchemesResponse) GetSchemes() []*Scheme {
+	if x != nil {
+		return x.Schemes
+	}
+	return nil
+}
+
+type SaveSchemeRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Scheme        *Scheme                `protobuf:"bytes,1,opt,name=scheme,proto3" json:"scheme,omitempty"`
+	ActorId       string                 `protobuf:"bytes,2,opt,name=actor_id,json=actorId,proto3" json:"actor_id,omitempty"`
+	Reason        string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SaveSchemeRequest) Reset() {
+	*x = SaveSchemeRequest{}
+	mi := &file_routing_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SaveSchemeRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SaveSchemeRequest) ProtoMessage() {}
+
+func (x *SaveSchemeRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SaveSchemeRequest.ProtoReflect.Descriptor instead.
+func (*SaveSchemeRequest) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *SaveSchemeRequest) GetScheme() *Scheme {
+	if x != nil {
+		return x.Scheme
+	}
+	return nil
+}
+
+func (x *SaveSchemeRequest) GetActorId() string {
+	if x != nil {
+		return x.ActorId
+	}
+	return ""
+}
+
+func (x *SaveSchemeRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+type RecordConformanceRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Code          string                 `protobuf:"bytes,1,opt,name=code,proto3" json:"code,omitempty"`
+	Currency      string                 `protobuf:"bytes,2,opt,name=currency,proto3" json:"currency,omitempty"`
+	Rail          string                 `protobuf:"bytes,3,opt,name=rail,proto3" json:"rail,omitempty"`
+	Capabilities  []string               `protobuf:"bytes,4,rep,name=capabilities,proto3" json:"capabilities,omitempty"` // proven by the run
+	ActorId       string                 `protobuf:"bytes,5,opt,name=actor_id,json=actorId,proto3" json:"actor_id,omitempty"`
+	Reason        string                 `protobuf:"bytes,6,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RecordConformanceRequest) Reset() {
+	*x = RecordConformanceRequest{}
+	mi := &file_routing_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecordConformanceRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecordConformanceRequest) ProtoMessage() {}
+
+func (x *RecordConformanceRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecordConformanceRequest.ProtoReflect.Descriptor instead.
+func (*RecordConformanceRequest) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *RecordConformanceRequest) GetCode() string {
+	if x != nil {
+		return x.Code
+	}
+	return ""
+}
+
+func (x *RecordConformanceRequest) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *RecordConformanceRequest) GetRail() string {
+	if x != nil {
+		return x.Rail
+	}
+	return ""
+}
+
+func (x *RecordConformanceRequest) GetCapabilities() []string {
+	if x != nil {
+		return x.Capabilities
+	}
+	return nil
+}
+
+func (x *RecordConformanceRequest) GetActorId() string {
+	if x != nil {
+		return x.ActorId
+	}
+	return ""
+}
+
+func (x *RecordConformanceRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+type ListSchemeChangesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Code          string                 `protobuf:"bytes,1,opt,name=code,proto3" json:"code,omitempty"`    // "" = all
+	Limit         int32                  `protobuf:"varint,2,opt,name=limit,proto3" json:"limit,omitempty"` // newest first; default 50, at most 200
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListSchemeChangesRequest) Reset() {
+	*x = ListSchemeChangesRequest{}
+	mi := &file_routing_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListSchemeChangesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListSchemeChangesRequest) ProtoMessage() {}
+
+func (x *ListSchemeChangesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListSchemeChangesRequest.ProtoReflect.Descriptor instead.
+func (*ListSchemeChangesRequest) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *ListSchemeChangesRequest) GetCode() string {
+	if x != nil {
+		return x.Code
+	}
+	return ""
+}
+
+func (x *ListSchemeChangesRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+type SchemeChange struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Before        *Scheme                `protobuf:"bytes,2,opt,name=before,proto3" json:"before,omitempty"` // absent when the scheme was created
+	After         *Scheme                `protobuf:"bytes,3,opt,name=after,proto3" json:"after,omitempty"`
+	ActorId       string                 `protobuf:"bytes,4,opt,name=actor_id,json=actorId,proto3" json:"actor_id,omitempty"`
+	Reason        string                 `protobuf:"bytes,5,opt,name=reason,proto3" json:"reason,omitempty"`
+	ChangedAt     string                 `protobuf:"bytes,6,opt,name=changed_at,json=changedAt,proto3" json:"changed_at,omitempty"` // RFC 3339
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SchemeChange) Reset() {
+	*x = SchemeChange{}
+	mi := &file_routing_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SchemeChange) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SchemeChange) ProtoMessage() {}
+
+func (x *SchemeChange) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SchemeChange.ProtoReflect.Descriptor instead.
+func (*SchemeChange) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *SchemeChange) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *SchemeChange) GetBefore() *Scheme {
+	if x != nil {
+		return x.Before
+	}
+	return nil
+}
+
+func (x *SchemeChange) GetAfter() *Scheme {
+	if x != nil {
+		return x.After
+	}
+	return nil
+}
+
+func (x *SchemeChange) GetActorId() string {
+	if x != nil {
+		return x.ActorId
+	}
+	return ""
+}
+
+func (x *SchemeChange) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *SchemeChange) GetChangedAt() string {
+	if x != nil {
+		return x.ChangedAt
+	}
+	return ""
+}
+
+type ListSchemeChangesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Changes       []*SchemeChange        `protobuf:"bytes,1,rep,name=changes,proto3" json:"changes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListSchemeChangesResponse) Reset() {
+	*x = ListSchemeChangesResponse{}
+	mi := &file_routing_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListSchemeChangesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListSchemeChangesResponse) ProtoMessage() {}
+
+func (x *ListSchemeChangesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListSchemeChangesResponse.ProtoReflect.Descriptor instead.
+func (*ListSchemeChangesResponse) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *ListSchemeChangesResponse) GetChanges() []*SchemeChange {
+	if x != nil {
+		return x.Changes
+	}
+	return nil
+}
+
+// iso2, iso3, name, phone_code and timezone are fixed facts; the rest can be
+// changed by an admin. "UNKNOWN" means nobody has reviewed it yet.
+type Country struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	Iso2              string                 `protobuf:"bytes,1,opt,name=iso2,proto3" json:"iso2,omitempty"` // ISO 3166-1
+	Iso3              string                 `protobuf:"bytes,2,opt,name=iso3,proto3" json:"iso3,omitempty"`
+	Name              string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+	PhoneCode         string                 `protobuf:"bytes,4,opt,name=phone_code,json=phoneCode,proto3" json:"phone_code,omitempty"` // calling code without "+"
+	Timezone          string                 `protobuf:"bytes,5,opt,name=timezone,proto3" json:"timezone,omitempty"`                    // IANA name
+	Status            string                 `protobuf:"bytes,6,opt,name=status,proto3" json:"status,omitempty"`                        // DISABLED | TEST_ONLY | LIVE
+	Currencies        []string               `protobuf:"bytes,7,rep,name=currencies,proto3" json:"currencies,omitempty"`                // ISO 4217, primary first
+	Languages         []string               `protobuf:"bytes,8,rep,name=languages,proto3" json:"languages,omitempty"`                  // ISO 639, main first
+	Regulator         string                 `protobuf:"bytes,9,opt,name=regulator,proto3" json:"regulator,omitempty"`
+	PapssStatus       string                 `protobuf:"bytes,10,opt,name=papss_status,json=papssStatus,proto3" json:"papss_status,omitempty"` // UNKNOWN | NONE | ONBOARDING | LIVE
+	FxRegime          string                 `protobuf:"bytes,11,opt,name=fx_regime,json=fxRegime,proto3" json:"fx_regime,omitempty"`          // UNKNOWN | FREE | MANAGED | CONTROLLED
+	FxNotes           string                 `protobuf:"bytes,12,opt,name=fx_notes,json=fxNotes,proto3" json:"fx_notes,omitempty"`
+	RepatriationRules string                 `protobuf:"bytes,13,opt,name=repatriation_rules,json=repatriationRules,proto3" json:"repatriation_rules,omitempty"`
+	LicenceRoute      string                 `protobuf:"bytes,14,opt,name=licence_route,json=licenceRoute,proto3" json:"licence_route,omitempty"`    // UNKNOWN | PARTNER | OWN | SPONSOR_BANK
+	Licensee          string                 `protobuf:"bytes,15,opt,name=licensee,proto3" json:"licensee,omitempty"`                                // who holds the licence
+	DataResidency     string                 `protobuf:"bytes,16,opt,name=data_residency,json=dataResidency,proto3" json:"data_residency,omitempty"` // UNKNOWN | NONE | IN_COUNTRY | REGION
+	Version           int64                  `protobuf:"varint,17,opt,name=version,proto3" json:"version,omitempty"`                                 // send back unchanged on update
+	UpdatedBy         string                 `protobuf:"bytes,18,opt,name=updated_by,json=updatedBy,proto3" json:"updated_by,omitempty"`             // output only; empty for seeded rows
+	UpdatedAt         string                 `protobuf:"bytes,19,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`             // output only, RFC 3339
+	// Where the law wants the official rate on a quote: the name of the fx-service
+	// source that publishes it, e.g. nbe. Empty = not required.
+	OfficialRateSource string     `protobuf:"bytes,20,opt,name=official_rate_source,json=officialRateSource,proto3" json:"official_rate_source,omitempty"`
+	BusinessDays       []string   `protobuf:"bytes,21,rep,name=business_days,json=businessDays,proto3" json:"business_days,omitempty"` // the days banks work: MON, TUE, …
+	Holidays           []*Holiday `protobuf:"bytes,22,rep,name=holidays,proto3" json:"holidays,omitempty"`                             // by date
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *Country) Reset() {
+	*x = Country{}
+	mi := &file_routing_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Country) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Country) ProtoMessage() {}
+
+func (x *Country) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Country.ProtoReflect.Descriptor instead.
+func (*Country) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *Country) GetIso2() string {
+	if x != nil {
+		return x.Iso2
+	}
+	return ""
+}
+
+func (x *Country) GetIso3() string {
+	if x != nil {
+		return x.Iso3
+	}
+	return ""
+}
+
+func (x *Country) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *Country) GetPhoneCode() string {
+	if x != nil {
+		return x.PhoneCode
+	}
+	return ""
+}
+
+func (x *Country) GetTimezone() string {
+	if x != nil {
+		return x.Timezone
+	}
+	return ""
+}
+
+func (x *Country) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *Country) GetCurrencies() []string {
+	if x != nil {
+		return x.Currencies
+	}
+	return nil
+}
+
+func (x *Country) GetLanguages() []string {
+	if x != nil {
+		return x.Languages
+	}
+	return nil
+}
+
+func (x *Country) GetRegulator() string {
+	if x != nil {
+		return x.Regulator
+	}
+	return ""
+}
+
+func (x *Country) GetPapssStatus() string {
+	if x != nil {
+		return x.PapssStatus
+	}
+	return ""
+}
+
+func (x *Country) GetFxRegime() string {
+	if x != nil {
+		return x.FxRegime
+	}
+	return ""
+}
+
+func (x *Country) GetFxNotes() string {
+	if x != nil {
+		return x.FxNotes
+	}
+	return ""
+}
+
+func (x *Country) GetRepatriationRules() string {
+	if x != nil {
+		return x.RepatriationRules
+	}
+	return ""
+}
+
+func (x *Country) GetLicenceRoute() string {
+	if x != nil {
+		return x.LicenceRoute
+	}
+	return ""
+}
+
+func (x *Country) GetLicensee() string {
+	if x != nil {
+		return x.Licensee
+	}
+	return ""
+}
+
+func (x *Country) GetDataResidency() string {
+	if x != nil {
+		return x.DataResidency
+	}
+	return ""
+}
+
+func (x *Country) GetVersion() int64 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
+func (x *Country) GetUpdatedBy() string {
+	if x != nil {
+		return x.UpdatedBy
+	}
+	return ""
+}
+
+func (x *Country) GetUpdatedAt() string {
+	if x != nil {
+		return x.UpdatedAt
+	}
+	return ""
+}
+
+func (x *Country) GetOfficialRateSource() string {
+	if x != nil {
+		return x.OfficialRateSource
+	}
+	return ""
+}
+
+func (x *Country) GetBusinessDays() []string {
+	if x != nil {
+		return x.BusinessDays
+	}
+	return nil
+}
+
+func (x *Country) GetHolidays() []*Holiday {
+	if x != nil {
+		return x.Holidays
+	}
+	return nil
+}
+
+// A day on which a country's banks are closed.
+type Holiday struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Date          string                 `protobuf:"bytes,1,opt,name=date,proto3" json:"date,omitempty"` // YYYY-MM-DD, in the country
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Holiday) Reset() {
+	*x = Holiday{}
+	mi := &file_routing_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Holiday) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Holiday) ProtoMessage() {}
+
+func (x *Holiday) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Holiday.ProtoReflect.Descriptor instead.
+func (*Holiday) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *Holiday) GetDate() string {
+	if x != nil {
+		return x.Date
+	}
+	return ""
+}
+
+func (x *Holiday) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+type ListCountriesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListCountriesRequest) Reset() {
+	*x = ListCountriesRequest{}
+	mi := &file_routing_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListCountriesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListCountriesRequest) ProtoMessage() {}
+
+func (x *ListCountriesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListCountriesRequest.ProtoReflect.Descriptor instead.
+func (*ListCountriesRequest) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{13}
+}
+
+type ListCountriesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Countries     []*Country             `protobuf:"bytes,1,rep,name=countries,proto3" json:"countries,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListCountriesResponse) Reset() {
+	*x = ListCountriesResponse{}
+	mi := &file_routing_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListCountriesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListCountriesResponse) ProtoMessage() {}
+
+func (x *ListCountriesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListCountriesResponse.ProtoReflect.Descriptor instead.
+func (*ListCountriesResponse) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *ListCountriesResponse) GetCountries() []*Country {
+	if x != nil {
+		return x.Countries
+	}
+	return nil
+}
+
+// Replaces every changeable field of country.iso2.
+type UpdateCountryRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Country       *Country               `protobuf:"bytes,1,opt,name=country,proto3" json:"country,omitempty"`
+	ActorId       string                 `protobuf:"bytes,2,opt,name=actor_id,json=actorId,proto3" json:"actor_id,omitempty"`
+	Reason        string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateCountryRequest) Reset() {
+	*x = UpdateCountryRequest{}
+	mi := &file_routing_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateCountryRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateCountryRequest) ProtoMessage() {}
+
+func (x *UpdateCountryRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateCountryRequest.ProtoReflect.Descriptor instead.
+func (*UpdateCountryRequest) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *UpdateCountryRequest) GetCountry() *Country {
+	if x != nil {
+		return x.Country
+	}
+	return nil
+}
+
+func (x *UpdateCountryRequest) GetActorId() string {
+	if x != nil {
+		return x.ActorId
+	}
+	return ""
+}
+
+func (x *UpdateCountryRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+type ListCountryChangesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Iso2          string                 `protobuf:"bytes,1,opt,name=iso2,proto3" json:"iso2,omitempty"`    // "" = all
+	Limit         int32                  `protobuf:"varint,2,opt,name=limit,proto3" json:"limit,omitempty"` // newest first; default 50, at most 200
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListCountryChangesRequest) Reset() {
+	*x = ListCountryChangesRequest{}
+	mi := &file_routing_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListCountryChangesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListCountryChangesRequest) ProtoMessage() {}
+
+func (x *ListCountryChangesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListCountryChangesRequest.ProtoReflect.Descriptor instead.
+func (*ListCountryChangesRequest) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *ListCountryChangesRequest) GetIso2() string {
+	if x != nil {
+		return x.Iso2
+	}
+	return ""
+}
+
+func (x *ListCountryChangesRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+type CountryChange struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Iso2          string                 `protobuf:"bytes,2,opt,name=iso2,proto3" json:"iso2,omitempty"`
+	Before        *Country               `protobuf:"bytes,3,opt,name=before,proto3" json:"before,omitempty"`
+	After         *Country               `protobuf:"bytes,4,opt,name=after,proto3" json:"after,omitempty"`
+	ActorId       string                 `protobuf:"bytes,5,opt,name=actor_id,json=actorId,proto3" json:"actor_id,omitempty"`
+	Reason        string                 `protobuf:"bytes,6,opt,name=reason,proto3" json:"reason,omitempty"`
+	ChangedAt     string                 `protobuf:"bytes,7,opt,name=changed_at,json=changedAt,proto3" json:"changed_at,omitempty"` // RFC 3339
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CountryChange) Reset() {
+	*x = CountryChange{}
+	mi := &file_routing_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CountryChange) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CountryChange) ProtoMessage() {}
+
+func (x *CountryChange) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CountryChange.ProtoReflect.Descriptor instead.
+func (*CountryChange) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *CountryChange) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *CountryChange) GetIso2() string {
+	if x != nil {
+		return x.Iso2
+	}
+	return ""
+}
+
+func (x *CountryChange) GetBefore() *Country {
+	if x != nil {
+		return x.Before
+	}
+	return nil
+}
+
+func (x *CountryChange) GetAfter() *Country {
+	if x != nil {
+		return x.After
+	}
+	return nil
+}
+
+func (x *CountryChange) GetActorId() string {
+	if x != nil {
+		return x.ActorId
+	}
+	return ""
+}
+
+func (x *CountryChange) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *CountryChange) GetChangedAt() string {
+	if x != nil {
+		return x.ChangedAt
+	}
+	return ""
+}
+
+type ListCountryChangesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Changes       []*CountryChange       `protobuf:"bytes,1,rep,name=changes,proto3" json:"changes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListCountryChangesResponse) Reset() {
+	*x = ListCountryChangesResponse{}
+	mi := &file_routing_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListCountryChangesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListCountryChangesResponse) ProtoMessage() {}
+
+func (x *ListCountryChangesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListCountryChangesResponse.ProtoReflect.Descriptor instead.
+func (*ListCountryChangesResponse) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *ListCountryChangesResponse) GetChanges() []*CountryChange {
+	if x != nil {
+		return x.Changes
+	}
+	return nil
+}
+
+type KpiBaseline struct {
+	state                 protoimpl.MessageState `protogen:"open.v1"`
+	Id                    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"` // empty on create
+	CorridorId            string                 `protobuf:"bytes,2,opt,name=corridor_id,json=corridorId,proto3" json:"corridor_id,omitempty"`
+	MinAmount             int64                  `protobuf:"varint,3,opt,name=min_amount,json=minAmount,proto3" json:"min_amount,omitempty"`                                       // band, minor units of the corridor's src_currency, inclusive
+	MaxAmount             int64                  `protobuf:"varint,4,opt,name=max_amount,json=maxAmount,proto3" json:"max_amount,omitempty"`                                       // exclusive; 0 = no upper bound
+	RouteName             string                 `protobuf:"bytes,5,opt,name=route_name,json=routeName,proto3" json:"route_name,omitempty"`                                        // the current route measured, e.g. "Bank wire via correspondent"
+	SettlementTimeMinutes int64                  `protobuf:"varint,6,opt,name=settlement_time_minutes,json=settlementTimeMinutes,proto3" json:"settlement_time_minutes,omitempty"` // payer pays → merchant has the money
+	TotalCostBps          int64                  `protobuf:"varint,7,opt,name=total_cost_bps,json=totalCostBps,proto3" json:"total_cost_bps,omitempty"`                            // all-in cost as basis points of the amount sent
+	Source                string                 `protobuf:"bytes,8,opt,name=source,proto3" json:"source,omitempty"`                                                               // where the measurement comes from
+	MeasuredOn            string                 `protobuf:"bytes,9,opt,name=measured_on,json=measuredOn,proto3" json:"measured_on,omitempty"`                                     // YYYY-MM-DD
+	UpdatedBy             string                 `protobuf:"bytes,10,opt,name=updated_by,json=updatedBy,proto3" json:"updated_by,omitempty"`                                       // admin user id; required on upsert
+	UpdatedAt             string                 `protobuf:"bytes,11,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`                                       // output only, RFC 3339
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
+}
+
+func (x *KpiBaseline) Reset() {
+	*x = KpiBaseline{}
+	mi := &file_routing_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *KpiBaseline) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*KpiBaseline) ProtoMessage() {}
+
+func (x *KpiBaseline) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use KpiBaseline.ProtoReflect.Descriptor instead.
+func (*KpiBaseline) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *KpiBaseline) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *KpiBaseline) GetCorridorId() string {
+	if x != nil {
+		return x.CorridorId
+	}
+	return ""
+}
+
+func (x *KpiBaseline) GetMinAmount() int64 {
+	if x != nil {
+		return x.MinAmount
+	}
+	return 0
+}
+
+func (x *KpiBaseline) GetMaxAmount() int64 {
+	if x != nil {
+		return x.MaxAmount
+	}
+	return 0
+}
+
+func (x *KpiBaseline) GetRouteName() string {
+	if x != nil {
+		return x.RouteName
+	}
+	return ""
+}
+
+func (x *KpiBaseline) GetSettlementTimeMinutes() int64 {
+	if x != nil {
+		return x.SettlementTimeMinutes
+	}
+	return 0
+}
+
+func (x *KpiBaseline) GetTotalCostBps() int64 {
+	if x != nil {
+		return x.TotalCostBps
+	}
+	return 0
+}
+
+func (x *KpiBaseline) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *KpiBaseline) GetMeasuredOn() string {
+	if x != nil {
+		return x.MeasuredOn
+	}
+	return ""
+}
+
+func (x *KpiBaseline) GetUpdatedBy() string {
+	if x != nil {
+		return x.UpdatedBy
+	}
+	return ""
+}
+
+func (x *KpiBaseline) GetUpdatedAt() string {
+	if x != nil {
+		return x.UpdatedAt
+	}
+	return ""
+}
+
+type ListKpiBaselinesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListKpiBaselinesRequest) Reset() {
+	*x = ListKpiBaselinesRequest{}
+	mi := &file_routing_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListKpiBaselinesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListKpiBaselinesRequest) ProtoMessage() {}
+
+func (x *ListKpiBaselinesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListKpiBaselinesRequest.ProtoReflect.Descriptor instead.
+func (*ListKpiBaselinesRequest) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{20}
+}
+
+type ListKpiBaselinesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Baselines     []*KpiBaseline         `protobuf:"bytes,1,rep,name=baselines,proto3" json:"baselines,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListKpiBaselinesResponse) Reset() {
+	*x = ListKpiBaselinesResponse{}
+	mi := &file_routing_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListKpiBaselinesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListKpiBaselinesResponse) ProtoMessage() {}
+
+func (x *ListKpiBaselinesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListKpiBaselinesResponse.ProtoReflect.Descriptor instead.
+func (*ListKpiBaselinesResponse) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *ListKpiBaselinesResponse) GetBaselines() []*KpiBaseline {
+	if x != nil {
+		return x.Baselines
+	}
+	return nil
+}
+
+type DeleteKpiBaselineRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteKpiBaselineRequest) Reset() {
+	*x = DeleteKpiBaselineRequest{}
+	mi := &file_routing_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteKpiBaselineRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteKpiBaselineRequest) ProtoMessage() {}
+
+func (x *DeleteKpiBaselineRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteKpiBaselineRequest.ProtoReflect.Descriptor instead.
+func (*DeleteKpiBaselineRequest) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *DeleteKpiBaselineRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+type DeleteKpiBaselineResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteKpiBaselineResponse) Reset() {
+	*x = DeleteKpiBaselineResponse{}
+	mi := &file_routing_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteKpiBaselineResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteKpiBaselineResponse) ProtoMessage() {}
+
+func (x *DeleteKpiBaselineResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteKpiBaselineResponse.ProtoReflect.Descriptor instead.
+func (*DeleteKpiBaselineResponse) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{23}
+}
+
+type Corridor struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	Id                string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`                                                  // derived from the four keys below; ignored on upsert
+	SrcCountry        string                 `protobuf:"bytes,2,opt,name=src_country,json=srcCountry,proto3" json:"src_country,omitempty"`                // payer's country, ISO 3166-1 alpha-2
+	DstCountry        string                 `protobuf:"bytes,3,opt,name=dst_country,json=dstCountry,proto3" json:"dst_country,omitempty"`                // merchant's country
+	SrcCurrency       string                 `protobuf:"bytes,4,opt,name=src_currency,json=srcCurrency,proto3" json:"src_currency,omitempty"`             // what the payer pays
+	DstCurrency       string                 `protobuf:"bytes,5,opt,name=dst_currency,json=dstCurrency,proto3" json:"dst_currency,omitempty"`             // what the merchant is settled in
+	CollectProvider   string                 `protobuf:"bytes,6,opt,name=collect_provider,json=collectProvider,proto3" json:"collect_provider,omitempty"` // provider code collecting in src_country
+	PayoutProvider    string                 `protobuf:"bytes,7,opt,name=payout_provider,json=payoutProvider,proto3" json:"payout_provider,omitempty"`    // provider code paying out in dst_country
+	Enabled           bool                   `protobuf:"varint,8,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	MinAmount         int64                  `protobuf:"varint,9,opt,name=min_amount,json=minAmount,proto3" json:"min_amount,omitempty"`                            // minor units of src_currency; 0 = no minimum
+	MaxAmount         int64                  `protobuf:"varint,10,opt,name=max_amount,json=maxAmount,proto3" json:"max_amount,omitempty"`                           // minor units of src_currency; 0 = no maximum
+	DailyLimit        int64                  `protobuf:"varint,11,opt,name=daily_limit,json=dailyLimit,proto3" json:"daily_limit,omitempty"`                        // total per UTC day, minor units of src_currency; 0 = no limit
+	NettingEnabled    bool                   `protobuf:"varint,12,opt,name=netting_enabled,json=nettingEnabled,proto3" json:"netting_enabled,omitempty"`            // settle by netting first (3.7)
+	UsedToday         int64                  `protobuf:"varint,13,opt,name=used_today,json=usedToday,proto3" json:"used_today,omitempty"`                           // output only: reserved against daily_limit this UTC day
+	MinKycTier        int32                  `protobuf:"varint,14,opt,name=min_kyc_tier,json=minKycTier,proto3" json:"min_kyc_tier,omitempty"`                      // merchant's KYC tier needed for LIVE payments, 1 to 3; 0 = 1
+	CollectTimeoutMin int32                  `protobuf:"varint,15,opt,name=collect_timeout_min,json=collectTimeoutMin,proto3" json:"collect_timeout_min,omitempty"` // minutes the collecting provider is asked for an outcome; 0 = the default
+	PayoutTimeoutMin  int32                  `protobuf:"varint,16,opt,name=payout_timeout_min,json=payoutTimeoutMin,proto3" json:"payout_timeout_min,omitempty"`    // the same for the paying-out provider; 0 = the default
+	PayoutRetries     int32                  `protobuf:"varint,17,opt,name=payout_retries,json=payoutRetries,proto3" json:"payout_retries,omitempty"`               // automatic retries of a failed payout, spread evenly over return_after_min
+	// A corridor with a CONTROLLED country needs the regulator's or licensed
+	// bank's approval of this currency route before it can be enabled.
+	FxApprovalRef   string `protobuf:"bytes,19,opt,name=fx_approval_ref,json=fxApprovalRef,proto3" json:"fx_approval_ref,omitempty"`
+	FxApprovedUntil string `protobuf:"bytes,20,opt,name=fx_approved_until,json=fxApprovedUntil,proto3" json:"fx_approved_until,omitempty"` // YYYY-MM-DD, the last day; empty = no end. LIVE payments stop after it
+	ReturnAfterMin  int32  `protobuf:"varint,18,opt,name=return_after_min,json=returnAfterMin,proto3" json:"return_after_min,omitempty"`   // minutes after the first failed payout until the payer gets the money back; 0 = the default
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *Corridor) Reset() {
+	*x = Corridor{}
+	mi := &file_routing_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Corridor) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Corridor) ProtoMessage() {}
+
+func (x *Corridor) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Corridor.ProtoReflect.Descriptor instead.
+func (*Corridor) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *Corridor) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *Corridor) GetSrcCountry() string {
+	if x != nil {
+		return x.SrcCountry
+	}
+	return ""
+}
+
+func (x *Corridor) GetDstCountry() string {
+	if x != nil {
+		return x.DstCountry
+	}
+	return ""
+}
+
+func (x *Corridor) GetSrcCurrency() string {
+	if x != nil {
+		return x.SrcCurrency
+	}
+	return ""
+}
+
+func (x *Corridor) GetDstCurrency() string {
+	if x != nil {
+		return x.DstCurrency
+	}
+	return ""
+}
+
+func (x *Corridor) GetCollectProvider() string {
+	if x != nil {
+		return x.CollectProvider
+	}
+	return ""
+}
+
+func (x *Corridor) GetPayoutProvider() string {
+	if x != nil {
+		return x.PayoutProvider
+	}
+	return ""
+}
+
+func (x *Corridor) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+func (x *Corridor) GetMinAmount() int64 {
+	if x != nil {
+		return x.MinAmount
+	}
+	return 0
+}
+
+func (x *Corridor) GetMaxAmount() int64 {
+	if x != nil {
+		return x.MaxAmount
+	}
+	return 0
+}
+
+func (x *Corridor) GetDailyLimit() int64 {
+	if x != nil {
+		return x.DailyLimit
+	}
+	return 0
+}
+
+func (x *Corridor) GetNettingEnabled() bool {
+	if x != nil {
+		return x.NettingEnabled
+	}
+	return false
+}
+
+func (x *Corridor) GetUsedToday() int64 {
+	if x != nil {
+		return x.UsedToday
+	}
+	return 0
+}
+
+func (x *Corridor) GetMinKycTier() int32 {
+	if x != nil {
+		return x.MinKycTier
+	}
+	return 0
+}
+
+func (x *Corridor) GetCollectTimeoutMin() int32 {
+	if x != nil {
+		return x.CollectTimeoutMin
+	}
+	return 0
+}
+
+func (x *Corridor) GetPayoutTimeoutMin() int32 {
+	if x != nil {
+		return x.PayoutTimeoutMin
+	}
+	return 0
+}
+
+func (x *Corridor) GetPayoutRetries() int32 {
+	if x != nil {
+		return x.PayoutRetries
+	}
+	return 0
+}
+
+func (x *Corridor) GetFxApprovalRef() string {
+	if x != nil {
+		return x.FxApprovalRef
+	}
+	return ""
+}
+
+func (x *Corridor) GetFxApprovedUntil() string {
+	if x != nil {
+		return x.FxApprovedUntil
+	}
+	return ""
+}
+
+func (x *Corridor) GetReturnAfterMin() int32 {
+	if x != nil {
+		return x.ReturnAfterMin
+	}
+	return 0
+}
+
+type ResolveCorridorRequest struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	MerchantId         string                 `protobuf:"bytes,1,opt,name=merchant_id,json=merchantId,proto3" json:"merchant_id,omitempty"`
+	PayerCountry       string                 `protobuf:"bytes,2,opt,name=payer_country,json=payerCountry,proto3" json:"payer_country,omitempty"`
+	SourceCurrency     string                 `protobuf:"bytes,3,opt,name=source_currency,json=sourceCurrency,proto3" json:"source_currency,omitempty"`
+	SettlementCurrency string                 `protobuf:"bytes,4,opt,name=settlement_currency,json=settlementCurrency,proto3" json:"settlement_currency,omitempty"`
+	Amount             int64                  `protobuf:"varint,5,opt,name=amount,proto3" json:"amount,omitempty"`                        // 0 with check_only: it is not known yet, so no limit is checked
+	PaymentId          string                 `protobuf:"bytes,6,opt,name=payment_id,json=paymentId,proto3" json:"payment_id,omitempty"`  // the reservation is idempotent per payment
+	Environment        string                 `protobuf:"bytes,7,opt,name=environment,proto3" json:"environment,omitempty"`               // TEST or LIVE; anything else is treated as LIVE
+	KycTier            int32                  `protobuf:"varint,8,opt,name=kyc_tier,json=kycTier,proto3" json:"kyc_tier,omitempty"`       // the merchant's KYC tier; not needed for TEST
+	CheckOnly          bool                   `protobuf:"varint,9,opt,name=check_only,json=checkOnly,proto3" json:"check_only,omitempty"` // for a quote: every check, but nothing is reserved
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *ResolveCorridorRequest) Reset() {
+	*x = ResolveCorridorRequest{}
+	mi := &file_routing_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResolveCorridorRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResolveCorridorRequest) ProtoMessage() {}
+
+func (x *ResolveCorridorRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResolveCorridorRequest.ProtoReflect.Descriptor instead.
+func (*ResolveCorridorRequest) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *ResolveCorridorRequest) GetMerchantId() string {
+	if x != nil {
+		return x.MerchantId
+	}
+	return ""
+}
+
+func (x *ResolveCorridorRequest) GetPayerCountry() string {
+	if x != nil {
+		return x.PayerCountry
+	}
+	return ""
+}
+
+func (x *ResolveCorridorRequest) GetSourceCurrency() string {
+	if x != nil {
+		return x.SourceCurrency
+	}
+	return ""
+}
+
+func (x *ResolveCorridorRequest) GetSettlementCurrency() string {
+	if x != nil {
+		return x.SettlementCurrency
+	}
+	return ""
+}
+
+func (x *ResolveCorridorRequest) GetAmount() int64 {
+	if x != nil {
+		return x.Amount
+	}
+	return 0
+}
+
+func (x *ResolveCorridorRequest) GetPaymentId() string {
+	if x != nil {
+		return x.PaymentId
+	}
+	return ""
+}
+
+func (x *ResolveCorridorRequest) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+func (x *ResolveCorridorRequest) GetKycTier() int32 {
+	if x != nil {
+		return x.KycTier
+	}
+	return 0
+}
+
+func (x *ResolveCorridorRequest) GetCheckOnly() bool {
+	if x != nil {
+		return x.CheckOnly
+	}
+	return false
+}
+
+// The law of a country on the corridor wants the official rate of its currency shown.
+type OfficialRateSource struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Currency      string                 `protobuf:"bytes,1,opt,name=currency,proto3" json:"currency,omitempty"`
+	Source        string                 `protobuf:"bytes,2,opt,name=source,proto3" json:"source,omitempty"` // fx-service source name
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OfficialRateSource) Reset() {
+	*x = OfficialRateSource{}
+	mi := &file_routing_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OfficialRateSource) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OfficialRateSource) ProtoMessage() {}
+
+func (x *OfficialRateSource) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OfficialRateSource.ProtoReflect.Descriptor instead.
+func (*OfficialRateSource) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *OfficialRateSource) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *OfficialRateSource) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+type ResolveCorridorResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Corridor      *Corridor              `protobuf:"bytes,1,opt,name=corridor,proto3" json:"corridor,omitempty"`
+	OfficialRates []*OfficialRateSource  `protobuf:"bytes,2,rep,name=official_rates,json=officialRates,proto3" json:"official_rates,omitempty"` // rates the quote must carry
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResolveCorridorResponse) Reset() {
+	*x = ResolveCorridorResponse{}
+	mi := &file_routing_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResolveCorridorResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResolveCorridorResponse) ProtoMessage() {}
+
+func (x *ResolveCorridorResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResolveCorridorResponse.ProtoReflect.Descriptor instead.
+func (*ResolveCorridorResponse) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *ResolveCorridorResponse) GetCorridor() *Corridor {
+	if x != nil {
+		return x.Corridor
+	}
+	return nil
+}
+
+func (x *ResolveCorridorResponse) GetOfficialRates() []*OfficialRateSource {
+	if x != nil {
+		return x.OfficialRates
+	}
+	return nil
+}
+
+type ListPayerOptionsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	MerchantId    string                 `protobuf:"bytes,1,opt,name=merchant_id,json=merchantId,proto3" json:"merchant_id,omitempty"`
+	HomeCountry   string                 `protobuf:"bytes,2,opt,name=home_country,json=homeCountry,proto3" json:"home_country,omitempty"` // the merchant's, ISO 3166-1 alpha-2
+	Currency      string                 `protobuf:"bytes,3,opt,name=currency,proto3" json:"currency,omitempty"`                          // what the merchant is paid in
+	Environment   string                 `protobuf:"bytes,4,opt,name=environment,proto3" json:"environment,omitempty"`                    // TEST or LIVE; anything else is treated as LIVE
+	KycTier       int32                  `protobuf:"varint,5,opt,name=kyc_tier,json=kycTier,proto3" json:"kyc_tier,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListPayerOptionsRequest) Reset() {
+	*x = ListPayerOptionsRequest{}
+	mi := &file_routing_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListPayerOptionsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListPayerOptionsRequest) ProtoMessage() {}
+
+func (x *ListPayerOptionsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListPayerOptionsRequest.ProtoReflect.Descriptor instead.
+func (*ListPayerOptionsRequest) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *ListPayerOptionsRequest) GetMerchantId() string {
+	if x != nil {
+		return x.MerchantId
+	}
+	return ""
+}
+
+func (x *ListPayerOptionsRequest) GetHomeCountry() string {
+	if x != nil {
+		return x.HomeCountry
+	}
+	return ""
+}
+
+func (x *ListPayerOptionsRequest) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *ListPayerOptionsRequest) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+func (x *ListPayerOptionsRequest) GetKycTier() int32 {
+	if x != nil {
+		return x.KycTier
+	}
+	return 0
+}
+
+type PayerMethod struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Code          string                 `protobuf:"bytes,1,opt,name=code,proto3" json:"code,omitempty"` // of the scheme, e.g. mpesa_ke
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Type          string                 `protobuf:"bytes,3,opt,name=type,proto3" json:"type,omitempty"`   // MOBILE_MONEY, BANK or CARD
+	Rails         []string               `protobuf:"bytes,4,rep,name=rails,proto3" json:"rails,omitempty"` // provider codes that collect for it
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PayerMethod) Reset() {
+	*x = PayerMethod{}
+	mi := &file_routing_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PayerMethod) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PayerMethod) ProtoMessage() {}
+
+func (x *PayerMethod) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PayerMethod.ProtoReflect.Descriptor instead.
+func (*PayerMethod) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *PayerMethod) GetCode() string {
+	if x != nil {
+		return x.Code
+	}
+	return ""
+}
+
+func (x *PayerMethod) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *PayerMethod) GetType() string {
+	if x != nil {
+		return x.Type
+	}
+	return ""
+}
+
+func (x *PayerMethod) GetRails() []string {
+	if x != nil {
+		return x.Rails
+	}
+	return nil
+}
+
+type PayerOption struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Country       string                 `protobuf:"bytes,1,opt,name=country,proto3" json:"country,omitempty"`
+	CountryName   string                 `protobuf:"bytes,2,opt,name=country_name,json=countryName,proto3" json:"country_name,omitempty"`
+	Currency      string                 `protobuf:"bytes,3,opt,name=currency,proto3" json:"currency,omitempty"`                       // what the payer pays in
+	CorridorId    string                 `protobuf:"bytes,4,opt,name=corridor_id,json=corridorId,proto3" json:"corridor_id,omitempty"` // empty for the merchant's own country
+	Methods       []*PayerMethod         `protobuf:"bytes,5,rep,name=methods,proto3" json:"methods,omitempty"`
+	Languages     []string               `protobuf:"bytes,6,rep,name=languages,proto3" json:"languages,omitempty"` // of the country, main first
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PayerOption) Reset() {
+	*x = PayerOption{}
+	mi := &file_routing_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PayerOption) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PayerOption) ProtoMessage() {}
+
+func (x *PayerOption) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PayerOption.ProtoReflect.Descriptor instead.
+func (*PayerOption) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *PayerOption) GetCountry() string {
+	if x != nil {
+		return x.Country
+	}
+	return ""
+}
+
+func (x *PayerOption) GetCountryName() string {
+	if x != nil {
+		return x.CountryName
+	}
+	return ""
+}
+
+func (x *PayerOption) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *PayerOption) GetCorridorId() string {
+	if x != nil {
+		return x.CorridorId
+	}
+	return ""
+}
+
+func (x *PayerOption) GetMethods() []*PayerMethod {
+	if x != nil {
+		return x.Methods
+	}
+	return nil
+}
+
+func (x *PayerOption) GetLanguages() []string {
+	if x != nil {
+		return x.Languages
+	}
+	return nil
+}
+
+type ListPayerOptionsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Options       []*PayerOption         `protobuf:"bytes,1,rep,name=options,proto3" json:"options,omitempty"` // by name of the country
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListPayerOptionsResponse) Reset() {
+	*x = ListPayerOptionsResponse{}
+	mi := &file_routing_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListPayerOptionsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListPayerOptionsResponse) ProtoMessage() {}
+
+func (x *ListPayerOptionsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListPayerOptionsResponse.ProtoReflect.Descriptor instead.
+func (*ListPayerOptionsResponse) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *ListPayerOptionsResponse) GetOptions() []*PayerOption {
+	if x != nil {
+		return x.Options
+	}
+	return nil
+}
+
+type ListCorridorsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	MerchantId    string                 `protobuf:"bytes,1,opt,name=merchant_id,json=merchantId,proto3" json:"merchant_id,omitempty"` // optional: only corridors enabled for this merchant
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListCorridorsRequest) Reset() {
+	*x = ListCorridorsRequest{}
+	mi := &file_routing_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListCorridorsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListCorridorsRequest) ProtoMessage() {}
+
+func (x *ListCorridorsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListCorridorsRequest.ProtoReflect.Descriptor instead.
+func (*ListCorridorsRequest) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *ListCorridorsRequest) GetMerchantId() string {
+	if x != nil {
+		return x.MerchantId
+	}
+	return ""
+}
+
+type ListCorridorsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Corridors     []*Corridor            `protobuf:"bytes,1,rep,name=corridors,proto3" json:"corridors,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListCorridorsResponse) Reset() {
+	*x = ListCorridorsResponse{}
+	mi := &file_routing_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListCorridorsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListCorridorsResponse) ProtoMessage() {}
+
+func (x *ListCorridorsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListCorridorsResponse.ProtoReflect.Descriptor instead.
+func (*ListCorridorsResponse) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *ListCorridorsResponse) GetCorridors() []*Corridor {
+	if x != nil {
+		return x.Corridors
+	}
+	return nil
+}
+
+type SetMerchantCorridorRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	MerchantId    string                 `protobuf:"bytes,1,opt,name=merchant_id,json=merchantId,proto3" json:"merchant_id,omitempty"`
+	CorridorId    string                 `protobuf:"bytes,2,opt,name=corridor_id,json=corridorId,proto3" json:"corridor_id,omitempty"`
+	Enabled       bool                   `protobuf:"varint,3,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetMerchantCorridorRequest) Reset() {
+	*x = SetMerchantCorridorRequest{}
+	mi := &file_routing_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetMerchantCorridorRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetMerchantCorridorRequest) ProtoMessage() {}
+
+func (x *SetMerchantCorridorRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetMerchantCorridorRequest.ProtoReflect.Descriptor instead.
+func (*SetMerchantCorridorRequest) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *SetMerchantCorridorRequest) GetMerchantId() string {
+	if x != nil {
+		return x.MerchantId
+	}
+	return ""
+}
+
+func (x *SetMerchantCorridorRequest) GetCorridorId() string {
+	if x != nil {
+		return x.CorridorId
+	}
+	return ""
+}
+
+func (x *SetMerchantCorridorRequest) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+type SetMerchantCorridorResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetMerchantCorridorResponse) Reset() {
+	*x = SetMerchantCorridorResponse{}
+	mi := &file_routing_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetMerchantCorridorResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetMerchantCorridorResponse) ProtoMessage() {}
+
+func (x *SetMerchantCorridorResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetMerchantCorridorResponse.ProtoReflect.Descriptor instead.
+func (*SetMerchantCorridorResponse) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{35}
+}
+
+type ResolveRailsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Method        string                 `protobuf:"bytes,1,opt,name=method,proto3" json:"method,omitempty"`                           // scheme code (mtn_momo_gh), or provider code when it serves one scheme
+	ProviderId    string                 `protobuf:"bytes,2,opt,name=provider_id,json=providerId,proto3" json:"provider_id,omitempty"` // optional provider UUID, used when method is not a scheme code
+	Country       string                 `protobuf:"bytes,3,opt,name=country,proto3" json:"country,omitempty"`                         // optional: of the payer or payee
+	Currency      string                 `protobuf:"bytes,4,opt,name=currency,proto3" json:"currency,omitempty"`
+	Direction     string                 `protobuf:"bytes,5,opt,name=direction,proto3" json:"direction,omitempty"`     // COLLECT or PAYOUT
+	Amount        int64                  `protobuf:"varint,6,opt,name=amount,proto3" json:"amount,omitempty"`          // minor units
+	Environment   string                 `protobuf:"bytes,7,opt,name=environment,proto3" json:"environment,omitempty"` // TEST or LIVE; anything else is treated as LIVE
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResolveRailsRequest) Reset() {
+	*x = ResolveRailsRequest{}
+	mi := &file_routing_proto_msgTypes[36]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResolveRailsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResolveRailsRequest) ProtoMessage() {}
+
+func (x *ResolveRailsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[36]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResolveRailsRequest.ProtoReflect.Descriptor instead.
+func (*ResolveRailsRequest) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{36}
+}
+
+func (x *ResolveRailsRequest) GetMethod() string {
+	if x != nil {
+		return x.Method
+	}
+	return ""
+}
+
+func (x *ResolveRailsRequest) GetProviderId() string {
+	if x != nil {
+		return x.ProviderId
+	}
+	return ""
+}
+
+func (x *ResolveRailsRequest) GetCountry() string {
+	if x != nil {
+		return x.Country
+	}
+	return ""
+}
+
+func (x *ResolveRailsRequest) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *ResolveRailsRequest) GetDirection() string {
+	if x != nil {
+		return x.Direction
+	}
+	return ""
+}
+
+func (x *ResolveRailsRequest) GetAmount() int64 {
+	if x != nil {
+		return x.Amount
+	}
+	return 0
+}
+
+func (x *ResolveRailsRequest) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+type RailChoice struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Rail          string                 `protobuf:"bytes,1,opt,name=rail,proto3" json:"rail,omitempty"` // provider code
+	Healthy       bool                   `protobuf:"varint,2,opt,name=healthy,proto3" json:"healthy,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RailChoice) Reset() {
+	*x = RailChoice{}
+	mi := &file_routing_proto_msgTypes[37]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RailChoice) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RailChoice) ProtoMessage() {}
+
+func (x *RailChoice) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[37]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RailChoice.ProtoReflect.Descriptor instead.
+func (*RailChoice) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{37}
+}
+
+func (x *RailChoice) GetRail() string {
+	if x != nil {
+		return x.Rail
+	}
+	return ""
+}
+
+func (x *RailChoice) GetHealthy() bool {
+	if x != nil {
+		return x.Healthy
+	}
+	return false
+}
+
+type ResolveRailsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Scheme        string                 `protobuf:"bytes,1,opt,name=scheme,proto3" json:"scheme,omitempty"` // the scheme's code, to send to the rail
+	Rails         []*RailChoice          `protobuf:"bytes,2,rep,name=rails,proto3" json:"rails,omitempty"`   // best first, never empty
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResolveRailsResponse) Reset() {
+	*x = ResolveRailsResponse{}
+	mi := &file_routing_proto_msgTypes[38]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResolveRailsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResolveRailsResponse) ProtoMessage() {}
+
+func (x *ResolveRailsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[38]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResolveRailsResponse.ProtoReflect.Descriptor instead.
+func (*ResolveRailsResponse) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{38}
+}
+
+func (x *ResolveRailsResponse) GetScheme() string {
+	if x != nil {
+		return x.Scheme
+	}
+	return ""
+}
+
+func (x *ResolveRailsResponse) GetRails() []*RailChoice {
+	if x != nil {
+		return x.Rails
+	}
+	return nil
+}
+
+type RecordRailResultRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Rail          string                 `protobuf:"bytes,1,opt,name=rail,proto3" json:"rail,omitempty"`
+	Direction     string                 `protobuf:"bytes,2,opt,name=direction,proto3" json:"direction,omitempty"`
+	Environment   string                 `protobuf:"bytes,3,opt,name=environment,proto3" json:"environment,omitempty"`
+	Ok            bool                   `protobuf:"varint,4,opt,name=ok,proto3" json:"ok,omitempty"` // false: no answer, or refused for a reason of the rail's own
+	LatencyMs     int64                  `protobuf:"varint,5,opt,name=latency_ms,json=latencyMs,proto3" json:"latency_ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RecordRailResultRequest) Reset() {
+	*x = RecordRailResultRequest{}
+	mi := &file_routing_proto_msgTypes[39]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecordRailResultRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecordRailResultRequest) ProtoMessage() {}
+
+func (x *RecordRailResultRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[39]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecordRailResultRequest.ProtoReflect.Descriptor instead.
+func (*RecordRailResultRequest) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{39}
+}
+
+func (x *RecordRailResultRequest) GetRail() string {
+	if x != nil {
+		return x.Rail
+	}
+	return ""
+}
+
+func (x *RecordRailResultRequest) GetDirection() string {
+	if x != nil {
+		return x.Direction
+	}
+	return ""
+}
+
+func (x *RecordRailResultRequest) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+func (x *RecordRailResultRequest) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *RecordRailResultRequest) GetLatencyMs() int64 {
+	if x != nil {
+		return x.LatencyMs
+	}
+	return 0
+}
+
+type RecordRailResultResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RecordRailResultResponse) Reset() {
+	*x = RecordRailResultResponse{}
+	mi := &file_routing_proto_msgTypes[40]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecordRailResultResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecordRailResultResponse) ProtoMessage() {}
+
+func (x *RecordRailResultResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[40]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecordRailResultResponse.ProtoReflect.Descriptor instead.
+func (*RecordRailResultResponse) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{40}
+}
+
 type DetermineRouteRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Bin           string                 `protobuf:"bytes,1,opt,name=bin,proto3" json:"bin,omitempty"`                                 // The first 6-8 digits of the card (Bank Identification Number)
@@ -33,7 +2849,7 @@ type DetermineRouteRequest struct {
 
 func (x *DetermineRouteRequest) Reset() {
 	*x = DetermineRouteRequest{}
-	mi := &file_routing_proto_msgTypes[0]
+	mi := &file_routing_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -45,7 +2861,7 @@ func (x *DetermineRouteRequest) String() string {
 func (*DetermineRouteRequest) ProtoMessage() {}
 
 func (x *DetermineRouteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_routing_proto_msgTypes[0]
+	mi := &file_routing_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -58,7 +2874,7 @@ func (x *DetermineRouteRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DetermineRouteRequest.ProtoReflect.Descriptor instead.
 func (*DetermineRouteRequest) Descriptor() ([]byte, []int) {
-	return file_routing_proto_rawDescGZIP(), []int{0}
+	return file_routing_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *DetermineRouteRequest) GetBin() string {
@@ -100,7 +2916,7 @@ type DetermineRouteResponse struct {
 
 func (x *DetermineRouteResponse) Reset() {
 	*x = DetermineRouteResponse{}
-	mi := &file_routing_proto_msgTypes[1]
+	mi := &file_routing_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -112,7 +2928,7 @@ func (x *DetermineRouteResponse) String() string {
 func (*DetermineRouteResponse) ProtoMessage() {}
 
 func (x *DetermineRouteResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_routing_proto_msgTypes[1]
+	mi := &file_routing_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -125,7 +2941,7 @@ func (x *DetermineRouteResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DetermineRouteResponse.ProtoReflect.Descriptor instead.
 func (*DetermineRouteResponse) Descriptor() ([]byte, []int) {
-	return file_routing_proto_rawDescGZIP(), []int{1}
+	return file_routing_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *DetermineRouteResponse) GetProviderId() string {
@@ -153,7 +2969,256 @@ var File_routing_proto protoreflect.FileDescriptor
 
 const file_routing_proto_rawDesc = "" +
 	"\n" +
-	"\rrouting.proto\x12\arouting\"~\n" +
+	"\rrouting.proto\x12\arouting\"\xc6\x03\n" +
+	"\x06Scheme\x12\x12\n" +
+	"\x04code\x18\x01 \x01(\tR\x04code\x12\x1a\n" +
+	"\bcurrency\x18\x02 \x01(\tR\bcurrency\x12\x18\n" +
+	"\acountry\x18\x03 \x01(\tR\acountry\x12\x12\n" +
+	"\x04type\x18\x04 \x01(\tR\x04type\x12\x12\n" +
+	"\x04name\x18\x05 \x01(\tR\x04name\x12\"\n" +
+	"\fcapabilities\x18\x06 \x03(\tR\fcapabilities\x12\x1d\n" +
+	"\n" +
+	"min_amount\x18\a \x01(\x03R\tminAmount\x12\x1d\n" +
+	"\n" +
+	"max_amount\x18\b \x01(\x03R\tmaxAmount\x12\x17\n" +
+	"\acut_off\x18\t \x01(\tR\x06cutOff\x12\x18\n" +
+	"\aenabled\x18\n" +
+	" \x01(\bR\aenabled\x12)\n" +
+	"\x05rails\x18\v \x03(\v2\x13.routing.SchemeRailR\x05rails\x12\x18\n" +
+	"\aversion\x18\f \x01(\x03R\aversion\x12\x1d\n" +
+	"\n" +
+	"updated_by\x18\r \x01(\tR\tupdatedBy\x12\x1d\n" +
+	"\n" +
+	"updated_at\x18\x0e \x01(\tR\tupdatedAt\x122\n" +
+	"\x15dispute_response_days\x18\x0f \x01(\x05R\x13disputeResponseDays\"\x81\x01\n" +
+	"\n" +
+	"SchemeRail\x12\x12\n" +
+	"\x04rail\x18\x01 \x01(\tR\x04rail\x12\"\n" +
+	"\fcapabilities\x18\x02 \x03(\tR\fcapabilities\x12\x18\n" +
+	"\aenabled\x18\x03 \x01(\bR\aenabled\x12!\n" +
+	"\fcertified_at\x18\x04 \x01(\tR\vcertifiedAt\"\x87\x01\n" +
+	"\x16GetDisputeRulesRequest\x12\x16\n" +
+	"\x06method\x18\x01 \x01(\tR\x06method\x12\x1f\n" +
+	"\vprovider_id\x18\x02 \x01(\tR\n" +
+	"providerId\x12\x18\n" +
+	"\acountry\x18\x03 \x01(\tR\acountry\x12\x1a\n" +
+	"\bcurrency\x18\x04 \x01(\tR\bcurrency\"V\n" +
+	"\x17GetDisputeRulesResponse\x12\x16\n" +
+	"\x06scheme\x18\x01 \x01(\tR\x06scheme\x12#\n" +
+	"\rresponse_days\x18\x02 \x01(\x05R\fresponseDays\".\n" +
+	"\x12ListSchemesRequest\x12\x18\n" +
+	"\acountry\x18\x01 \x01(\tR\acountry\"@\n" +
+	"\x13ListSchemesResponse\x12)\n" +
+	"\aschemes\x18\x01 \x03(\v2\x0f.routing.SchemeR\aschemes\"o\n" +
+	"\x11SaveSchemeRequest\x12'\n" +
+	"\x06scheme\x18\x01 \x01(\v2\x0f.routing.SchemeR\x06scheme\x12\x19\n" +
+	"\bactor_id\x18\x02 \x01(\tR\aactorId\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\"\xb5\x01\n" +
+	"\x18RecordConformanceRequest\x12\x12\n" +
+	"\x04code\x18\x01 \x01(\tR\x04code\x12\x1a\n" +
+	"\bcurrency\x18\x02 \x01(\tR\bcurrency\x12\x12\n" +
+	"\x04rail\x18\x03 \x01(\tR\x04rail\x12\"\n" +
+	"\fcapabilities\x18\x04 \x03(\tR\fcapabilities\x12\x19\n" +
+	"\bactor_id\x18\x05 \x01(\tR\aactorId\x12\x16\n" +
+	"\x06reason\x18\x06 \x01(\tR\x06reason\"D\n" +
+	"\x18ListSchemeChangesRequest\x12\x12\n" +
+	"\x04code\x18\x01 \x01(\tR\x04code\x12\x14\n" +
+	"\x05limit\x18\x02 \x01(\x05R\x05limit\"\xc0\x01\n" +
+	"\fSchemeChange\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12'\n" +
+	"\x06before\x18\x02 \x01(\v2\x0f.routing.SchemeR\x06before\x12%\n" +
+	"\x05after\x18\x03 \x01(\v2\x0f.routing.SchemeR\x05after\x12\x19\n" +
+	"\bactor_id\x18\x04 \x01(\tR\aactorId\x12\x16\n" +
+	"\x06reason\x18\x05 \x01(\tR\x06reason\x12\x1d\n" +
+	"\n" +
+	"changed_at\x18\x06 \x01(\tR\tchangedAt\"L\n" +
+	"\x19ListSchemeChangesResponse\x12/\n" +
+	"\achanges\x18\x01 \x03(\v2\x15.routing.SchemeChangeR\achanges\"\xc3\x05\n" +
+	"\aCountry\x12\x12\n" +
+	"\x04iso2\x18\x01 \x01(\tR\x04iso2\x12\x12\n" +
+	"\x04iso3\x18\x02 \x01(\tR\x04iso3\x12\x12\n" +
+	"\x04name\x18\x03 \x01(\tR\x04name\x12\x1d\n" +
+	"\n" +
+	"phone_code\x18\x04 \x01(\tR\tphoneCode\x12\x1a\n" +
+	"\btimezone\x18\x05 \x01(\tR\btimezone\x12\x16\n" +
+	"\x06status\x18\x06 \x01(\tR\x06status\x12\x1e\n" +
+	"\n" +
+	"currencies\x18\a \x03(\tR\n" +
+	"currencies\x12\x1c\n" +
+	"\tlanguages\x18\b \x03(\tR\tlanguages\x12\x1c\n" +
+	"\tregulator\x18\t \x01(\tR\tregulator\x12!\n" +
+	"\fpapss_status\x18\n" +
+	" \x01(\tR\vpapssStatus\x12\x1b\n" +
+	"\tfx_regime\x18\v \x01(\tR\bfxRegime\x12\x19\n" +
+	"\bfx_notes\x18\f \x01(\tR\afxNotes\x12-\n" +
+	"\x12repatriation_rules\x18\r \x01(\tR\x11repatriationRules\x12#\n" +
+	"\rlicence_route\x18\x0e \x01(\tR\flicenceRoute\x12\x1a\n" +
+	"\blicensee\x18\x0f \x01(\tR\blicensee\x12%\n" +
+	"\x0edata_residency\x18\x10 \x01(\tR\rdataResidency\x12\x18\n" +
+	"\aversion\x18\x11 \x01(\x03R\aversion\x12\x1d\n" +
+	"\n" +
+	"updated_by\x18\x12 \x01(\tR\tupdatedBy\x12\x1d\n" +
+	"\n" +
+	"updated_at\x18\x13 \x01(\tR\tupdatedAt\x120\n" +
+	"\x14official_rate_source\x18\x14 \x01(\tR\x12officialRateSource\x12#\n" +
+	"\rbusiness_days\x18\x15 \x03(\tR\fbusinessDays\x12,\n" +
+	"\bholidays\x18\x16 \x03(\v2\x10.routing.HolidayR\bholidays\"1\n" +
+	"\aHoliday\x12\x12\n" +
+	"\x04date\x18\x01 \x01(\tR\x04date\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\"\x16\n" +
+	"\x14ListCountriesRequest\"G\n" +
+	"\x15ListCountriesResponse\x12.\n" +
+	"\tcountries\x18\x01 \x03(\v2\x10.routing.CountryR\tcountries\"u\n" +
+	"\x14UpdateCountryRequest\x12*\n" +
+	"\acountry\x18\x01 \x01(\v2\x10.routing.CountryR\acountry\x12\x19\n" +
+	"\bactor_id\x18\x02 \x01(\tR\aactorId\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\"E\n" +
+	"\x19ListCountryChangesRequest\x12\x12\n" +
+	"\x04iso2\x18\x01 \x01(\tR\x04iso2\x12\x14\n" +
+	"\x05limit\x18\x02 \x01(\x05R\x05limit\"\xd7\x01\n" +
+	"\rCountryChange\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04iso2\x18\x02 \x01(\tR\x04iso2\x12(\n" +
+	"\x06before\x18\x03 \x01(\v2\x10.routing.CountryR\x06before\x12&\n" +
+	"\x05after\x18\x04 \x01(\v2\x10.routing.CountryR\x05after\x12\x19\n" +
+	"\bactor_id\x18\x05 \x01(\tR\aactorId\x12\x16\n" +
+	"\x06reason\x18\x06 \x01(\tR\x06reason\x12\x1d\n" +
+	"\n" +
+	"changed_at\x18\a \x01(\tR\tchangedAt\"N\n" +
+	"\x1aListCountryChangesResponse\x120\n" +
+	"\achanges\x18\x01 \x03(\v2\x16.routing.CountryChangeR\achanges\"\xf0\x02\n" +
+	"\vKpiBaseline\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
+	"\vcorridor_id\x18\x02 \x01(\tR\n" +
+	"corridorId\x12\x1d\n" +
+	"\n" +
+	"min_amount\x18\x03 \x01(\x03R\tminAmount\x12\x1d\n" +
+	"\n" +
+	"max_amount\x18\x04 \x01(\x03R\tmaxAmount\x12\x1d\n" +
+	"\n" +
+	"route_name\x18\x05 \x01(\tR\trouteName\x126\n" +
+	"\x17settlement_time_minutes\x18\x06 \x01(\x03R\x15settlementTimeMinutes\x12$\n" +
+	"\x0etotal_cost_bps\x18\a \x01(\x03R\ftotalCostBps\x12\x16\n" +
+	"\x06source\x18\b \x01(\tR\x06source\x12\x1f\n" +
+	"\vmeasured_on\x18\t \x01(\tR\n" +
+	"measuredOn\x12\x1d\n" +
+	"\n" +
+	"updated_by\x18\n" +
+	" \x01(\tR\tupdatedBy\x12\x1d\n" +
+	"\n" +
+	"updated_at\x18\v \x01(\tR\tupdatedAt\"\x19\n" +
+	"\x17ListKpiBaselinesRequest\"N\n" +
+	"\x18ListKpiBaselinesResponse\x122\n" +
+	"\tbaselines\x18\x01 \x03(\v2\x14.routing.KpiBaselineR\tbaselines\"*\n" +
+	"\x18DeleteKpiBaselineRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"\x1b\n" +
+	"\x19DeleteKpiBaselineResponse\"\xdc\x05\n" +
+	"\bCorridor\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
+	"\vsrc_country\x18\x02 \x01(\tR\n" +
+	"srcCountry\x12\x1f\n" +
+	"\vdst_country\x18\x03 \x01(\tR\n" +
+	"dstCountry\x12!\n" +
+	"\fsrc_currency\x18\x04 \x01(\tR\vsrcCurrency\x12!\n" +
+	"\fdst_currency\x18\x05 \x01(\tR\vdstCurrency\x12)\n" +
+	"\x10collect_provider\x18\x06 \x01(\tR\x0fcollectProvider\x12'\n" +
+	"\x0fpayout_provider\x18\a \x01(\tR\x0epayoutProvider\x12\x18\n" +
+	"\aenabled\x18\b \x01(\bR\aenabled\x12\x1d\n" +
+	"\n" +
+	"min_amount\x18\t \x01(\x03R\tminAmount\x12\x1d\n" +
+	"\n" +
+	"max_amount\x18\n" +
+	" \x01(\x03R\tmaxAmount\x12\x1f\n" +
+	"\vdaily_limit\x18\v \x01(\x03R\n" +
+	"dailyLimit\x12'\n" +
+	"\x0fnetting_enabled\x18\f \x01(\bR\x0enettingEnabled\x12\x1d\n" +
+	"\n" +
+	"used_today\x18\r \x01(\x03R\tusedToday\x12 \n" +
+	"\fmin_kyc_tier\x18\x0e \x01(\x05R\n" +
+	"minKycTier\x12.\n" +
+	"\x13collect_timeout_min\x18\x0f \x01(\x05R\x11collectTimeoutMin\x12,\n" +
+	"\x12payout_timeout_min\x18\x10 \x01(\x05R\x10payoutTimeoutMin\x12%\n" +
+	"\x0epayout_retries\x18\x11 \x01(\x05R\rpayoutRetries\x12&\n" +
+	"\x0ffx_approval_ref\x18\x13 \x01(\tR\rfxApprovalRef\x12*\n" +
+	"\x11fx_approved_until\x18\x14 \x01(\tR\x0ffxApprovedUntil\x12(\n" +
+	"\x10return_after_min\x18\x12 \x01(\x05R\x0ereturnAfterMin\"\xcb\x02\n" +
+	"\x16ResolveCorridorRequest\x12\x1f\n" +
+	"\vmerchant_id\x18\x01 \x01(\tR\n" +
+	"merchantId\x12#\n" +
+	"\rpayer_country\x18\x02 \x01(\tR\fpayerCountry\x12'\n" +
+	"\x0fsource_currency\x18\x03 \x01(\tR\x0esourceCurrency\x12/\n" +
+	"\x13settlement_currency\x18\x04 \x01(\tR\x12settlementCurrency\x12\x16\n" +
+	"\x06amount\x18\x05 \x01(\x03R\x06amount\x12\x1d\n" +
+	"\n" +
+	"payment_id\x18\x06 \x01(\tR\tpaymentId\x12 \n" +
+	"\venvironment\x18\a \x01(\tR\venvironment\x12\x19\n" +
+	"\bkyc_tier\x18\b \x01(\x05R\akycTier\x12\x1d\n" +
+	"\n" +
+	"check_only\x18\t \x01(\bR\tcheckOnly\"H\n" +
+	"\x12OfficialRateSource\x12\x1a\n" +
+	"\bcurrency\x18\x01 \x01(\tR\bcurrency\x12\x16\n" +
+	"\x06source\x18\x02 \x01(\tR\x06source\"\x8c\x01\n" +
+	"\x17ResolveCorridorResponse\x12-\n" +
+	"\bcorridor\x18\x01 \x01(\v2\x11.routing.CorridorR\bcorridor\x12B\n" +
+	"\x0eofficial_rates\x18\x02 \x03(\v2\x1b.routing.OfficialRateSourceR\rofficialRates\"\xb6\x01\n" +
+	"\x17ListPayerOptionsRequest\x12\x1f\n" +
+	"\vmerchant_id\x18\x01 \x01(\tR\n" +
+	"merchantId\x12!\n" +
+	"\fhome_country\x18\x02 \x01(\tR\vhomeCountry\x12\x1a\n" +
+	"\bcurrency\x18\x03 \x01(\tR\bcurrency\x12 \n" +
+	"\venvironment\x18\x04 \x01(\tR\venvironment\x12\x19\n" +
+	"\bkyc_tier\x18\x05 \x01(\x05R\akycTier\"_\n" +
+	"\vPayerMethod\x12\x12\n" +
+	"\x04code\x18\x01 \x01(\tR\x04code\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
+	"\x04type\x18\x03 \x01(\tR\x04type\x12\x14\n" +
+	"\x05rails\x18\x04 \x03(\tR\x05rails\"\xd5\x01\n" +
+	"\vPayerOption\x12\x18\n" +
+	"\acountry\x18\x01 \x01(\tR\acountry\x12!\n" +
+	"\fcountry_name\x18\x02 \x01(\tR\vcountryName\x12\x1a\n" +
+	"\bcurrency\x18\x03 \x01(\tR\bcurrency\x12\x1f\n" +
+	"\vcorridor_id\x18\x04 \x01(\tR\n" +
+	"corridorId\x12.\n" +
+	"\amethods\x18\x05 \x03(\v2\x14.routing.PayerMethodR\amethods\x12\x1c\n" +
+	"\tlanguages\x18\x06 \x03(\tR\tlanguages\"J\n" +
+	"\x18ListPayerOptionsResponse\x12.\n" +
+	"\aoptions\x18\x01 \x03(\v2\x14.routing.PayerOptionR\aoptions\"7\n" +
+	"\x14ListCorridorsRequest\x12\x1f\n" +
+	"\vmerchant_id\x18\x01 \x01(\tR\n" +
+	"merchantId\"H\n" +
+	"\x15ListCorridorsResponse\x12/\n" +
+	"\tcorridors\x18\x01 \x03(\v2\x11.routing.CorridorR\tcorridors\"x\n" +
+	"\x1aSetMerchantCorridorRequest\x12\x1f\n" +
+	"\vmerchant_id\x18\x01 \x01(\tR\n" +
+	"merchantId\x12\x1f\n" +
+	"\vcorridor_id\x18\x02 \x01(\tR\n" +
+	"corridorId\x12\x18\n" +
+	"\aenabled\x18\x03 \x01(\bR\aenabled\"\x1d\n" +
+	"\x1bSetMerchantCorridorResponse\"\xdc\x01\n" +
+	"\x13ResolveRailsRequest\x12\x16\n" +
+	"\x06method\x18\x01 \x01(\tR\x06method\x12\x1f\n" +
+	"\vprovider_id\x18\x02 \x01(\tR\n" +
+	"providerId\x12\x18\n" +
+	"\acountry\x18\x03 \x01(\tR\acountry\x12\x1a\n" +
+	"\bcurrency\x18\x04 \x01(\tR\bcurrency\x12\x1c\n" +
+	"\tdirection\x18\x05 \x01(\tR\tdirection\x12\x16\n" +
+	"\x06amount\x18\x06 \x01(\x03R\x06amount\x12 \n" +
+	"\venvironment\x18\a \x01(\tR\venvironment\":\n" +
+	"\n" +
+	"RailChoice\x12\x12\n" +
+	"\x04rail\x18\x01 \x01(\tR\x04rail\x12\x18\n" +
+	"\ahealthy\x18\x02 \x01(\bR\ahealthy\"Y\n" +
+	"\x14ResolveRailsResponse\x12\x16\n" +
+	"\x06scheme\x18\x01 \x01(\tR\x06scheme\x12)\n" +
+	"\x05rails\x18\x02 \x03(\v2\x13.routing.RailChoiceR\x05rails\"\x9c\x01\n" +
+	"\x17RecordRailResultRequest\x12\x12\n" +
+	"\x04rail\x18\x01 \x01(\tR\x04rail\x12\x1c\n" +
+	"\tdirection\x18\x02 \x01(\tR\tdirection\x12 \n" +
+	"\venvironment\x18\x03 \x01(\tR\venvironment\x12\x0e\n" +
+	"\x02ok\x18\x04 \x01(\bR\x02ok\x12\x1d\n" +
+	"\n" +
+	"latency_ms\x18\x05 \x01(\x03R\tlatencyMs\"\x1a\n" +
+	"\x18RecordRailResultResponse\"~\n" +
 	"\x15DetermineRouteRequest\x12\x10\n" +
 	"\x03bin\x18\x01 \x01(\tR\x03bin\x12\x1a\n" +
 	"\bcurrency\x18\x02 \x01(\tR\bcurrency\x12\x16\n" +
@@ -164,9 +3229,28 @@ const file_routing_proto_rawDesc = "" +
 	"\vprovider_id\x18\x01 \x01(\tR\n" +
 	"providerId\x12!\n" +
 	"\froute_reason\x18\x02 \x01(\tR\vrouteReason\x12#\n" +
-	"\restimated_fee\x18\x03 \x01(\x05R\festimatedFee2c\n" +
+	"\restimated_fee\x18\x03 \x01(\x05R\festimatedFee2\x89\f\n" +
 	"\x0eRoutingService\x12Q\n" +
-	"\x0eDetermineRoute\x12\x1e.routing.DetermineRouteRequest\x1a\x1f.routing.DetermineRouteResponseB8Z6payment-gateway/services/routing-service/proto;routingb\x06proto3"
+	"\x0eDetermineRoute\x12\x1e.routing.DetermineRouteRequest\x1a\x1f.routing.DetermineRouteResponse\x12T\n" +
+	"\x0fResolveCorridor\x12\x1f.routing.ResolveCorridorRequest\x1a .routing.ResolveCorridorResponse\x12W\n" +
+	"\x10ListPayerOptions\x12 .routing.ListPayerOptionsRequest\x1a!.routing.ListPayerOptionsResponse\x126\n" +
+	"\x0eUpsertCorridor\x12\x11.routing.Corridor\x1a\x11.routing.Corridor\x12N\n" +
+	"\rListCorridors\x12\x1d.routing.ListCorridorsRequest\x1a\x1e.routing.ListCorridorsResponse\x12`\n" +
+	"\x13SetMerchantCorridor\x12#.routing.SetMerchantCorridorRequest\x1a$.routing.SetMerchantCorridorResponse\x12W\n" +
+	"\x10ListKpiBaselines\x12 .routing.ListKpiBaselinesRequest\x1a!.routing.ListKpiBaselinesResponse\x12?\n" +
+	"\x11UpsertKpiBaseline\x12\x14.routing.KpiBaseline\x1a\x14.routing.KpiBaseline\x12Z\n" +
+	"\x11DeleteKpiBaseline\x12!.routing.DeleteKpiBaselineRequest\x1a\".routing.DeleteKpiBaselineResponse\x12K\n" +
+	"\fResolveRails\x12\x1c.routing.ResolveRailsRequest\x1a\x1d.routing.ResolveRailsResponse\x12W\n" +
+	"\x10RecordRailResult\x12 .routing.RecordRailResultRequest\x1a!.routing.RecordRailResultResponse\x12N\n" +
+	"\rListCountries\x12\x1d.routing.ListCountriesRequest\x1a\x1e.routing.ListCountriesResponse\x12@\n" +
+	"\rUpdateCountry\x12\x1d.routing.UpdateCountryRequest\x1a\x10.routing.Country\x12]\n" +
+	"\x12ListCountryChanges\x12\".routing.ListCountryChangesRequest\x1a#.routing.ListCountryChangesResponse\x12T\n" +
+	"\x0fGetDisputeRules\x12\x1f.routing.GetDisputeRulesRequest\x1a .routing.GetDisputeRulesResponse\x12H\n" +
+	"\vListSchemes\x12\x1b.routing.ListSchemesRequest\x1a\x1c.routing.ListSchemesResponse\x129\n" +
+	"\n" +
+	"SaveScheme\x12\x1a.routing.SaveSchemeRequest\x1a\x0f.routing.Scheme\x12G\n" +
+	"\x11RecordConformance\x12!.routing.RecordConformanceRequest\x1a\x0f.routing.Scheme\x12Z\n" +
+	"\x11ListSchemeChanges\x12!.routing.ListSchemeChangesRequest\x1a\".routing.ListSchemeChangesResponseB8Z6payment-gateway/services/routing-service/proto;routingb\x06proto3"
 
 var (
 	file_routing_proto_rawDescOnce sync.Once
@@ -180,19 +3264,115 @@ func file_routing_proto_rawDescGZIP() []byte {
 	return file_routing_proto_rawDescData
 }
 
-var file_routing_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_routing_proto_msgTypes = make([]protoimpl.MessageInfo, 43)
 var file_routing_proto_goTypes = []any{
-	(*DetermineRouteRequest)(nil),  // 0: routing.DetermineRouteRequest
-	(*DetermineRouteResponse)(nil), // 1: routing.DetermineRouteResponse
+	(*Scheme)(nil),                      // 0: routing.Scheme
+	(*SchemeRail)(nil),                  // 1: routing.SchemeRail
+	(*GetDisputeRulesRequest)(nil),      // 2: routing.GetDisputeRulesRequest
+	(*GetDisputeRulesResponse)(nil),     // 3: routing.GetDisputeRulesResponse
+	(*ListSchemesRequest)(nil),          // 4: routing.ListSchemesRequest
+	(*ListSchemesResponse)(nil),         // 5: routing.ListSchemesResponse
+	(*SaveSchemeRequest)(nil),           // 6: routing.SaveSchemeRequest
+	(*RecordConformanceRequest)(nil),    // 7: routing.RecordConformanceRequest
+	(*ListSchemeChangesRequest)(nil),    // 8: routing.ListSchemeChangesRequest
+	(*SchemeChange)(nil),                // 9: routing.SchemeChange
+	(*ListSchemeChangesResponse)(nil),   // 10: routing.ListSchemeChangesResponse
+	(*Country)(nil),                     // 11: routing.Country
+	(*Holiday)(nil),                     // 12: routing.Holiday
+	(*ListCountriesRequest)(nil),        // 13: routing.ListCountriesRequest
+	(*ListCountriesResponse)(nil),       // 14: routing.ListCountriesResponse
+	(*UpdateCountryRequest)(nil),        // 15: routing.UpdateCountryRequest
+	(*ListCountryChangesRequest)(nil),   // 16: routing.ListCountryChangesRequest
+	(*CountryChange)(nil),               // 17: routing.CountryChange
+	(*ListCountryChangesResponse)(nil),  // 18: routing.ListCountryChangesResponse
+	(*KpiBaseline)(nil),                 // 19: routing.KpiBaseline
+	(*ListKpiBaselinesRequest)(nil),     // 20: routing.ListKpiBaselinesRequest
+	(*ListKpiBaselinesResponse)(nil),    // 21: routing.ListKpiBaselinesResponse
+	(*DeleteKpiBaselineRequest)(nil),    // 22: routing.DeleteKpiBaselineRequest
+	(*DeleteKpiBaselineResponse)(nil),   // 23: routing.DeleteKpiBaselineResponse
+	(*Corridor)(nil),                    // 24: routing.Corridor
+	(*ResolveCorridorRequest)(nil),      // 25: routing.ResolveCorridorRequest
+	(*OfficialRateSource)(nil),          // 26: routing.OfficialRateSource
+	(*ResolveCorridorResponse)(nil),     // 27: routing.ResolveCorridorResponse
+	(*ListPayerOptionsRequest)(nil),     // 28: routing.ListPayerOptionsRequest
+	(*PayerMethod)(nil),                 // 29: routing.PayerMethod
+	(*PayerOption)(nil),                 // 30: routing.PayerOption
+	(*ListPayerOptionsResponse)(nil),    // 31: routing.ListPayerOptionsResponse
+	(*ListCorridorsRequest)(nil),        // 32: routing.ListCorridorsRequest
+	(*ListCorridorsResponse)(nil),       // 33: routing.ListCorridorsResponse
+	(*SetMerchantCorridorRequest)(nil),  // 34: routing.SetMerchantCorridorRequest
+	(*SetMerchantCorridorResponse)(nil), // 35: routing.SetMerchantCorridorResponse
+	(*ResolveRailsRequest)(nil),         // 36: routing.ResolveRailsRequest
+	(*RailChoice)(nil),                  // 37: routing.RailChoice
+	(*ResolveRailsResponse)(nil),        // 38: routing.ResolveRailsResponse
+	(*RecordRailResultRequest)(nil),     // 39: routing.RecordRailResultRequest
+	(*RecordRailResultResponse)(nil),    // 40: routing.RecordRailResultResponse
+	(*DetermineRouteRequest)(nil),       // 41: routing.DetermineRouteRequest
+	(*DetermineRouteResponse)(nil),      // 42: routing.DetermineRouteResponse
 }
 var file_routing_proto_depIdxs = []int32{
-	0, // 0: routing.RoutingService.DetermineRoute:input_type -> routing.DetermineRouteRequest
-	1, // 1: routing.RoutingService.DetermineRoute:output_type -> routing.DetermineRouteResponse
-	1, // [1:2] is the sub-list for method output_type
-	0, // [0:1] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	1,  // 0: routing.Scheme.rails:type_name -> routing.SchemeRail
+	0,  // 1: routing.ListSchemesResponse.schemes:type_name -> routing.Scheme
+	0,  // 2: routing.SaveSchemeRequest.scheme:type_name -> routing.Scheme
+	0,  // 3: routing.SchemeChange.before:type_name -> routing.Scheme
+	0,  // 4: routing.SchemeChange.after:type_name -> routing.Scheme
+	9,  // 5: routing.ListSchemeChangesResponse.changes:type_name -> routing.SchemeChange
+	12, // 6: routing.Country.holidays:type_name -> routing.Holiday
+	11, // 7: routing.ListCountriesResponse.countries:type_name -> routing.Country
+	11, // 8: routing.UpdateCountryRequest.country:type_name -> routing.Country
+	11, // 9: routing.CountryChange.before:type_name -> routing.Country
+	11, // 10: routing.CountryChange.after:type_name -> routing.Country
+	17, // 11: routing.ListCountryChangesResponse.changes:type_name -> routing.CountryChange
+	19, // 12: routing.ListKpiBaselinesResponse.baselines:type_name -> routing.KpiBaseline
+	24, // 13: routing.ResolveCorridorResponse.corridor:type_name -> routing.Corridor
+	26, // 14: routing.ResolveCorridorResponse.official_rates:type_name -> routing.OfficialRateSource
+	29, // 15: routing.PayerOption.methods:type_name -> routing.PayerMethod
+	30, // 16: routing.ListPayerOptionsResponse.options:type_name -> routing.PayerOption
+	24, // 17: routing.ListCorridorsResponse.corridors:type_name -> routing.Corridor
+	37, // 18: routing.ResolveRailsResponse.rails:type_name -> routing.RailChoice
+	41, // 19: routing.RoutingService.DetermineRoute:input_type -> routing.DetermineRouteRequest
+	25, // 20: routing.RoutingService.ResolveCorridor:input_type -> routing.ResolveCorridorRequest
+	28, // 21: routing.RoutingService.ListPayerOptions:input_type -> routing.ListPayerOptionsRequest
+	24, // 22: routing.RoutingService.UpsertCorridor:input_type -> routing.Corridor
+	32, // 23: routing.RoutingService.ListCorridors:input_type -> routing.ListCorridorsRequest
+	34, // 24: routing.RoutingService.SetMerchantCorridor:input_type -> routing.SetMerchantCorridorRequest
+	20, // 25: routing.RoutingService.ListKpiBaselines:input_type -> routing.ListKpiBaselinesRequest
+	19, // 26: routing.RoutingService.UpsertKpiBaseline:input_type -> routing.KpiBaseline
+	22, // 27: routing.RoutingService.DeleteKpiBaseline:input_type -> routing.DeleteKpiBaselineRequest
+	36, // 28: routing.RoutingService.ResolveRails:input_type -> routing.ResolveRailsRequest
+	39, // 29: routing.RoutingService.RecordRailResult:input_type -> routing.RecordRailResultRequest
+	13, // 30: routing.RoutingService.ListCountries:input_type -> routing.ListCountriesRequest
+	15, // 31: routing.RoutingService.UpdateCountry:input_type -> routing.UpdateCountryRequest
+	16, // 32: routing.RoutingService.ListCountryChanges:input_type -> routing.ListCountryChangesRequest
+	2,  // 33: routing.RoutingService.GetDisputeRules:input_type -> routing.GetDisputeRulesRequest
+	4,  // 34: routing.RoutingService.ListSchemes:input_type -> routing.ListSchemesRequest
+	6,  // 35: routing.RoutingService.SaveScheme:input_type -> routing.SaveSchemeRequest
+	7,  // 36: routing.RoutingService.RecordConformance:input_type -> routing.RecordConformanceRequest
+	8,  // 37: routing.RoutingService.ListSchemeChanges:input_type -> routing.ListSchemeChangesRequest
+	42, // 38: routing.RoutingService.DetermineRoute:output_type -> routing.DetermineRouteResponse
+	27, // 39: routing.RoutingService.ResolveCorridor:output_type -> routing.ResolveCorridorResponse
+	31, // 40: routing.RoutingService.ListPayerOptions:output_type -> routing.ListPayerOptionsResponse
+	24, // 41: routing.RoutingService.UpsertCorridor:output_type -> routing.Corridor
+	33, // 42: routing.RoutingService.ListCorridors:output_type -> routing.ListCorridorsResponse
+	35, // 43: routing.RoutingService.SetMerchantCorridor:output_type -> routing.SetMerchantCorridorResponse
+	21, // 44: routing.RoutingService.ListKpiBaselines:output_type -> routing.ListKpiBaselinesResponse
+	19, // 45: routing.RoutingService.UpsertKpiBaseline:output_type -> routing.KpiBaseline
+	23, // 46: routing.RoutingService.DeleteKpiBaseline:output_type -> routing.DeleteKpiBaselineResponse
+	38, // 47: routing.RoutingService.ResolveRails:output_type -> routing.ResolveRailsResponse
+	40, // 48: routing.RoutingService.RecordRailResult:output_type -> routing.RecordRailResultResponse
+	14, // 49: routing.RoutingService.ListCountries:output_type -> routing.ListCountriesResponse
+	11, // 50: routing.RoutingService.UpdateCountry:output_type -> routing.Country
+	18, // 51: routing.RoutingService.ListCountryChanges:output_type -> routing.ListCountryChangesResponse
+	3,  // 52: routing.RoutingService.GetDisputeRules:output_type -> routing.GetDisputeRulesResponse
+	5,  // 53: routing.RoutingService.ListSchemes:output_type -> routing.ListSchemesResponse
+	0,  // 54: routing.RoutingService.SaveScheme:output_type -> routing.Scheme
+	0,  // 55: routing.RoutingService.RecordConformance:output_type -> routing.Scheme
+	10, // 56: routing.RoutingService.ListSchemeChanges:output_type -> routing.ListSchemeChangesResponse
+	38, // [38:57] is the sub-list for method output_type
+	19, // [19:38] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_routing_proto_init() }
@@ -206,7 +3386,7 @@ func file_routing_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_routing_proto_rawDesc), len(file_routing_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   2,
+			NumMessages:   43,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -1,31 +1,24 @@
-import { Router } from 'express';
-import { kycController } from '../controllers/kycController';
+import express, { Router } from 'express';
 import { authenticateJWT, requireRole } from '@payment-gateway/shared-auth';
+import { kycController } from '../controllers/kycController';
+import { ACCEPTED_CONTENT_TYPES, maxDocumentBytes } from '../services/kyc.service';
 
 const router = Router();
 
-// Get the current KYC profile
-router.get(
-  '/', 
-  authenticateJWT as any, 
-  requireRole(['SUPER_ADMIN', 'MERCHANT_OWNER', 'MERCHANT_ADMIN', 'MERCHANT_DEV']) as any, 
-  kycController.getProfile
-);
+// Verification decides who can take live payments, so only owners and admins
+// (and platform admins) see or change it. requireRole checks :merchantId.
+const KYC_ROLES = ['SUPER_ADMIN', 'MERCHANT_OWNER', 'MERCHANT_ADMIN'];
+const auth = [authenticateJWT as any, requireRole(KYC_ROLES) as any];
 
-// Submit documents to KYC profile
-router.post(
-  '/documents', 
-  authenticateJWT as any, 
-  requireRole(['SUPER_ADMIN', 'MERCHANT_OWNER', 'MERCHANT_ADMIN', 'MERCHANT_DEV']) as any, 
-  kycController.uploadDocument
-);
+// The file is the request body; its real type is checked from its bytes.
+const rawFile = express.raw({ type: ACCEPTED_CONTENT_TYPES, limit: maxDocumentBytes() });
 
-// Finalize KYC submission for review
-router.post(
-  '/submit', 
-  authenticateJWT as any, 
-  requireRole(['SUPER_ADMIN', 'MERCHANT_OWNER', 'MERCHANT_ADMIN', 'MERCHANT_DEV']) as any, 
-  kycController.submitKyc
-);
+router.get('/kyc/options', authenticateJWT as any, kycController.options);
+router.get('/:merchantId/kyc', ...auth, kycController.get);
+router.patch('/:merchantId/kyc', ...auth, kycController.saveDraft);
+router.post('/:merchantId/kyc/documents', ...auth, rawFile, kycController.uploadDocument);
+router.get('/:merchantId/kyc/documents/:documentId', ...auth, kycController.downloadDocument);
+router.delete('/:merchantId/kyc/documents/:documentId', ...auth, kycController.removeDocument);
+router.post('/:merchantId/kyc/submit', ...auth, kycController.submit);
 
 export { router as kycRoutes };

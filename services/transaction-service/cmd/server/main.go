@@ -41,6 +41,9 @@ func main() {
 	if err != nil {
 		log.Fatalf("failed to connect database: %v", err)
 	}
+	if err := observability.LimitDB(db); err != nil {
+		log.Fatalf("database connections: %v", err)
+	}
 
 	// Auto migrate
 	db.Exec("CREATE EXTENSION IF NOT EXISTS \"uuid-ossp\";")

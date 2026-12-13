@@ -111,3 +111,33 @@ variable "log_retention_in_days" {
   type        = number
   default     = 7
 }
+
+variable "mtls_ca_validity_hours" {
+  description = "Lifetime of the environment's mTLS CA certificate"
+  type        = number
+  default     = 87600 # 10 years
+}
+
+variable "mtls_cert_validity_hours" {
+  description = "Lifetime of each service's mTLS certificate"
+  type        = number
+  default     = 8760 # 1 year
+}
+
+variable "mtls_cert_early_renewal_hours" {
+  description = "Terraform re-issues a service certificate this long before it expires"
+  type        = number
+  default     = 720 # 30 days
+}
+
+variable "service_settings" {
+  description = "Settings of the business, given to every service by name, e.g. DATA_STORED_IN, INVOICE_SELLER_NAME (see .env.example)"
+  type        = map(string)
+  default     = {}
+}
+
+variable "service_secret_arns" {
+  description = "Secrets Manager ARNs given to every service by name, e.g. FASTFOREX_API_KEY, EXCHANGE_RATE_API_KEY"
+  type        = map(string)
+  default     = {}
+}

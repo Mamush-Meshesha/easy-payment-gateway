@@ -5,6 +5,53 @@ option go_package = "payment-gateway/payment-service/proto";
 
 service PaymentWriteService {
   rpc ExecutePayment (ExecutePaymentRequest) returns (ExecutePaymentResponse);
+  // Refund for a merchant user signed in to the dashboard. The merchant and
+  // environment come from the verified RequestContext, never from the caller.
+  rpc RefundPayment (RefundPaymentRequest) returns (RefundPaymentResponse);
+  // What a refund would cost the merchant now; nothing moves. Same scope as RefundPayment.
+  rpc QuoteRefund (QuoteRefundRequest) returns (QuoteRefundResponse);
+  // Goes on with a return to the payer that every refund was refused for. Super
+  // admins only; the environment comes from the RequestContext.
+  // FAILED_PRECONDITION: the payment has no failed return.
+  rpc ResolveReturn (ResolveReturnRequest) returns (ResolveReturnResponse);
+}
+
+message ResolveReturnRequest {
+  string payment_id = 1;
+  string action = 2;           // RETRY: ask the provider once more; PAID: it was paid back at a bank
+  string bank_reference = 3;   // required for PAID
+}
+
+message ResolveReturnResponse {
+  string settlement_status = 1;
+}
+
+message RefundPaymentRequest {
+  string merchant_id = 1;      // must equal RequestContext.merchant_id
+  string payment_id = 2;
+  int64 amount = 3;            // minor units, > 0
+  string reason = 4;
+  string idempotency_key = 5;  // required; retries with the same key return the same refund
+  int64 max_merchant_amount = 6; // cross-border: refuse when it costs the merchant more than this; 0 = any
+}
+
+message QuoteRefundRequest {
+  string merchant_id = 1;
+  string payment_id = 2;
+  int64 amount = 3;            // minor units of the payment's currency
+}
+
+message QuoteRefundResponse {
+  int64 merchant_amount = 1;   // taken from the merchant's balance, minor units of merchant_currency
+  string merchant_currency = 2;
+  string fx_rate = 3;          // cross-border: 1 merchant_currency = fx_rate of the payment's currency
+  bool covered = 4;            // the merchant's free balance is enough
+}
+
+message RefundPaymentResponse {
+  string refund_id = 1;
+  string status = 2;           // REQUESTED, PROCESSING, REFUNDED or FAILED
+  string reason = 3;
 }
 
 message ExecutePaymentRequest {

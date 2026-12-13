@@ -11,6 +11,10 @@
       "handle": "filesystem"
     },
     {
+      "src": "^/(checkout|pay|qr|scan|qr-scan)(/.*)?$",
+      "dest": "/pay.html"
+    },
+    {
       "src": "/(.*)",
       "dest": "/index.html"
     }

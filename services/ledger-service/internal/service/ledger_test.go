@@ -4,6 +4,7 @@ import (
 	"context"
 	"payment-gateway/ledger-service/internal/domain"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -18,6 +19,15 @@ func (m *mockLedgerRepository) RecordJournalEntry(ctx context.Context, entry *do
 		return domain.ErrDuplicatePosting
 	}
 	m.entries[key] = entry
+	return nil
+}
+
+func (m *mockLedgerRepository) RecordJournalEntries(ctx context.Context, entries []*domain.JournalEntry, outboxEvents []*domain.OutboxEvent) error {
+	for _, e := range entries {
+		if err := m.RecordJournalEntry(ctx, e, nil); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -49,12 +59,43 @@ func (m *mockLedgerRepository) CompleteSettlement(ctx context.Context, merchantI
 	return nil
 }
 
+func (m *mockLedgerRepository) GetPayables(context.Context, string) ([]domain.Account, error) {
+	return nil, nil
+}
+
+func (m *mockLedgerRepository) GetHolderBalance(context.Context, string, string, string, string) (int64, error) {
+	return 0, nil
+}
+
+func (m *mockLedgerRepository) GetSystemAccounts(context.Context, string, string) ([]domain.Account, error) {
+	return nil, nil
+}
+
 func (m *mockLedgerRepository) GetAccountsByMerchant(ctx context.Context, merchantID uuid.UUID, environment string, currency *string) ([]domain.Account, error) {
 	return nil, nil
 }
 
-func (m *mockLedgerRepository) GetLedgerEntriesPaginated(ctx context.Context, merchantID uuid.UUID, environment string, currency *string, limit int, afterCursor *string) ([]domain.JournalEntry, error) {
+func (m *mockLedgerRepository) GetOrCreateAccount(ctx context.Context, ownerID *uuid.UUID, group string, currency string, environment string) (*domain.Account, error) {
+	return &domain.Account{
+		ID:           uuid.New(),
+		OwnerID:      ownerID,
+		Name:         "Mock Account",
+		Type:         domain.AccountTypeLiability,
+		AccountGroup: group,
+		Currency:     currency,
+		Environment:  environment,
+		Status:       domain.AccountStatusActive,
+		Balance:      0,
+	}, nil
+}
+
+func (m *mockLedgerRepository) GetLedgerEntriesPaginated(ctx context.Context, merchantID uuid.UUID, environment string, currency *string, limit int, after *domain.EntryCursor) ([]domain.JournalEntry, error) {
 	return nil, nil
+}
+
+func (m *mockLedgerRepository) UnfreezeAccounts(context.Context, uuid.UUID) error { return nil }
+func (m *mockLedgerRepository) GetMerchantStatement(context.Context, uuid.UUID, string, string, time.Time, time.Time) (*domain.MerchantStatement, error) {
+	return &domain.MerchantStatement{}, nil
 }
 
 func (m *mockLedgerRepository) FreezeAccounts(ctx context.Context, merchantID uuid.UUID) error {

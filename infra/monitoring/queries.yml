@@ -1,0 +1,173 @@
+# What postgres-exporter measures, as easypay_<name>_<column>. The alerts are in
+# ../prometheus/alerts.yml. A new column also needs a grant in role.sql.
+
+easypay_leg:
+  cache_seconds: 60
+  query: |
+    SELECT p.environment, l.leg, COALESCE(NULLIF(l.provider_code, ''), 'none') AS rail,
+           COALESCE(c.src_country || '-' || c.dst_country, 'domestic') AS corridor,
+           count(*) FILTER (WHERE l.status = 'COMPLETED') AS completed,
+           count(*) FILTER (WHERE l.status = 'FAILED') AS failed,
+           COALESCE(percentile_cont(0.95) WITHIN GROUP (ORDER BY extract(epoch FROM l.completed_at - l.started_at))
+                    FILTER (WHERE l.status = 'COMPLETED'), 0) AS p95_seconds
+    FROM payments p JOIN payment_legs l ON l.payment_id = p.id LEFT JOIN corridors c ON c.id::text = p.corridor_id
+    WHERE p.updated_at > now() - interval '1 hour' AND l.completed_at > now() - interval '1 hour'
+    GROUP BY 1, 2, 3, 4
+  metrics:
+    - environment: {usage: LABEL, description: TEST or LIVE}
+    - leg: {usage: LABEL, description: "COLLECTION, FX, SETTLEMENT, PAYOUT or RETURN"}
+    - rail: {usage: LABEL, description: provider code}
+    - corridor: {usage: LABEL, description: "payer country - merchant country"}
+    - completed: {usage: GAUGE, description: legs completed in the last hour}
+    - failed: {usage: GAUGE, description: legs failed in the last hour}
+    - p95_seconds: {usage: GAUGE, description: 95 of 100 legs of the last hour took less}
+
+easypay_leg_open:
+  cache_seconds: 60
+  query: |
+    SELECT p.environment, l.leg, COALESCE(c.src_country || '-' || c.dst_country, 'domestic') AS corridor, count(*) AS count,
+           max(extract(epoch FROM now() - GREATEST(l.started_at, l.expected_at))) AS oldest_seconds
+    FROM payment_legs l JOIN payments p ON p.id = l.payment_id LEFT JOIN corridors c ON c.id::text = p.corridor_id
+    WHERE l.status = 'PENDING' AND p.status <> 'IN_REVIEW' AND (l.expected_at IS NULL OR l.expected_at < now())
+    GROUP BY 1, 2, 3
+  metrics:
+    - environment: {usage: LABEL, description: TEST or LIVE}
+    - leg: {usage: LABEL, description: leg}
+    - corridor: {usage: LABEL, description: corridor}
+    - count: {usage: GAUGE, description: "legs under way, without those waiting for a bank to open"}
+    - oldest_seconds: {usage: GAUGE, description: age of the oldest}
+
+easypay_rail:
+  cache_seconds: 60
+  query: |
+    SELECT environment, rail, direction, sum(calls) AS calls, sum(failures) AS failures
+    FROM rail_healths WHERE minute > now() - interval '15 minutes' GROUP BY 1, 2, 3
+  metrics:
+    - environment: {usage: LABEL, description: TEST or LIVE}
+    - rail: {usage: LABEL, description: provider code}
+    - direction: {usage: LABEL, description: COLLECT or PAYOUT}
+    - calls: {usage: GAUGE, description: calls in the last 15 minutes}
+    - failures: {usage: GAUGE, description: "those that failed by the rail's fault"}
+
+easypay_returns:
+  cache_seconds: 60
+  query: |
+    SELECT environment, count(*) AS stuck FROM payments WHERE settlement_status = 'RETURN_FAILED' GROUP BY 1
+  metrics:
+    - environment: {usage: LABEL, description: TEST or LIVE}
+    - stuck: {usage: GAUGE, description: payers whose money the provider refuses to take back}
+
+easypay_netting:
+  cache_seconds: 60
+  query: |
+    SELECT environment, count(*) AS waiting, max(extract(epoch FROM now() - GREATEST(covered_at, expected_at))) AS oldest_seconds
+    FROM liquidity_payments
+    WHERE netting AND covered_at IS NOT NULL AND netted_at IS NULL AND ended_at IS NULL AND (expected_at IS NULL OR expected_at < now())
+    GROUP BY 1
+  metrics:
+    - environment: {usage: LABEL, description: TEST or LIVE}
+    - waiting: {usage: GAUGE, description: payments not netted yet}
+    - oldest_seconds: {usage: GAUGE, description: how long the oldest has waited}
+
+easypay_instruction:
+  cache_seconds: 60
+  query: |
+    SELECT environment, route, status, count(*) AS count,
+           max(extract(epoch FROM now() - GREATEST(created_at, settle_at))) AS oldest_seconds
+    FROM liquidity_instructions
+    WHERE (status IN ('OPEN', 'SENT') AND (settle_at IS NULL OR settle_at < now()))
+       OR (status = 'REJECTED' AND resolved_at > now() - interval '1 day')
+    GROUP BY 1, 2, 3
+  metrics:
+    - environment: {usage: LABEL, description: TEST or LIVE}
+    - route: {usage: LABEL, description: "how the bank is told, e.g. PAPSS"}
+    - status: {usage: LABEL, description: "OPEN, SENT, or REJECTED in the last day"}
+    - count: {usage: GAUGE, description: settlement instructions}
+    - oldest_seconds: {usage: GAUGE, description: age of the oldest}
+
+easypay_pool:
+  cache_seconds: 60
+  query: |
+    SELECT environment, country, currency, partner, balance, min_balance AS minimum,
+           extract(epoch FROM now() - balance_at) AS balance_age_seconds
+    FROM liquidity_pools WHERE enabled
+  metrics:
+    - environment: {usage: LABEL, description: TEST or LIVE}
+    - country: {usage: LABEL, description: country}
+    - currency: {usage: LABEL, description: currency}
+    - partner: {usage: LABEL, description: who holds it}
+    - balance: {usage: GAUGE, description: minor units}
+    - minimum: {usage: GAUGE, description: minor units}
+    - balance_age_seconds: {usage: GAUGE, description: since the balance was last known}
+
+easypay_fx_rate:
+  cache_seconds: 60
+  query: |
+    SELECT pair, extract(epoch FROM now() - max(observed_at)) AS age_seconds FROM fx_rate_readings GROUP BY 1
+  metrics:
+    - pair: {usage: LABEL, description: "e.g. USD_KES"}
+    - age_seconds: {usage: GAUGE, description: since the newest reading}
+
+easypay_compliance_list:
+  cache_seconds: 60
+  query: |
+    SELECT code AS list, COALESCE(extract(epoch FROM now() - checked_at), 1e9) AS age_seconds, max_age_hours * 3600 AS max_age_seconds
+    FROM compliance_lists WHERE enabled
+  metrics:
+    - list: {usage: LABEL, description: "e.g. UN"}
+    - age_seconds: {usage: GAUGE, description: since it was last read}
+    - max_age_seconds: {usage: GAUGE, description: older stops payments}
+
+easypay_compliance_case:
+  cache_seconds: 60
+  query: |
+    SELECT environment, count(*) AS held, max(extract(epoch FROM now() - created_at)) AS oldest_seconds
+    FROM compliance_cases WHERE held AND closed_at IS NULL GROUP BY 1
+  metrics:
+    - environment: {usage: LABEL, description: TEST or LIVE}
+    - held: {usage: GAUGE, description: payments waiting for a decision}
+    - oldest_seconds: {usage: GAUGE, description: how long the oldest has waited}
+
+easypay_recon_account:
+  cache_seconds: 60
+  query: |
+    SELECT environment, partner, currency, extract(epoch FROM now() - covered_to) AS age_seconds, late_after_hours * 3600 AS late_after_seconds
+    FROM recon_accounts WHERE covered_to IS NOT NULL
+  metrics:
+    - environment: {usage: LABEL, description: TEST or LIVE}
+    - partner: {usage: LABEL, description: partner}
+    - currency: {usage: LABEL, description: currency}
+    - age_seconds: {usage: GAUGE, description: since the end of its last statement}
+    - late_after_seconds: {usage: GAUGE, description: agreed with the partner}
+
+easypay_recon_break:
+  cache_seconds: 60
+  query: |
+    SELECT environment, partner, kind, count(*) AS open, count(*) FILTER (WHERE created_at > now() - interval '1 day') AS new,
+           max(extract(epoch FROM now() - created_at)) AS oldest_seconds
+    FROM recon_breaks WHERE status NOT IN ('RESOLVED') GROUP BY 1, 2, 3
+  metrics:
+    - environment: {usage: LABEL, description: TEST or LIVE}
+    - partner: {usage: LABEL, description: partner}
+    - kind: {usage: LABEL, description: "e.g. AMOUNT_MISMATCH"}
+    - open: {usage: GAUGE, description: differences with a statement}
+    - new: {usage: GAUGE, description: those found in the last day}
+    - oldest_seconds: {usage: GAUGE, description: age of the oldest}
+
+easypay_outbox:
+  cache_seconds: 30
+  query: |
+    SELECT count(*) AS waiting, COALESCE(max(extract(epoch FROM now() - created_at)), 0) AS oldest_seconds
+    FROM payment_outbox_events WHERE status = 'PENDING'
+  metrics:
+    - waiting: {usage: GAUGE, description: payment events not published yet}
+    - oldest_seconds: {usage: GAUGE, description: age of the oldest}
+
+easypay_webhook:
+  cache_seconds: 300
+  query: |
+    SELECT environment, count(*) AS dead FROM webhook.deliveries
+    WHERE status = 'DEAD_LETTERED' AND updated_at > now() - interval '1 hour' GROUP BY 1
+  metrics:
+    - environment: {usage: LABEL, description: TEST or LIVE}
+    - dead: {usage: GAUGE, description: webhooks given up on in the last hour}

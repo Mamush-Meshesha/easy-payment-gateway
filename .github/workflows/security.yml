@@ -1,0 +1,62 @@
+name: Security
+
+# Known vulnerabilities in what we depend on, secrets in the code, and unsafe
+# container or Terraform settings. Weekly as well: new vulnerabilities are
+# published about code that has not changed. Images are scanned in ecs-deploy.yml,
+# before they are pushed. See docs/security/scanning.md.
+
+on:
+  pull_request:
+  schedule:
+    - cron: '0 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  npm:
+    name: npm packages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node scripts/ci/npm-audit.mjs . frontend sdks/node
+
+  go:
+    name: Go modules
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          # The images are built with the newest Go (golang:alpine), not with go.mod's.
+          go-version: stable
+          cache: false
+      - run: go install golang.org/x/vuln/cmd/govulncheck@v1.1.4
+      # It reports only vulnerable functions that our code really calls.
+      - name: govulncheck
+        run: |
+          failed=0
+          for module in $(find packages services -name go.mod -not -path '*/node_modules/*' -printf '%h\n' | sort); do
+            echo "::group::$module"
+            (cd "$module" && govulncheck ./...) || { failed=1; echo "::error::$module calls vulnerable code"; }
+            echo "::endgroup::"
+          done
+          exit $failed
+
+  secrets-and-settings:
+    name: Secrets and settings
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: trivy
+        run: >
+          docker run --rm -v "$PWD:/src:ro" -w /src aquasec/trivy:0.69.3
+          fs --scanners secret,misconfig --severity HIGH,CRITICAL --exit-code 1 --ignorefile .trivyignore.yaml .

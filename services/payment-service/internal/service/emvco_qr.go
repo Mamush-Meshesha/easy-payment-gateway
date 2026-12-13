@@ -3,11 +3,13 @@ package service
 import (
 	"fmt"
 	"strings"
+
+	money "payment-gateway/go-money"
 )
 
 // EMVCo QR Code Merchant-Presented Mode Tag IDs
 const (
-	TagPayloadFormatIndicator     = "00"
+	TagPayloadFormatIndicator      = "00"
 	TagPointOfInitiationMethod     = "01"
 	TagMerchantAccountInfoTelebirr = "26"
 	TagMerchantAccountInfoCBE      = "27"
@@ -63,18 +65,22 @@ func GenerateDynamicEMVCoPayload(merchantName, merchantCity, merchantAccount str
 	// Merchant Category Code: "5999" (General Merchandise)
 	sb.WriteString(FormatTLV(TagMerchantCategoryCode, "5999"))
 
-	// Currency: 230 for ETB, 840 for USD
-	currCode := "230"
-	if strings.ToUpper(currency) == "USD" {
-		currCode = "840"
-	} else if strings.ToUpper(currency) == "EUR" {
-		currCode = "978"
+	// Currency: ISO 4217 numeric code. An unknown currency gets no QR rather
+	// than one labelled with the wrong currency.
+	currCode, err := money.NumericCode(currency)
+	if err != nil {
+		return ""
 	}
 	sb.WriteString(FormatTLV(TagTransactionCurrency, currCode))
 
 	// Transaction Amount
 	if amountMinor > 0 {
-		amountMajor := fmt.Sprintf("%.2f", float64(amountMinor)/100.0)
+		// Currency is validated at the API edge. If it still cannot be formatted,
+		// produce no QR rather than one with a wrong amount.
+		amountMajor, err := money.FormatMajor(amountMinor, currency)
+		if err != nil {
+			return ""
+		}
 		sb.WriteString(FormatTLV(TagTransactionAmount, amountMajor))
 	}
 

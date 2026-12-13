@@ -5,7 +5,7 @@ import { useDispatch } from 'react-redux';
 import { logout } from '../../store/slices/authSlice';
 
 export const RouteErrorBoundary: React.FC = () => {
-  const error: any = useRouteError();
+  const error = useRouteError();
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const [showDetails, setShowDetails] = useState(false);
@@ -32,7 +32,7 @@ export const RouteErrorBoundary: React.FC = () => {
   return (
     <div className="min-h-[70vh] flex items-center justify-center p-6 w-full animate-in fade-in duration-300">
       <div className="max-w-md w-full bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden text-center p-8">
-        <div className="w-14 h-14 bg-rose-50 text-rose-500 rounded-2xl flex items-center justify-center mx-auto mb-5 shadow-sm border border-rose-100">
+        <div className="w-14 h-14 bg-rose-50 text-rose-500 rounded-2xl flex items-center justify-center mx-auto mb-5 shadow-xs border border-rose-100">
           <AlertTriangle size={28} />
         </div>
 
@@ -51,7 +51,7 @@ export const RouteErrorBoundary: React.FC = () => {
         <div className="flex flex-col gap-2.5 mb-6">
           <button
             onClick={() => window.location.reload()}
-            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-xl text-sm transition-all shadow-sm"
+            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-xl text-sm transition-all shadow-xs"
           >
             <RotateCcw size={16} /> Reload Page
           </button>

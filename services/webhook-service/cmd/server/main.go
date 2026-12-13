@@ -10,7 +10,6 @@ import (
 	"syscall"
 
 	"github.com/google/uuid"
-	"google.golang.org/grpc"
 
 	grpcauth "payment-gateway/go-grpc-auth"
 	pb "payment-gateway/webhook-service/proto"
@@ -56,6 +55,9 @@ func main() {
 	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
 	if err != nil {
 		log.Fatalf("failed to connect database: %v", err)
+	}
+	if err := observability.LimitDB(db); err != nil {
+		log.Fatalf("database connections: %v", err)
 	}
 
 	// Auto migrate
@@ -108,24 +110,9 @@ func main() {
 		log.Fatalf("failed to listen on gRPC port: %v", err)
 	}
 
-	caCert := os.Getenv("MTLS_CA_CERT")
-	serverCert := os.Getenv("MTLS_SERVER_CERT")
-	serverKey := os.Getenv("MTLS_SERVER_KEY")
-
-	var grpcServer *grpc.Server
-	if caCert != "" && serverCert != "" && serverKey != "" {
-		creds, err := grpcauth.LoadServerTLSCredentials(caCert, serverCert, serverKey)
-		if err != nil {
-			log.Fatalf("failed to load TLS credentials: %v", err)
-		}
-		grpcServer = grpc.NewServer(
-			grpc.Creds(creds),
-			grpc.UnaryInterceptor(grpcauth.AuthInterceptor(grpcauth.GlobalPolicy)),
-		)
-		log.Println("gRPC server initialized with mTLS and Auth interceptor.")
-	} else {
-		log.Println("WARNING: Starting insecure gRPC server (no mTLS certs provided)")
-		grpcServer = grpc.NewServer()
+	grpcServer, err := grpcauth.NewServerFromEnv(grpcauth.GlobalPolicy)
+	if err != nil {
+		log.Fatalf("gRPC server: %v", err)
 	}
 
 	readGrpcHandler := grpcserver.NewWebhookReadServer(repo)

@@ -1,0 +1,137 @@
+syntax = "proto3";
+
+package liquidity;
+option go_package = "payment-gateway/liquidity-service/proto";
+
+// Money in each country to pay merchants out of, and the movements between
+// countries that keep it there. For the admin console; the work itself runs on
+// its own: payments are covered from pools, and both directions are netted.
+service LiquidityService {
+  rpc ListPools (ListPoolsRequest) returns (ListPoolsResponse);
+  // Creates a pool or changes its thresholds. Its environment, country, currency
+  // and partner identify it.
+  rpc SavePool (Pool) returns (Pool);
+  // Records the balance of a partner that does not report it (from its statement).
+  // FAILED_PRECONDITION: this partner reports it itself.
+  rpc RecordBalance (RecordBalanceRequest) returns (Pool);
+  // The platform's bank accounts: money leaves one and arrives on the other.
+  rpc ListBankAccounts (ListBankAccountsRequest) returns (ListBankAccountsResponse);
+  rpc SaveBankAccount (BankAccount) returns (BankAccount);
+  rpc ListInstructions (ListInstructionsRequest) returns (ListInstructionsResponse);
+  // CONFIRMED books the exchange in the ledger. REJECTED puts its payments into
+  // the next netting cycle. ALREADY_EXISTS: it was resolved before.
+  // FAILED_PRECONDITION: the bank has it, so it cannot be rejected here.
+  rpc ResolveInstruction (ResolveInstructionRequest) returns (Instruction);
+}
+
+message ListPoolsRequest {
+  string environment = 1;        // TEST or LIVE
+}
+
+message Pool {
+  string id = 1;                 // output only
+  string environment = 2;
+  string country = 3;            // ISO 3166-1 alpha-2
+  string currency = 4;
+  string partner = 5;            // provider code of who holds the money
+  int64 min_balance = 6;         // minor units; below it treasury is asked for more
+  int64 target_balance = 7;      // what to fill it up to
+  int64 max_balance = 8;         // above it money lies idle; 0 = no limit
+  bool enabled = 9;
+  // Output only:
+  int64 balance = 10;
+  string balance_at = 11;        // RFC 3339; empty = never read
+  int64 committed = 12;          // promised to payments that are not in the balance yet
+  int64 available = 13;          // balance less committed
+  string state = 14;             // OK, LOW, HIGH, STALE (balance too old: pays nothing) or OFF
+  bool reports_balance = 15;     // the partner's API gives it
+  string actor_id = 16;          // who changes it (input), who last did (output)
+}
+
+// Payments of one currency that wait for money.
+message Waiting {
+  string country = 1;
+  string currency = 2;
+  int64 amount = 3;
+  int64 payments = 4;
+  string oldest = 5;             // RFC 3339
+}
+
+message ListPoolsResponse {
+  repeated Pool pools = 1;
+  repeated Waiting waiting = 2;
+}
+
+message RecordBalanceRequest {
+  string pool_id = 1;
+  int64 balance = 2;             // minor units
+  string actor_id = 3;
+}
+
+// One movement of money between two countries: what is left of the payments of a
+// cycle after both directions were set off against each other.
+message Instruction {
+  string id = 1;
+  string environment = 2;
+  string from_country = 3;
+  string from_currency = 4;
+  int64 from_amount = 5;
+  string to_country = 6;
+  string to_currency = 7;
+  int64 to_amount = 8;
+  string route = 9;              // PAPSS, BANK or HOLD (no channel is set up)
+  string status = 10;            // OPEN, SENT (the bank has it), CONFIRMED or REJECTED
+  int64 payments = 11;           // how many it settles
+  string reference = 12;
+  int64 sold_amount = 13;        // as executed, when CONFIRMED
+  int64 bought_amount = 14;
+  string resolved_by = 15;
+  string resolved_at = 16;
+  string created_at = 17;
+  string sent_at = 18;           // when the bank got it
+  string bank_status = 19;       // ISO 20022 status code, e.g. ACSP, ACSC or RJCT
+  string bank_reason = 20;       // why a bank refused it, also after it went to the next route
+  string send_problem = 21;      // why it could not be sent yet, e.g. a missing bank account
+  string settle_at = 22;         // RFC 3339; while it waits for the bank's next opening
+}
+
+message BankAccount {
+  string environment = 1;
+  string country = 2;            // ISO 3166-1 alpha-2
+  string currency = 3;
+  string name = 4;               // the account holder
+  string bic = 5;
+  string account = 6;            // IBAN or the bank's own number
+  string actor_id = 7;           // who changes it (input), who last did (output)
+  // When the bank takes instructions, HH:MM in the country's time. LIVE needs
+  // both; a TEST account without them is never closed.
+  string opens_at = 8;
+  string cut_off = 9;
+}
+
+message ListBankAccountsRequest {
+  string environment = 1;
+}
+
+message ListBankAccountsResponse {
+  repeated BankAccount accounts = 1;
+}
+
+message ListInstructionsRequest {
+  string environment = 1;
+  string status = 2;             // empty = all
+  int32 limit = 3;               // 1 to 100
+}
+
+message ListInstructionsResponse {
+  repeated Instruction instructions = 1;
+}
+
+message ResolveInstructionRequest {
+  string id = 1;
+  string outcome = 2;            // CONFIRMED or REJECTED
+  string reference = 3;          // the bank's, or why it was rejected
+  int64 sold_amount = 4;         // CONFIRMED: what the bank took, minor units of from_currency
+  int64 bought_amount = 5;       // and what arrived, minor units of to_currency
+  string actor_id = 6;
+}

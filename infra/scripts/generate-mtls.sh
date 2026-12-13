@@ -34,6 +34,8 @@ SERVICES=(
   "pricing-service"
   "routing-service"
   "fx-service"
+  "liquidity-service"
+  "compliance-service"
 )
 
 # Generate certs for each service

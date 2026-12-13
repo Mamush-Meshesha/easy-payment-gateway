@@ -7,17 +7,23 @@ import (
 	"time"
 )
 
+// IdempotencyPruner deletes old idempotency keys, quotes nobody used and the
+// phone numbers of old payments.
 type IdempotencyPruner struct {
 	repo          domain.PaymentRepository
+	quotes        domain.QuoteRepository
 	interval      time.Duration
 	retentionDays int
+	phoneDays     int
 }
 
-func NewIdempotencyPruner(repo domain.PaymentRepository, interval time.Duration, retentionDays int) *IdempotencyPruner {
+func NewIdempotencyPruner(repo domain.PaymentRepository, quotes domain.QuoteRepository, interval time.Duration, retentionDays, phoneDays int) *IdempotencyPruner {
 	return &IdempotencyPruner{
 		repo:          repo,
+		quotes:        quotes,
 		interval:      interval,
 		retentionDays: retentionDays,
+		phoneDays:     phoneDays,
 	}
 }
 
@@ -42,6 +48,18 @@ func (p *IdempotencyPruner) prune(ctx context.Context) {
 	olderThan := time.Now().AddDate(0, 0, -p.retentionDays)
 
 	log.Printf("Pruning idempotency keys older than %v", olderThan)
+
+	if n, err := p.quotes.PruneQuotes(ctx, olderThan); err != nil {
+		log.Printf("Error pruning quotes: %v", err)
+	} else {
+		log.Printf("Pruned %d unused quotes", n)
+	}
+
+	if n, err := p.repo.ForgetMsisdns(ctx, time.Now().AddDate(0, 0, -p.phoneDays)); err != nil {
+		log.Printf("Error deleting old phone numbers: %v", err)
+	} else {
+		log.Printf("Deleted the phone numbers of %d old payments", n)
+	}
 
 	deletedCount, err := p.repo.PruneIdempotencyKeys(ctx, olderThan)
 	if err != nil {

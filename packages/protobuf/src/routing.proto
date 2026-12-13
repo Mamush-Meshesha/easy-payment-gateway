@@ -9,7 +9,355 @@ option go_package = "payment-gateway/services/routing-service/proto;routing";
 service RoutingService {
   // DetermineRoute analyzes a card BIN and payment metadata to return the optimal provider route.
   rpc DetermineRoute(DetermineRouteRequest) returns (DetermineRouteResponse);
+
+  // Cross-border corridors (config, not code).
+  // ResolveCorridor picks the corridor for a payment and reserves its amount
+  // against the corridor's daily limit. Errors: NOT_FOUND (no corridor),
+  // PERMISSION_DENIED (merchant not enabled), FAILED_PRECONDITION (corridor
+  // disabled, a country not open for the payment's environment, or a LIVE payment
+  // on a rail that is not certified or above the merchant's KYC tier),
+  // OUT_OF_RANGE (amount or daily limit).
+  rpc ResolveCorridor(ResolveCorridorRequest) returns (ResolveCorridorResponse);
+  // ListPayerOptions returns where payers of a merchant can pay from, and how:
+  // the corridors that take its payments now, and its own country. Amount
+  // limits are checked when a payment is priced.
+  rpc ListPayerOptions(ListPayerOptionsRequest) returns (ListPayerOptionsResponse);
+  rpc UpsertCorridor(Corridor) returns (Corridor);
+  rpc ListCorridors(ListCorridorsRequest) returns (ListCorridorsResponse);
+  rpc SetMerchantCorridor(SetMerchantCorridorRequest) returns (SetMerchantCorridorResponse);
+
+  // KPI baselines: what the current route costs and takes, per corridor and
+  // amount band, to compare the gateway against. Errors: INVALID_ARGUMENT,
+  // NOT_FOUND (corridor or baseline), ALREADY_EXISTS (same band and route).
+  rpc ListKpiBaselines(ListKpiBaselinesRequest) returns (ListKpiBaselinesResponse);
+  rpc UpsertKpiBaseline(KpiBaseline) returns (KpiBaseline);
+  rpc DeleteKpiBaseline(DeleteKpiBaselineRequest) returns (DeleteKpiBaselineResponse);
+
+  // ResolveRails returns the rails that can move an amount, in the order to try
+  // them. LIVE needs a certified rail. Errors: NOT_FOUND (the method is not one
+  // scheme of the catalog, or has no certified rail), FAILED_PRECONDITION
+  // (scheme or all its rails switched off), OUT_OF_RANGE (the scheme's limits).
+  rpc ResolveRails(ResolveRailsRequest) returns (ResolveRailsResponse);
+  // RecordRailResult reports how a rail answered; its health orders the rails.
+  rpc RecordRailResult(RecordRailResultRequest) returns (RecordRailResultResponse);
+
+  // Country registry: what is known about each country and whether payments
+  // may touch it. Errors: INVALID_ARGUMENT, NOT_FOUND, FAILED_PRECONDITION
+  // (not ready for the status asked), ABORTED (changed since it was read).
+  rpc ListCountries(ListCountriesRequest) returns (ListCountriesResponse);
+  rpc UpdateCountry(UpdateCountryRequest) returns (Country);
+  rpc ListCountryChanges(ListCountryChangesRequest) returns (ListCountryChangesResponse);
+
+  // Scheme catalog: the wallets and bank transfers of each country and the
+  // rails (provider codes) that serve them. SaveScheme creates (version 0) or
+  // replaces. Errors: INVALID_ARGUMENT, NOT_FOUND, ABORTED (changed since it
+  // was read, or already exists).
+  // The dispute rules of the scheme a payment was collected through.
+  rpc GetDisputeRules(GetDisputeRulesRequest) returns (GetDisputeRulesResponse);
+  rpc ListSchemes(ListSchemesRequest) returns (ListSchemesResponse);
+  rpc SaveScheme(SaveSchemeRequest) returns (Scheme);
+  // RecordConformance stores the result of a conformance run for one rail of a
+  // scheme: certified when capabilities cover everything the rail does there,
+  // otherwise its certificate is removed.
+  rpc RecordConformance(RecordConformanceRequest) returns (Scheme);
+  rpc ListSchemeChanges(ListSchemeChangesRequest) returns (ListSchemeChangesResponse);
 }
+
+// One scheme in one currency; code and currency identify it. A scheme used in
+// two currencies has two rows, because limits and rails differ.
+message Scheme {
+  string code = 1;                   // ends with the country, e.g. mtn_momo_gh
+  string currency = 2;               // ISO 4217
+  string country = 3;                // ISO 3166-1 alpha-2
+  string type = 4;                   // MOBILE_MONEY | BANK | CARD
+  string name = 5;
+  repeated string capabilities = 6;  // COLLECT | PAYOUT | REFUND | QUERY | NAME_CHECK
+  int64 min_amount = 7;              // per payment, minor units; 0 = none
+  int64 max_amount = 8;
+  string cut_off = 9;                // HH:MM in the country's time zone; "" = none
+  bool enabled = 10;
+  repeated SchemeRail rails = 11;    // best first
+  int64 version = 12;                // send back unchanged; 0 creates
+  string updated_by = 13;            // output only; empty for seeded rows
+  string updated_at = 14;            // output only, RFC 3339
+  int32 dispute_response_days = 15;  // how long a merchant has to answer a dispute; 0 = leave as it is
+}
+
+message SchemeRail {
+  string rail = 1;                   // provider code
+  repeated string capabilities = 2;  // what this rail can do; part of the scheme's
+  bool enabled = 3;
+  string certified_at = 4;           // output only: passed the conformance kit; "" = not certified
+}
+
+message GetDisputeRulesRequest {
+  string method = 1;                 // as in ResolveRailsRequest
+  string provider_id = 2;
+  string country = 3;                // of the payer
+  string currency = 4;
+}
+
+// NOT_FOUND: no single scheme of the catalog collected the payment.
+message GetDisputeRulesResponse {
+  string scheme = 1;
+  int32 response_days = 2;
+}
+
+message ListSchemesRequest {
+  string country = 1;                // "" = all
+}
+
+message ListSchemesResponse {
+  repeated Scheme schemes = 1;
+}
+
+message SaveSchemeRequest {
+  Scheme scheme = 1;
+  string actor_id = 2;
+  string reason = 3;
+}
+
+message RecordConformanceRequest {
+  string code = 1;
+  string currency = 2;
+  string rail = 3;
+  repeated string capabilities = 4;  // proven by the run
+  string actor_id = 5;
+  string reason = 6;
+}
+
+message ListSchemeChangesRequest {
+  string code = 1;                   // "" = all
+  int32 limit = 2;                   // newest first; default 50, at most 200
+}
+
+message SchemeChange {
+  string id = 1;
+  Scheme before = 2;                 // absent when the scheme was created
+  Scheme after = 3;
+  string actor_id = 4;
+  string reason = 5;
+  string changed_at = 6;             // RFC 3339
+}
+
+message ListSchemeChangesResponse {
+  repeated SchemeChange changes = 1;
+}
+
+// iso2, iso3, name, phone_code and timezone are fixed facts; the rest can be
+// changed by an admin. "UNKNOWN" means nobody has reviewed it yet.
+message Country {
+  string iso2 = 1;                 // ISO 3166-1
+  string iso3 = 2;
+  string name = 3;
+  string phone_code = 4;           // calling code without "+"
+  string timezone = 5;             // IANA name
+  string status = 6;               // DISABLED | TEST_ONLY | LIVE
+  repeated string currencies = 7;  // ISO 4217, primary first
+  repeated string languages = 8;   // ISO 639, main first
+  string regulator = 9;
+  string papss_status = 10;        // UNKNOWN | NONE | ONBOARDING | LIVE
+  string fx_regime = 11;           // UNKNOWN | FREE | MANAGED | CONTROLLED
+  string fx_notes = 12;
+  string repatriation_rules = 13;
+  string licence_route = 14;       // UNKNOWN | PARTNER | OWN | SPONSOR_BANK
+  string licensee = 15;            // who holds the licence
+  string data_residency = 16;      // UNKNOWN | NONE | IN_COUNTRY | REGION
+  int64 version = 17;              // send back unchanged on update
+  string updated_by = 18;          // output only; empty for seeded rows
+  string updated_at = 19;          // output only, RFC 3339
+  // Where the law wants the official rate on a quote: the name of the fx-service
+  // source that publishes it, e.g. nbe. Empty = not required.
+  string official_rate_source = 20;
+  repeated string business_days = 21;  // the days banks work: MON, TUE, …
+  repeated Holiday holidays = 22;      // by date
+}
+
+// A day on which a country's banks are closed.
+message Holiday {
+  string date = 1;                 // YYYY-MM-DD, in the country
+  string name = 2;
+}
+
+message ListCountriesRequest {}
+
+message ListCountriesResponse {
+  repeated Country countries = 1;
+}
+
+// Replaces every changeable field of country.iso2.
+message UpdateCountryRequest {
+  Country country = 1;
+  string actor_id = 2;
+  string reason = 3;
+}
+
+message ListCountryChangesRequest {
+  string iso2 = 1;                 // "" = all
+  int32 limit = 2;                 // newest first; default 50, at most 200
+}
+
+message CountryChange {
+  string id = 1;
+  string iso2 = 2;
+  Country before = 3;
+  Country after = 4;
+  string actor_id = 5;
+  string reason = 6;
+  string changed_at = 7;           // RFC 3339
+}
+
+message ListCountryChangesResponse {
+  repeated CountryChange changes = 1;
+}
+
+message KpiBaseline {
+  string id = 1;                       // empty on create
+  string corridor_id = 2;
+  int64 min_amount = 3;                // band, minor units of the corridor's src_currency, inclusive
+  int64 max_amount = 4;                // exclusive; 0 = no upper bound
+  string route_name = 5;               // the current route measured, e.g. "Bank wire via correspondent"
+  int64 settlement_time_minutes = 6;   // payer pays → merchant has the money
+  int64 total_cost_bps = 7;            // all-in cost as basis points of the amount sent
+  string source = 8;                   // where the measurement comes from
+  string measured_on = 9;              // YYYY-MM-DD
+  string updated_by = 10;              // admin user id; required on upsert
+  string updated_at = 11;              // output only, RFC 3339
+}
+
+message ListKpiBaselinesRequest {}
+
+message ListKpiBaselinesResponse {
+  repeated KpiBaseline baselines = 1;
+}
+
+message DeleteKpiBaselineRequest {
+  string id = 1;
+}
+
+message DeleteKpiBaselineResponse {}
+
+message Corridor {
+  string id = 1;                // derived from the four keys below; ignored on upsert
+  string src_country = 2;       // payer's country, ISO 3166-1 alpha-2
+  string dst_country = 3;       // merchant's country
+  string src_currency = 4;      // what the payer pays
+  string dst_currency = 5;      // what the merchant is settled in
+  string collect_provider = 6;  // provider code collecting in src_country
+  string payout_provider = 7;   // provider code paying out in dst_country
+  bool enabled = 8;
+  int64 min_amount = 9;         // minor units of src_currency; 0 = no minimum
+  int64 max_amount = 10;        // minor units of src_currency; 0 = no maximum
+  int64 daily_limit = 11;       // total per UTC day, minor units of src_currency; 0 = no limit
+  bool netting_enabled = 12;    // settle by netting first (3.7)
+  int64 used_today = 13;        // output only: reserved against daily_limit this UTC day
+  int32 min_kyc_tier = 14;      // merchant's KYC tier needed for LIVE payments, 1 to 3; 0 = 1
+  int32 collect_timeout_min = 15; // minutes the collecting provider is asked for an outcome; 0 = the default
+  int32 payout_timeout_min = 16;  // the same for the paying-out provider; 0 = the default
+  int32 payout_retries = 17;      // automatic retries of a failed payout, spread evenly over return_after_min
+  // A corridor with a CONTROLLED country needs the regulator's or licensed
+  // bank's approval of this currency route before it can be enabled.
+  string fx_approval_ref = 19;
+  string fx_approved_until = 20;  // YYYY-MM-DD, the last day; empty = no end. LIVE payments stop after it
+  int32 return_after_min = 18;    // minutes after the first failed payout until the payer gets the money back; 0 = the default
+}
+
+message ResolveCorridorRequest {
+  string merchant_id = 1;
+  string payer_country = 2;
+  string source_currency = 3;
+  string settlement_currency = 4;
+  int64 amount = 5;             // 0 with check_only: it is not known yet, so no limit is checked
+  string payment_id = 6;        // the reservation is idempotent per payment
+  string environment = 7;       // TEST or LIVE; anything else is treated as LIVE
+  int32 kyc_tier = 8;           // the merchant's KYC tier; not needed for TEST
+  bool check_only = 9;          // for a quote: every check, but nothing is reserved
+}
+
+// The law of a country on the corridor wants the official rate of its currency shown.
+message OfficialRateSource {
+  string currency = 1;
+  string source = 2;             // fx-service source name
+}
+
+message ResolveCorridorResponse {
+  Corridor corridor = 1;
+  repeated OfficialRateSource official_rates = 2; // rates the quote must carry
+}
+
+message ListPayerOptionsRequest {
+  string merchant_id = 1;
+  string home_country = 2;      // the merchant's, ISO 3166-1 alpha-2
+  string currency = 3;          // what the merchant is paid in
+  string environment = 4;       // TEST or LIVE; anything else is treated as LIVE
+  int32 kyc_tier = 5;
+}
+
+message PayerMethod {
+  string code = 1;              // of the scheme, e.g. mpesa_ke
+  string name = 2;
+  string type = 3;              // MOBILE_MONEY, BANK or CARD
+  repeated string rails = 4;    // provider codes that collect for it
+}
+
+message PayerOption {
+  string country = 1;
+  string country_name = 2;
+  string currency = 3;          // what the payer pays in
+  string corridor_id = 4;       // empty for the merchant's own country
+  repeated PayerMethod methods = 5;
+  repeated string languages = 6; // of the country, main first
+}
+
+message ListPayerOptionsResponse {
+  repeated PayerOption options = 1; // by name of the country
+}
+
+message ListCorridorsRequest {
+  string merchant_id = 1;       // optional: only corridors enabled for this merchant
+}
+
+message ListCorridorsResponse {
+  repeated Corridor corridors = 1;
+}
+
+message SetMerchantCorridorRequest {
+  string merchant_id = 1;
+  string corridor_id = 2;
+  bool enabled = 3;
+}
+
+message SetMerchantCorridorResponse {}
+
+message ResolveRailsRequest {
+  string method = 1;            // scheme code (mtn_momo_gh), or provider code when it serves one scheme
+  string provider_id = 2;       // optional provider UUID, used when method is not a scheme code
+  string country = 3;           // optional: of the payer or payee
+  string currency = 4;
+  string direction = 5;         // COLLECT or PAYOUT
+  int64 amount = 6;             // minor units
+  string environment = 7;       // TEST or LIVE; anything else is treated as LIVE
+}
+
+message RailChoice {
+  string rail = 1;              // provider code
+  bool healthy = 2;
+}
+
+message ResolveRailsResponse {
+  string scheme = 1;            // the scheme's code, to send to the rail
+  repeated RailChoice rails = 2; // best first, never empty
+}
+
+message RecordRailResultRequest {
+  string rail = 1;
+  string direction = 2;
+  string environment = 3;
+  bool ok = 4;                  // false: no answer, or refused for a reason of the rail's own
+  int64 latency_ms = 5;
+}
+
+message RecordRailResultResponse {}
 
 message DetermineRouteRequest {
   string bin = 1;              // The first 6-8 digits of the card (Bank Identification Number)

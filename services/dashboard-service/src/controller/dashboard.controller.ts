@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { logger } from '../utils/logger';
 import { buildRequestContext } from '../context/request-context.builder';
+import { resolveTenantOrReply } from '../context/tenant';
 import * as grpc from '@grpc/grpc-js';
 import * as protoLoader from '@grpc/proto-loader';
 import path from 'path';
@@ -9,21 +10,7 @@ import { serializeRequestContext } from 'ts-grpc-auth';
 
 import { getGrpcCredentials } from '../utils/grpc-credentials';
 
-const PROTO_PATH = path.resolve(__dirname, '../../../../packages/protobuf/src/payment_read.proto');
-const packageDefinition = protoLoader.loadSync(PROTO_PATH, {
-  keepCase: true,
-  longs: String,
-  enums: String,
-  defaults: true,
-  oneofs: true,
-});
-const protoDescriptor = grpc.loadPackageDefinition(packageDefinition) as any;
 const credentials = getGrpcCredentials();
-
-const client = new protoDescriptor.payment_read.PaymentReadService(
-  process.env.PAYMENT_SERVICE_ADDR || 'payment-service:50051',
-  credentials
-);
 
 const PROTO_PATH_LEDGER = path.resolve(__dirname, '../../../../packages/protobuf/src/ledger.proto');
 const ledgerPackageDef = protoLoader.loadSync(PROTO_PATH_LEDGER, {
@@ -53,78 +40,19 @@ export class DashboardController {
    * Retrieves payment summary for the authenticated merchant.
    * The merchant_id is taken from the JWT — NOT from the query string.
    */
-  async getPayments(req: Request, res: Response, next: NextFunction): Promise<void> {
-    try {
-      const user = (req as any).user;
-      let merchantId = user?.roles?.find((r: any) => r.merchantId)?.merchantId;
-      const isSuperAdmin = user?.roles?.some((r: any) => r.role === 'SUPER_ADMIN');
-      if (!merchantId && !isSuperAdmin) {
-        res.status(403).json({ error: 'Forbidden: merchant context required' });
-        return;
-      }
-      if (isSuperAdmin && !merchantId) {
-        merchantId = '';
-      }
-
-      const environment = (req.headers['x-environment'] as string)?.toUpperCase() || 'LIVE';
-      const metadata = buildRequestContext(user, environment);
-
-      const limit = parseInt(req.query.limit as string) || 50;
-      const cursor = req.query.cursor as string || '';
-
-      client.GetPayments({ 
-        merchant_id: merchantId,
-        after_cursor: cursor,
-        limit: limit 
-      }, metadata, (err: any, response: any) => {
-        try {
-          if (err) {
-            logger.error('gRPC GetPayments error', { error: err.message });
-            res.status(500).json({ error: 'Internal Server Error' });
-            return;
-          }
-          const resData = response || {};
-          if (resData.payments && Array.isArray(resData.payments)) {
-            resData.payments = resData.payments.map((p: any) => ({
-              ...p,
-              id: p.payment_id || p.paymentId,
-              customerId: p.customer_id || p.customerId,
-              method: p.payment_method || p.paymentMethod || p.method,
-              createdAt: p.created_at || p.createdAt,
-              amount: p.amount,
-              currency: p.currency,
-              status: p.status
-            }));
-          }
-          res.json(resData);
-        } catch (e) {
-          next(e);
-        }
-      });
-    } catch (err) {
-      next(err);
-    }
-  }
-
-  /**
-   * GET /api/v1/dashboard/balances
-   * Returns ledger balances for the authenticated merchant.
-   */
   async getBalances(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const user = (req as any).user;
-      let merchantId = user?.roles?.find((r: any) => r.merchantId)?.merchantId;
-      const isSuperAdmin = user?.roles?.some((r: any) => r.role === 'SUPER_ADMIN');
-      if (!merchantId && !isSuperAdmin) {
-        res.status(403).json({ error: 'Forbidden: merchant context required' });
-        return;
-      }
+      const tenant = resolveTenantOrReply(req, res);
+      if (!tenant) return;
+      let merchantId = tenant.merchantId;
+      const isSuperAdmin = tenant.isSuperAdmin;
       if (isSuperAdmin && !merchantId) {
         merchantId = '';
       }
 
-      const environment = (req.headers['x-environment'] as string)?.toUpperCase() || 'LIVE';
-      const metadata = buildRequestContext(user, environment);
+      const environment = tenant.environment;
+      const metadata = buildRequestContext(user, environment, merchantId);
 
       logger.info('Dashboard balance query', {
         merchantId,
@@ -153,50 +81,64 @@ export class DashboardController {
   async getTransactions(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const user = (req as any).user;
-      let merchantId = user?.roles?.find((r: any) => r.merchantId)?.merchantId;
-      const isSuperAdmin = user?.roles?.some((r: any) => r.role === 'SUPER_ADMIN');
-      if (!merchantId && !isSuperAdmin) {
-        res.status(403).json({ error: 'Forbidden: merchant context required' });
-        return;
-      }
+      const tenant = resolveTenantOrReply(req, res);
+      if (!tenant) return;
+      let merchantId = tenant.merchantId;
+      const isSuperAdmin = tenant.isSuperAdmin;
       if (isSuperAdmin && !merchantId) {
         merchantId = '';
       }
 
-      logger.info('Dashboard transaction query', { merchantId });
-      const environment = (req.headers['x-environment'] as string)?.toUpperCase() || 'LIVE';
-      const metadata = buildRequestContext(user, environment);
-      
-      const limit = parseInt(req.query.limit as string) || 50;
-      const cursor = req.query.cursor as string || '';
+      const environment = tenant.environment;
+      const metadata = buildRequestContext(user, environment, merchantId);
+
+      const requested = Number(req.query.limit ?? 50);
+      const limit = Number.isInteger(requested) && requested > 0 ? Math.min(requested, 100) : 50;
 
       ledgerClient.GetLedgerEntriesPaginated({
         merchant_id: merchantId,
-        currency: req.query.currency as string || '',
-        after_cursor: cursor,
-        limit: limit
+        currency: typeof req.query.currency === 'string' ? req.query.currency : '',
+        after_cursor: typeof req.query.cursor === 'string' ? req.query.cursor : '',
+        limit,
       }, metadata, (err: any, response: any) => {
         if (err) {
+          if (err.code === grpc.status.INVALID_ARGUMENT) { res.status(400).json({ error: 'Invalid cursor' }); return; }
+          if (err.code === grpc.status.PERMISSION_DENIED) { res.status(403).json({ error: 'Forbidden' }); return; }
           logger.error('gRPC GetLedgerEntriesPaginated error', { error: err.message });
-          res.status(500).json({ error: 'Failed to fetch ledger entries' });
+          res.status(502).json({ error: 'Failed to fetch ledger entries' });
           return;
         }
-        const resData = response || {};
-        if (resData.entries && Array.isArray(resData.entries)) {
-          resData.entries = resData.entries.map((e: any) => ({
-            ...e,
-            journalEntryId: e.journal_entry_id || e.journalEntryId,
-            referenceType: e.reference_type || e.referenceType,
-            referenceId: e.reference_id || e.referenceId,
-            providerId: e.provider_id || e.providerId,
-            providerTransactionId: e.provider_transaction_id || e.providerTransactionId,
-            effectiveAt: e.effective_at || e.effectiveAt,
-          }));
+        try {
+          res.json({
+            entries: (response?.entries ?? []).map((e: any) => ({
+              id: e.journal_entry_id,
+              type: e.reference_type,
+              referenceId: e.reference_id,
+              providerTransactionId: e.provider_transaction_id || null,
+              currency: e.currency,
+              /** Total size of the entry, minor units. */
+              amount: minorUnits(e.amount),
+              /** What the entry did to this merchant's balances, minor units, signed. */
+              changes: (e.changes ?? []).map((c: any) => ({ accountGroup: c.account_group, amount: minorUnits(c.amount) })),
+              effectiveAt: e.effective_at,
+            })),
+            nextCursor: response?.next_cursor || null,
+            hasMore: Boolean(response?.has_more),
+          });
+        } catch (mapErr: any) {
+          logger.error('Ledger entry could not be represented', { error: mapErr.message });
+          res.status(502).json({ error: 'Failed to fetch ledger entries' });
         }
-        res.json(resData);
       });
     } catch (err) {
       next(err);
     }
   }
+}
+
+/** int64 from the ledger (a string over gRPC) as a number; refuses values a JS number cannot hold exactly. */
+function minorUnits(v: unknown): number {
+  const n = Number(v);
+  if (!Number.isSafeInteger(n)) throw new Error(`amount out of range: ${String(v)}`);
+  return n;
 }

@@ -1,25 +1,29 @@
 import { baseApi } from './baseApi';
-import type { PaginatedResponse } from './paymentApi';
 
+/** One email or SMS the platform sent on the merchant's behalf. */
 export interface NotificationLog {
   id: string;
-  merchantId: string;
-  type: 'EMAIL' | 'SMS';
+  channel: 'EMAIL' | 'SMS';
   recipient: string;
-  subject: string;
-  status: 'SENT' | 'FAILED' | 'PENDING';
-  errorDetails?: string;
+  subject: string | null;
+  /** PENDING, DELIVERING, SENT, RETRY_WAIT, DEAD_LETTER or CANCELLED. */
+  status: string;
+  error: string | null;
   createdAt: string;
+}
+
+export interface NotificationPage {
+  data: NotificationLog[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
 }
 
 export const notificationApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
-    getNotifications: builder.query<PaginatedResponse<NotificationLog>, { page?: number; limit?: number }>({
-      query: (args) => ({
-        url: '/dashboard/notifications',
-        params: args,
-      }),
-      providesTags: ['Webhook'], // reusing webhook tag or create separate Notification tag
+    getNotifications: builder.query<NotificationPage, { limit: number; offset: number }>({
+      query: (params) => ({ url: '/dashboard/notifications', params }),
     }),
   }),
 });

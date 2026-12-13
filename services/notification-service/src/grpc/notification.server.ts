@@ -3,8 +3,7 @@ import * as protoLoader from '@grpc/proto-loader';
 import path from 'path';
 import { logger } from '../utils/logger';
 import { NotificationService } from '../services/notification.service';
-import { deserializeRequestContext, requireMerchant } from 'ts-grpc-auth';
-import fs from 'fs';
+import { deserializeRequestContext, requireMerchant, serverCredentialsFromEnv } from 'ts-grpc-auth';
 
 const PROTO_PATH = path.resolve(__dirname, '../../../../packages/protobuf/src/notification_read.proto');
 
@@ -67,16 +66,8 @@ export class NotificationGrpcServer {
   }
 
   public start(port: string) {
-    let credentials = grpc.ServerCredentials.createInsecure();
-    if (process.env.MTLS_SERVER_CERT && process.env.MTLS_SERVER_KEY && process.env.MTLS_CA_CERT) {
-        const caCert = fs.readFileSync(process.env.MTLS_CA_CERT);
-        const serverCert = fs.readFileSync(process.env.MTLS_SERVER_CERT);
-        const serverKey = fs.readFileSync(process.env.MTLS_SERVER_KEY);
-        credentials = grpc.ServerCredentials.createSsl(caCert, [{
-            cert_chain: serverCert,
-            private_key: serverKey
-        }], true);
-    }
+    // mTLS is mandatory; plaintext only with ALLOW_INSECURE_GRPC outside staging/production.
+    const credentials = serverCredentialsFromEnv();
 
     this.server.bindAsync(`0.0.0.0:${port}`, credentials, (err, boundPort) => {
       if (err) {

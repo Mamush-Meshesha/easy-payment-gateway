@@ -21,6 +21,43 @@ import {
 
 export const protobufPackage = "payment_write";
 
+export interface RefundPaymentRequest {
+  /** must equal RequestContext.merchant_id */
+  merchantId: string;
+  paymentId: string;
+  /** minor units, > 0 */
+  amount: number;
+  reason: string;
+  /** required; retries with the same key return the same refund */
+  idempotencyKey: string;
+  /** cross-border: refuse when it costs the merchant more than this; 0 = any */
+  maxMerchantAmount: number;
+}
+
+export interface QuoteRefundRequest {
+  merchantId: string;
+  paymentId: string;
+  /** minor units of the payment's currency */
+  amount: number;
+}
+
+export interface QuoteRefundResponse {
+  /** taken from the merchant's balance, minor units of merchant_currency */
+  merchantAmount: number;
+  merchantCurrency: string;
+  /** cross-border: 1 merchant_currency = fx_rate of the payment's currency */
+  fxRate: string;
+  /** the merchant's free balance is enough */
+  covered: boolean;
+}
+
+export interface RefundPaymentResponse {
+  refundId: string;
+  /** REQUESTED, PROCESSING, REFUNDED or FAILED */
+  status: string;
+  reason: string;
+}
+
 export interface ExecutePaymentRequest {
   merchantId: string;
   /** Can be empty if using default or redirect */
@@ -34,6 +71,514 @@ export interface ExecutePaymentResponse {
   paymentId: string;
   status: string;
 }
+
+function createBaseRefundPaymentRequest(): RefundPaymentRequest {
+  return { merchantId: "", paymentId: "", amount: 0, reason: "", idempotencyKey: "", maxMerchantAmount: 0 };
+}
+
+export const RefundPaymentRequest: MessageFns<RefundPaymentRequest> = {
+  encode(message: RefundPaymentRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.merchantId !== "") {
+      writer.uint32(10).string(message.merchantId);
+    }
+    if (message.paymentId !== "") {
+      writer.uint32(18).string(message.paymentId);
+    }
+    if (message.amount !== 0) {
+      writer.uint32(24).int64(message.amount);
+    }
+    if (message.reason !== "") {
+      writer.uint32(34).string(message.reason);
+    }
+    if (message.idempotencyKey !== "") {
+      writer.uint32(42).string(message.idempotencyKey);
+    }
+    if (message.maxMerchantAmount !== 0) {
+      writer.uint32(48).int64(message.maxMerchantAmount);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): RefundPaymentRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseRefundPaymentRequest();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.merchantId = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.paymentId = reader.string();
+            continue;
+          }
+          case 3: {
+            if (tag !== 24) {
+              break;
+            }
+
+            message.amount = longToNumber(reader.int64());
+            continue;
+          }
+          case 4: {
+            if (tag !== 34) {
+              break;
+            }
+
+            message.reason = reader.string();
+            continue;
+          }
+          case 5: {
+            if (tag !== 42) {
+              break;
+            }
+
+            message.idempotencyKey = reader.string();
+            continue;
+          }
+          case 6: {
+            if (tag !== 48) {
+              break;
+            }
+
+            message.maxMerchantAmount = longToNumber(reader.int64());
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): RefundPaymentRequest {
+    return {
+      merchantId: isSet(object.merchantId)
+        ? globalThis.String(object.merchantId)
+        : isSet(object.merchant_id)
+        ? globalThis.String(object.merchant_id)
+        : "",
+      paymentId: isSet(object.paymentId)
+        ? globalThis.String(object.paymentId)
+        : isSet(object.payment_id)
+        ? globalThis.String(object.payment_id)
+        : "",
+      amount: isSet(object.amount) ? globalThis.Number(object.amount) : 0,
+      reason: isSet(object.reason) ? globalThis.String(object.reason) : "",
+      idempotencyKey: isSet(object.idempotencyKey)
+        ? globalThis.String(object.idempotencyKey)
+        : isSet(object.idempotency_key)
+        ? globalThis.String(object.idempotency_key)
+        : "",
+      maxMerchantAmount: isSet(object.maxMerchantAmount)
+        ? globalThis.Number(object.maxMerchantAmount)
+        : isSet(object.max_merchant_amount)
+        ? globalThis.Number(object.max_merchant_amount)
+        : 0,
+    };
+  },
+
+  toJSON(message: RefundPaymentRequest): unknown {
+    const obj: any = {};
+    if (message.merchantId !== "") {
+      obj.merchantId = message.merchantId;
+    }
+    if (message.paymentId !== "") {
+      obj.paymentId = message.paymentId;
+    }
+    if (message.amount !== 0) {
+      obj.amount = Math.round(message.amount);
+    }
+    if (message.reason !== "") {
+      obj.reason = message.reason;
+    }
+    if (message.idempotencyKey !== "") {
+      obj.idempotencyKey = message.idempotencyKey;
+    }
+    if (message.maxMerchantAmount !== 0) {
+      obj.maxMerchantAmount = Math.round(message.maxMerchantAmount);
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<RefundPaymentRequest>, I>>(base?: I): RefundPaymentRequest {
+    return RefundPaymentRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<RefundPaymentRequest>, I>>(object: I): RefundPaymentRequest {
+    const message = createBaseRefundPaymentRequest();
+    message.merchantId = object.merchantId ?? "";
+    message.paymentId = object.paymentId ?? "";
+    message.amount = object.amount ?? 0;
+    message.reason = object.reason ?? "";
+    message.idempotencyKey = object.idempotencyKey ?? "";
+    message.maxMerchantAmount = object.maxMerchantAmount ?? 0;
+    return message;
+  },
+};
+
+function createBaseQuoteRefundRequest(): QuoteRefundRequest {
+  return { merchantId: "", paymentId: "", amount: 0 };
+}
+
+export const QuoteRefundRequest: MessageFns<QuoteRefundRequest> = {
+  encode(message: QuoteRefundRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.merchantId !== "") {
+      writer.uint32(10).string(message.merchantId);
+    }
+    if (message.paymentId !== "") {
+      writer.uint32(18).string(message.paymentId);
+    }
+    if (message.amount !== 0) {
+      writer.uint32(24).int64(message.amount);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): QuoteRefundRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseQuoteRefundRequest();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.merchantId = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.paymentId = reader.string();
+            continue;
+          }
+          case 3: {
+            if (tag !== 24) {
+              break;
+            }
+
+            message.amount = longToNumber(reader.int64());
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): QuoteRefundRequest {
+    return {
+      merchantId: isSet(object.merchantId)
+        ? globalThis.String(object.merchantId)
+        : isSet(object.merchant_id)
+        ? globalThis.String(object.merchant_id)
+        : "",
+      paymentId: isSet(object.paymentId)
+        ? globalThis.String(object.paymentId)
+        : isSet(object.payment_id)
+        ? globalThis.String(object.payment_id)
+        : "",
+      amount: isSet(object.amount) ? globalThis.Number(object.amount) : 0,
+    };
+  },
+
+  toJSON(message: QuoteRefundRequest): unknown {
+    const obj: any = {};
+    if (message.merchantId !== "") {
+      obj.merchantId = message.merchantId;
+    }
+    if (message.paymentId !== "") {
+      obj.paymentId = message.paymentId;
+    }
+    if (message.amount !== 0) {
+      obj.amount = Math.round(message.amount);
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<QuoteRefundRequest>, I>>(base?: I): QuoteRefundRequest {
+    return QuoteRefundRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<QuoteRefundRequest>, I>>(object: I): QuoteRefundRequest {
+    const message = createBaseQuoteRefundRequest();
+    message.merchantId = object.merchantId ?? "";
+    message.paymentId = object.paymentId ?? "";
+    message.amount = object.amount ?? 0;
+    return message;
+  },
+};
+
+function createBaseQuoteRefundResponse(): QuoteRefundResponse {
+  return { merchantAmount: 0, merchantCurrency: "", fxRate: "", covered: false };
+}
+
+export const QuoteRefundResponse: MessageFns<QuoteRefundResponse> = {
+  encode(message: QuoteRefundResponse, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.merchantAmount !== 0) {
+      writer.uint32(8).int64(message.merchantAmount);
+    }
+    if (message.merchantCurrency !== "") {
+      writer.uint32(18).string(message.merchantCurrency);
+    }
+    if (message.fxRate !== "") {
+      writer.uint32(26).string(message.fxRate);
+    }
+    if (message.covered !== false) {
+      writer.uint32(32).bool(message.covered);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): QuoteRefundResponse {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseQuoteRefundResponse();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 8) {
+              break;
+            }
+
+            message.merchantAmount = longToNumber(reader.int64());
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.merchantCurrency = reader.string();
+            continue;
+          }
+          case 3: {
+            if (tag !== 26) {
+              break;
+            }
+
+            message.fxRate = reader.string();
+            continue;
+          }
+          case 4: {
+            if (tag !== 32) {
+              break;
+            }
+
+            message.covered = reader.bool();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): QuoteRefundResponse {
+    return {
+      merchantAmount: isSet(object.merchantAmount)
+        ? globalThis.Number(object.merchantAmount)
+        : isSet(object.merchant_amount)
+        ? globalThis.Number(object.merchant_amount)
+        : 0,
+      merchantCurrency: isSet(object.merchantCurrency)
+        ? globalThis.String(object.merchantCurrency)
+        : isSet(object.merchant_currency)
+        ? globalThis.String(object.merchant_currency)
+        : "",
+      fxRate: isSet(object.fxRate)
+        ? globalThis.String(object.fxRate)
+        : isSet(object.fx_rate)
+        ? globalThis.String(object.fx_rate)
+        : "",
+      covered: isSet(object.covered) ? globalThis.Boolean(object.covered) : false,
+    };
+  },
+
+  toJSON(message: QuoteRefundResponse): unknown {
+    const obj: any = {};
+    if (message.merchantAmount !== 0) {
+      obj.merchantAmount = Math.round(message.merchantAmount);
+    }
+    if (message.merchantCurrency !== "") {
+      obj.merchantCurrency = message.merchantCurrency;
+    }
+    if (message.fxRate !== "") {
+      obj.fxRate = message.fxRate;
+    }
+    if (message.covered !== false) {
+      obj.covered = message.covered;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<QuoteRefundResponse>, I>>(base?: I): QuoteRefundResponse {
+    return QuoteRefundResponse.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<QuoteRefundResponse>, I>>(object: I): QuoteRefundResponse {
+    const message = createBaseQuoteRefundResponse();
+    message.merchantAmount = object.merchantAmount ?? 0;
+    message.merchantCurrency = object.merchantCurrency ?? "";
+    message.fxRate = object.fxRate ?? "";
+    message.covered = object.covered ?? false;
+    return message;
+  },
+};
+
+function createBaseRefundPaymentResponse(): RefundPaymentResponse {
+  return { refundId: "", status: "", reason: "" };
+}
+
+export const RefundPaymentResponse: MessageFns<RefundPaymentResponse> = {
+  encode(message: RefundPaymentResponse, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.refundId !== "") {
+      writer.uint32(10).string(message.refundId);
+    }
+    if (message.status !== "") {
+      writer.uint32(18).string(message.status);
+    }
+    if (message.reason !== "") {
+      writer.uint32(26).string(message.reason);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): RefundPaymentResponse {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseRefundPaymentResponse();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.refundId = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.status = reader.string();
+            continue;
+          }
+          case 3: {
+            if (tag !== 26) {
+              break;
+            }
+
+            message.reason = reader.string();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): RefundPaymentResponse {
+    return {
+      refundId: isSet(object.refundId)
+        ? globalThis.String(object.refundId)
+        : isSet(object.refund_id)
+        ? globalThis.String(object.refund_id)
+        : "",
+      status: isSet(object.status) ? globalThis.String(object.status) : "",
+      reason: isSet(object.reason) ? globalThis.String(object.reason) : "",
+    };
+  },
+
+  toJSON(message: RefundPaymentResponse): unknown {
+    const obj: any = {};
+    if (message.refundId !== "") {
+      obj.refundId = message.refundId;
+    }
+    if (message.status !== "") {
+      obj.status = message.status;
+    }
+    if (message.reason !== "") {
+      obj.reason = message.reason;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<RefundPaymentResponse>, I>>(base?: I): RefundPaymentResponse {
+    return RefundPaymentResponse.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<RefundPaymentResponse>, I>>(object: I): RefundPaymentResponse {
+    const message = createBaseRefundPaymentResponse();
+    message.refundId = object.refundId ?? "";
+    message.status = object.status ?? "";
+    message.reason = object.reason ?? "";
+    return message;
+  },
+};
 
 function createBaseExecutePaymentRequest(): ExecutePaymentRequest {
   return { merchantId: "", paymentMethodId: "", amount: 0, currency: "", idempotencyKey: "" };
@@ -282,10 +827,41 @@ export const PaymentWriteServiceService = {
       Buffer.from(ExecutePaymentResponse.encode(value).finish()),
     responseDeserialize: (value: Buffer): ExecutePaymentResponse => ExecutePaymentResponse.decode(value),
   },
+  /**
+   * Refund for a merchant user signed in to the dashboard. The merchant and
+   * environment come from the verified RequestContext, never from the caller.
+   */
+  refundPayment: {
+    path: "/payment_write.PaymentWriteService/RefundPayment" as const,
+    requestStream: false as const,
+    responseStream: false as const,
+    requestSerialize: (value: RefundPaymentRequest): Buffer => Buffer.from(RefundPaymentRequest.encode(value).finish()),
+    requestDeserialize: (value: Buffer): RefundPaymentRequest => RefundPaymentRequest.decode(value),
+    responseSerialize: (value: RefundPaymentResponse): Buffer =>
+      Buffer.from(RefundPaymentResponse.encode(value).finish()),
+    responseDeserialize: (value: Buffer): RefundPaymentResponse => RefundPaymentResponse.decode(value),
+  },
+  /** What a refund would cost the merchant now; nothing moves. Same scope as RefundPayment. */
+  quoteRefund: {
+    path: "/payment_write.PaymentWriteService/QuoteRefund" as const,
+    requestStream: false as const,
+    responseStream: false as const,
+    requestSerialize: (value: QuoteRefundRequest): Buffer => Buffer.from(QuoteRefundRequest.encode(value).finish()),
+    requestDeserialize: (value: Buffer): QuoteRefundRequest => QuoteRefundRequest.decode(value),
+    responseSerialize: (value: QuoteRefundResponse): Buffer => Buffer.from(QuoteRefundResponse.encode(value).finish()),
+    responseDeserialize: (value: Buffer): QuoteRefundResponse => QuoteRefundResponse.decode(value),
+  },
 } as const;
 
 export interface PaymentWriteServiceServer extends UntypedServiceImplementation {
   executePayment: handleUnaryCall<ExecutePaymentRequest, ExecutePaymentResponse>;
+  /**
+   * Refund for a merchant user signed in to the dashboard. The merchant and
+   * environment come from the verified RequestContext, never from the caller.
+   */
+  refundPayment: handleUnaryCall<RefundPaymentRequest, RefundPaymentResponse>;
+  /** What a refund would cost the merchant now; nothing moves. Same scope as RefundPayment. */
+  quoteRefund: handleUnaryCall<QuoteRefundRequest, QuoteRefundResponse>;
 }
 
 export interface PaymentWriteServiceClient extends Client {
@@ -303,6 +879,41 @@ export interface PaymentWriteServiceClient extends Client {
     metadata: Metadata,
     options: Partial<CallOptions>,
     callback: (error: ServiceError | null, response: ExecutePaymentResponse) => void,
+  ): ClientUnaryCall;
+  /**
+   * Refund for a merchant user signed in to the dashboard. The merchant and
+   * environment come from the verified RequestContext, never from the caller.
+   */
+  refundPayment(
+    request: RefundPaymentRequest,
+    callback: (error: ServiceError | null, response: RefundPaymentResponse) => void,
+  ): ClientUnaryCall;
+  refundPayment(
+    request: RefundPaymentRequest,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: RefundPaymentResponse) => void,
+  ): ClientUnaryCall;
+  refundPayment(
+    request: RefundPaymentRequest,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: RefundPaymentResponse) => void,
+  ): ClientUnaryCall;
+  /** What a refund would cost the merchant now; nothing moves. Same scope as RefundPayment. */
+  quoteRefund(
+    request: QuoteRefundRequest,
+    callback: (error: ServiceError | null, response: QuoteRefundResponse) => void,
+  ): ClientUnaryCall;
+  quoteRefund(
+    request: QuoteRefundRequest,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: QuoteRefundResponse) => void,
+  ): ClientUnaryCall;
+  quoteRefund(
+    request: QuoteRefundRequest,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: QuoteRefundResponse) => void,
   ): ClientUnaryCall;
 }
 

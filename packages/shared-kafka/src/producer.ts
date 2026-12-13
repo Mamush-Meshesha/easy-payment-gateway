@@ -25,16 +25,20 @@ export class KafkaProducer {
    * Publishes a single event to a topic.
    * Trace headers (W3C traceparent, correlation-id, causation-id) are injected into
    * Kafka record headers. Business identity (JWTs, API keys) MUST NOT be passed here.
+   * Pass `key` (e.g. the aggregate id) when consumers rely on per-entity ordering:
+   * Kafka only keeps order within a partition, and the key picks the partition.
    */
   async publish<T>(
     topic: string,
     event: T,
-    traceHeaders?: TraceHeaders
+    traceHeaders?: TraceHeaders,
+    key?: string
   ): Promise<RecordMetadata[]> {
     return this.producer.send({
       topic,
       messages: [
         {
+          key: key ?? null,
           value: JSON.stringify(event),
           headers: traceHeaders ? buildKafkaHeaders(traceHeaders) : undefined,
         },

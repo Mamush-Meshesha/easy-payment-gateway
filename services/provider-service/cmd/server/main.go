@@ -11,11 +11,11 @@ import (
 	grpchandler "payment-gateway/provider-service/internal/handler/grpc"
 	"payment-gateway/provider-service/internal/handler/http"
 	"payment-gateway/provider-service/internal/infrastructure/router"
+	"payment-gateway/provider-service/internal/integration"
 	"payment-gateway/provider-service/internal/repository"
 	"payment-gateway/provider-service/internal/service"
 	pb "payment-gateway/provider-service/proto"
 
-	"google.golang.org/grpc"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 )
@@ -42,16 +42,55 @@ func main() {
 	if err != nil {
 		log.Fatalf("Failed to connect to database: %v", err)
 	}
+	if err := observability.LimitDB(db); err != nil {
+		log.Fatalf("database connections: %v", err)
+	}
 
 	// AutoMigrate the schema
-	err = db.AutoMigrate(&domain.Provider{}, &domain.ProviderCapability{})
+	err = db.AutoMigrate(&domain.Provider{}, &domain.ProviderCapability{}, &domain.AsyncResult{})
 	if err != nil {
 		log.Fatalf("Failed to migrate database: %v", err)
 	}
 
 	// Dependency Injection
 	providerRepo := repository.NewProviderRepository(db)
-	providerService := service.NewProviderService(providerRepo)
+	sandboxes, err := integration.SandboxProvidersFromEnv(os.Getenv)
+	if err != nil {
+		log.Fatalf("Sandbox configuration invalid: %v", err)
+	}
+	var sandboxRows []service.CatalogEntry
+	for _, sp := range sandboxes {
+		sandboxRows = append(sandboxRows, service.CatalogEntry{
+			Code: sp.Code, Name: "Sandbox " + sp.Country + " mobile money (TEST only)",
+			Country: sp.Country, Currencies: []string{sp.Currency}, Refund: true,
+		})
+	}
+	sandboxRows = append(sandboxRows, service.CatalogEntry{
+		Code: integration.SandboxHub, Name: "Sandbox for every scheme (TEST only)",
+		Currencies: integration.NewSandboxHub().Capabilities().Currencies, Refund: true,
+	})
+	if err := service.SeedCatalog(context.Background(), providerRepo, sandboxRows...); err != nil {
+		log.Fatalf("Failed to seed provider catalog: %v", err)
+	}
+
+	// Adapters are built once from configuration. An enabled provider with
+	// missing configuration stops the service instead of failing per payment.
+	adapters, err := integration.RegistryFromEnv(os.Getenv)
+	if err != nil {
+		log.Fatalf("Provider configuration invalid: %v", err)
+	}
+	log.Printf("Providers enabled for LIVE payments: %v (TEST payments use the mock or a sandbox)", adapters.Enabled())
+	// Asynchronous results (M-Pesa B2C payouts and reversals) are stored and read
+	// back by QueryStatus.
+	asyncResults := repository.NewAsyncResultStore(db)
+	adapters.UseResultStore(asyncResults)
+	var mpesaResults *http.MPesaResultHandler
+	if secret := os.Getenv("CALLBACK_TOKEN_SECRET"); secret != "" {
+		mpesaResults = http.NewMPesaResultHandler(asyncResults, secret)
+	} else {
+		log.Println("CALLBACK_TOKEN_SECRET not set: M-Pesa payout/reversal results are not accepted")
+	}
+	providerService := service.NewProviderService(providerRepo, adapters)
 	providerHttpHandler := http.NewProviderHandler(providerService)
 	providerGrpcHandler := grpchandler.NewProviderGrpcServer(providerService)
 
@@ -65,24 +104,9 @@ func main() {
 	}
 
 	// mTLS and Interceptor Setup
-	caCert := os.Getenv("MTLS_CA_CERT")
-	serverCert := os.Getenv("MTLS_SERVER_CERT")
-	serverKey := os.Getenv("MTLS_SERVER_KEY")
-
-	var grpcServer *grpc.Server
-	if caCert != "" && serverCert != "" && serverKey != "" {
-		creds, err := grpcauth.LoadServerTLSCredentials(caCert, serverCert, serverKey)
-		if err == nil {
-			grpcServer = grpc.NewServer(
-				grpc.Creds(creds),
-				grpc.UnaryInterceptor(grpcauth.AuthInterceptor(grpcauth.GlobalPolicy)),
-			)
-		} else {
-			log.Printf("TLS credentials could not be loaded: %v, falling back to insecure", err)
-		}
-	}
-	if grpcServer == nil {
-		grpcServer = grpc.NewServer()
+	grpcServer, err := grpcauth.NewServerFromEnv(grpcauth.GlobalPolicy)
+	if err != nil {
+		log.Fatalf("gRPC server: %v", err)
 	}
 
 	pb.RegisterProviderServiceServer(grpcServer, providerGrpcHandler)
@@ -95,7 +119,7 @@ func main() {
 	}()
 
 	// HTTP Router Setup
-	r := router.SetupRouter(providerHttpHandler)
+	r := router.SetupRouter(providerHttpHandler, mpesaResults)
 
 	port := os.Getenv("SERVICE_PORT")
 	if port == "" {

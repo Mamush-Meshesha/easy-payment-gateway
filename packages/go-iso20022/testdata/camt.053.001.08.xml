@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.08">
+  <BkToCstmrStmt>
+    <GrpHdr><MsgId>S-1</MsgId><CreDtTm>2026-12-14T20:00:00Z</CreDtTm></GrpHdr>
+    <Stmt>
+      <Id>S-1-1</Id>
+      <Acct><Id><IBAN>KE123456789012345</IBAN></Id></Acct>
+      <Bal><Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp><Amt Ccy="KES">90000.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>2026-12-14</Dt></Dt></Bal>
+      <Ntry>
+        <Amt Ccy="KES">81977.50</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2026-12-14</Dt></BookgDt><AcctSvcrRef>R1</AcctSvcrRef>
+        <BkTxCd><Prtry><Cd>TRF</Cd></Prtry></BkTxCd><NtryDtls><TxDtls><Refs><EndToEndId>E2E-1</EndToEndId></Refs></TxDtls></NtryDtls>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="KES">3.50</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2026-12-14</Dt></BookgDt><AcctSvcrRef>R2</AcctSvcrRef>
+        <BkTxCd><Prtry><Cd>TRF</Cd></Prtry></BkTxCd><NtryDtls><TxDtls><Refs><EndToEndId>A</EndToEndId></Refs><Amt Ccy="KES">1.00</Amt><CdtDbtInd>CRDT</CdtDbtInd></TxDtls><TxDtls><Refs><EndToEndId>B</EndToEndId></Refs><Amt Ccy="KES">2.50</Amt><CdtDbtInd>CRDT</CdtDbtInd></TxDtls></NtryDtls>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="KES">5.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><RvslInd>true</RvslInd><Sts><Cd>PDNG</Cd></Sts>
+        <BookgDt><Dt>2026-12-14</Dt></BookgDt><AcctSvcrRef>R3</AcctSvcrRef>
+        <BkTxCd><Prtry><Cd>TRF</Cd></Prtry></BkTxCd>
+      </Ntry>
+    </Stmt>
+  </BkToCstmrStmt>
+</Document>

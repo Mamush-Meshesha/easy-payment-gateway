@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { logger } from '../utils/logger';
 import { buildRequestContext } from '../context/request-context.builder';
+import { resolveTenantOrReply } from '../context/tenant';
 import * as grpc from '@grpc/grpc-js';
 import * as protoLoader from '@grpc/proto-loader';
 import path from 'path';
@@ -29,12 +30,10 @@ export class LedgerReadController {
   async getBalance(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const user = (req as any).user;
-      let merchantId = user?.roles?.find((r: any) => r.merchantId)?.merchantId;
-      const isSuperAdmin = user?.roles?.some((r: any) => r.role === 'SUPER_ADMIN');
-      if (!merchantId && !isSuperAdmin) {
-        res.status(403).json({ error: 'Forbidden: merchant context required' });
-        return;
-      }
+      const tenant = resolveTenantOrReply(req, res);
+      if (!tenant) return;
+      let merchantId = tenant.merchantId;
+      const isSuperAdmin = tenant.isSuperAdmin;
       if (isSuperAdmin && !merchantId) {
         merchantId = '';
       }
@@ -43,8 +42,8 @@ export class LedgerReadController {
       // But the RPC just takes merchant_id and returns all balances.
       const accountId = req.params.id; // Optional to filter, but RPC might not support it yet.
       
-      const environment = (req.headers['x-environment'] as string)?.toUpperCase() || 'LIVE';
-      const metadata = buildRequestContext(user, environment);
+      const environment = tenant.environment;
+      const metadata = buildRequestContext(user, environment, merchantId);
 
       client.GetLedgerBalances({ merchant_id: merchantId }, metadata, (err: any, response: any) => {
         try {
@@ -77,18 +76,16 @@ export class LedgerReadController {
   async getEntries(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const user = (req as any).user;
-      let merchantId = user?.roles?.find((r: any) => r.merchantId)?.merchantId;
-      const isSuperAdmin = user?.roles?.some((r: any) => r.role === 'SUPER_ADMIN');
-      if (!merchantId && !isSuperAdmin) {
-        res.status(403).json({ error: 'Forbidden: merchant context required' });
-        return;
-      }
+      const tenant = resolveTenantOrReply(req, res);
+      if (!tenant) return;
+      let merchantId = tenant.merchantId;
+      const isSuperAdmin = tenant.isSuperAdmin;
       if (isSuperAdmin && !merchantId) {
         merchantId = '';
       }
 
-      const environment = (req.headers['x-environment'] as string)?.toUpperCase() || 'LIVE';
-      const metadata = buildRequestContext(user, environment);
+      const environment = tenant.environment;
+      const metadata = buildRequestContext(user, environment, merchantId);
 
       const limit = parseInt(req.query.limit as string) || 50;
       const cursor = req.query.cursor as string || '';

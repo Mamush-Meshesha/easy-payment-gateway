@@ -21,6 +21,971 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type VerifyCallbackResponse_Outcome int32
+
+const (
+	VerifyCallbackResponse_OUTCOME_UNSPECIFIED VerifyCallbackResponse_Outcome = 0
+	VerifyCallbackResponse_VERIFIED            VerifyCallbackResponse_Outcome = 1
+	VerifyCallbackResponse_INVALID_SIGNATURE   VerifyCallbackResponse_Outcome = 2 // missing or wrong
+	VerifyCallbackResponse_MALFORMED           VerifyCallbackResponse_Outcome = 3
+	VerifyCallbackResponse_UNAVAILABLE         VerifyCallbackResponse_Outcome = 4 // provider or its key not configured: it should deliver again later
+	VerifyCallbackResponse_UNKNOWN_PROVIDER    VerifyCallbackResponse_Outcome = 5
+)
+
+// Enum value maps for VerifyCallbackResponse_Outcome.
+var (
+	VerifyCallbackResponse_Outcome_name = map[int32]string{
+		0: "OUTCOME_UNSPECIFIED",
+		1: "VERIFIED",
+		2: "INVALID_SIGNATURE",
+		3: "MALFORMED",
+		4: "UNAVAILABLE",
+		5: "UNKNOWN_PROVIDER",
+	}
+	VerifyCallbackResponse_Outcome_value = map[string]int32{
+		"OUTCOME_UNSPECIFIED": 0,
+		"VERIFIED":            1,
+		"INVALID_SIGNATURE":   2,
+		"MALFORMED":           3,
+		"UNAVAILABLE":         4,
+		"UNKNOWN_PROVIDER":    5,
+	}
+)
+
+func (x VerifyCallbackResponse_Outcome) Enum() *VerifyCallbackResponse_Outcome {
+	p := new(VerifyCallbackResponse_Outcome)
+	*p = x
+	return p
+}
+
+func (x VerifyCallbackResponse_Outcome) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (VerifyCallbackResponse_Outcome) Descriptor() protoreflect.EnumDescriptor {
+	return file_provider_proto_enumTypes[0].Descriptor()
+}
+
+func (VerifyCallbackResponse_Outcome) Type() protoreflect.EnumType {
+	return &file_provider_proto_enumTypes[0]
+}
+
+func (x VerifyCallbackResponse_Outcome) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use VerifyCallbackResponse_Outcome.Descriptor instead.
+func (VerifyCallbackResponse_Outcome) EnumDescriptor() ([]byte, []int) {
+	return file_provider_proto_rawDescGZIP(), []int{8, 0}
+}
+
+type ProviderInfo struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Id              string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Code            string                 `protobuf:"bytes,2,opt,name=code,proto3" json:"code,omitempty"`
+	Name            string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+	Country         string                 `protobuf:"bytes,4,opt,name=country,proto3" json:"country,omitempty"`       // ISO 3166-1 alpha-2; empty = international
+	Status          string                 `protobuf:"bytes,5,opt,name=status,proto3" json:"status,omitempty"`         // ACTIVE or INACTIVE
+	Currencies      []string               `protobuf:"bytes,6,rep,name=currencies,proto3" json:"currencies,omitempty"` // currencies it collects
+	SupportsRefund  bool                   `protobuf:"varint,7,opt,name=supports_refund,json=supportsRefund,proto3" json:"supports_refund,omitempty"`
+	LiveEnabled     bool                   `protobuf:"varint,8,opt,name=live_enabled,json=liveEnabled,proto3" json:"live_enabled,omitempty"`                // configured for LIVE payments (PROVIDERS_ENABLED)
+	Sandbox         bool                   `protobuf:"varint,9,opt,name=sandbox,proto3" json:"sandbox,omitempty"`                                           // TEST payments go to its sandbox, not the generic mock
+	StatusReason    string                 `protobuf:"bytes,10,opt,name=status_reason,json=statusReason,proto3" json:"status_reason,omitempty"`             // why it was last paused or resumed
+	StatusChangedAt int64                  `protobuf:"varint,11,opt,name=status_changed_at,json=statusChangedAt,proto3" json:"status_changed_at,omitempty"` // unix ms; 0 = never changed
+	StatusChangedBy string                 `protobuf:"bytes,12,opt,name=status_changed_by,json=statusChangedBy,proto3" json:"status_changed_by,omitempty"`  // user id of the admin who changed it
+	// What its adapter can do: COLLECT, PAYOUT, REFUND, QUERY, NAME_CHECK, BALANCE.
+	// Empty when the provider is only simulated.
+	Operations       []string `protobuf:"bytes,13,rep,name=operations,proto3" json:"operations,omitempty"`
+	Schemes          []string `protobuf:"bytes,14,rep,name=schemes,proto3" json:"schemes,omitempty"`                                              // scheme codes it serves (routing catalog)
+	Async            bool     `protobuf:"varint,15,opt,name=async,proto3" json:"async,omitempty"`                                                 // operations finish later (PENDING first)
+	RefundWindowDays int32    `protobuf:"varint,16,opt,name=refund_window_days,json=refundWindowDays,proto3" json:"refund_window_days,omitempty"` // 0 = not stated by the provider
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *ProviderInfo) Reset() {
+	*x = ProviderInfo{}
+	mi := &file_provider_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProviderInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProviderInfo) ProtoMessage() {}
+
+func (x *ProviderInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_provider_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProviderInfo.ProtoReflect.Descriptor instead.
+func (*ProviderInfo) Descriptor() ([]byte, []int) {
+	return file_provider_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *ProviderInfo) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *ProviderInfo) GetCode() string {
+	if x != nil {
+		return x.Code
+	}
+	return ""
+}
+
+func (x *ProviderInfo) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *ProviderInfo) GetCountry() string {
+	if x != nil {
+		return x.Country
+	}
+	return ""
+}
+
+func (x *ProviderInfo) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *ProviderInfo) GetCurrencies() []string {
+	if x != nil {
+		return x.Currencies
+	}
+	return nil
+}
+
+func (x *ProviderInfo) GetSupportsRefund() bool {
+	if x != nil {
+		return x.SupportsRefund
+	}
+	return false
+}
+
+func (x *ProviderInfo) GetLiveEnabled() bool {
+	if x != nil {
+		return x.LiveEnabled
+	}
+	return false
+}
+
+func (x *ProviderInfo) GetSandbox() bool {
+	if x != nil {
+		return x.Sandbox
+	}
+	return false
+}
+
+func (x *ProviderInfo) GetStatusReason() string {
+	if x != nil {
+		return x.StatusReason
+	}
+	return ""
+}
+
+func (x *ProviderInfo) GetStatusChangedAt() int64 {
+	if x != nil {
+		return x.StatusChangedAt
+	}
+	return 0
+}
+
+func (x *ProviderInfo) GetStatusChangedBy() string {
+	if x != nil {
+		return x.StatusChangedBy
+	}
+	return ""
+}
+
+func (x *ProviderInfo) GetOperations() []string {
+	if x != nil {
+		return x.Operations
+	}
+	return nil
+}
+
+func (x *ProviderInfo) GetSchemes() []string {
+	if x != nil {
+		return x.Schemes
+	}
+	return nil
+}
+
+func (x *ProviderInfo) GetAsync() bool {
+	if x != nil {
+		return x.Async
+	}
+	return false
+}
+
+func (x *ProviderInfo) GetRefundWindowDays() int32 {
+	if x != nil {
+		return x.RefundWindowDays
+	}
+	return 0
+}
+
+type GetBalanceRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ProviderId    string                 `protobuf:"bytes,1,opt,name=provider_id,json=providerId,proto3" json:"provider_id,omitempty"` // id or code
+	Environment   string                 `protobuf:"bytes,2,opt,name=environment,proto3" json:"environment,omitempty"`                 // TEST or LIVE
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetBalanceRequest) Reset() {
+	*x = GetBalanceRequest{}
+	mi := &file_provider_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetBalanceRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetBalanceRequest) ProtoMessage() {}
+
+func (x *GetBalanceRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_provider_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetBalanceRequest.ProtoReflect.Descriptor instead.
+func (*GetBalanceRequest) Descriptor() ([]byte, []int) {
+	return file_provider_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *GetBalanceRequest) GetProviderId() string {
+	if x != nil {
+		return x.ProviderId
+	}
+	return ""
+}
+
+func (x *GetBalanceRequest) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+type CurrencyBalance struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Currency      string                 `protobuf:"bytes,1,opt,name=currency,proto3" json:"currency,omitempty"`
+	Amount        int64                  `protobuf:"varint,2,opt,name=amount,proto3" json:"amount,omitempty"` // minor units
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CurrencyBalance) Reset() {
+	*x = CurrencyBalance{}
+	mi := &file_provider_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CurrencyBalance) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CurrencyBalance) ProtoMessage() {}
+
+func (x *CurrencyBalance) ProtoReflect() protoreflect.Message {
+	mi := &file_provider_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CurrencyBalance.ProtoReflect.Descriptor instead.
+func (*CurrencyBalance) Descriptor() ([]byte, []int) {
+	return file_provider_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *CurrencyBalance) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *CurrencyBalance) GetAmount() int64 {
+	if x != nil {
+		return x.Amount
+	}
+	return 0
+}
+
+type GetBalanceResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Balances      []*CurrencyBalance     `protobuf:"bytes,1,rep,name=balances,proto3" json:"balances,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetBalanceResponse) Reset() {
+	*x = GetBalanceResponse{}
+	mi := &file_provider_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetBalanceResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetBalanceResponse) ProtoMessage() {}
+
+func (x *GetBalanceResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_provider_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetBalanceResponse.ProtoReflect.Descriptor instead.
+func (*GetBalanceResponse) Descriptor() ([]byte, []int) {
+	return file_provider_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *GetBalanceResponse) GetBalances() []*CurrencyBalance {
+	if x != nil {
+		return x.Balances
+	}
+	return nil
+}
+
+type RunConformanceRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ProviderId    string                 `protobuf:"bytes,1,opt,name=provider_id,json=providerId,proto3" json:"provider_id,omitempty"` // code
+	Scheme        string                 `protobuf:"bytes,2,opt,name=scheme,proto3" json:"scheme,omitempty"`                           // scheme code of the routing catalog
+	Currency      string                 `protobuf:"bytes,3,opt,name=currency,proto3" json:"currency,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RunConformanceRequest) Reset() {
+	*x = RunConformanceRequest{}
+	mi := &file_provider_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RunConformanceRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RunConformanceRequest) ProtoMessage() {}
+
+func (x *RunConformanceRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_provider_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RunConformanceRequest.ProtoReflect.Descriptor instead.
+func (*RunConformanceRequest) Descriptor() ([]byte, []int) {
+	return file_provider_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *RunConformanceRequest) GetProviderId() string {
+	if x != nil {
+		return x.ProviderId
+	}
+	return ""
+}
+
+func (x *RunConformanceRequest) GetScheme() string {
+	if x != nil {
+		return x.Scheme
+	}
+	return ""
+}
+
+func (x *RunConformanceRequest) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+type ConformanceCheck struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Capability    string                 `protobuf:"bytes,2,opt,name=capability,proto3" json:"capability,omitempty"`
+	Outcome       string                 `protobuf:"bytes,3,opt,name=outcome,proto3" json:"outcome,omitempty"`    // PASS | FAIL | MISSING (the partner's answer is not known yet)
+	Recorded      bool                   `protobuf:"varint,4,opt,name=recorded,proto3" json:"recorded,omitempty"` // checked against an answer captured from the partner
+	Detail        string                 `protobuf:"bytes,5,opt,name=detail,proto3" json:"detail,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ConformanceCheck) Reset() {
+	*x = ConformanceCheck{}
+	mi := &file_provider_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConformanceCheck) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConformanceCheck) ProtoMessage() {}
+
+func (x *ConformanceCheck) ProtoReflect() protoreflect.Message {
+	mi := &file_provider_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConformanceCheck.ProtoReflect.Descriptor instead.
+func (*ConformanceCheck) Descriptor() ([]byte, []int) {
+	return file_provider_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *ConformanceCheck) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *ConformanceCheck) GetCapability() string {
+	if x != nil {
+		return x.Capability
+	}
+	return ""
+}
+
+func (x *ConformanceCheck) GetOutcome() string {
+	if x != nil {
+		return x.Outcome
+	}
+	return ""
+}
+
+func (x *ConformanceCheck) GetRecorded() bool {
+	if x != nil {
+		return x.Recorded
+	}
+	return false
+}
+
+func (x *ConformanceCheck) GetDetail() string {
+	if x != nil {
+		return x.Detail
+	}
+	return ""
+}
+
+type RunConformanceResponse struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Checks []*ConformanceCheck    `protobuf:"bytes,1,rep,name=checks,proto3" json:"checks,omitempty"`
+	// Capabilities whose every check passed on recorded answers.
+	CertifiedCapabilities []string `protobuf:"bytes,2,rep,name=certified_capabilities,json=certifiedCapabilities,proto3" json:"certified_capabilities,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
+}
+
+func (x *RunConformanceResponse) Reset() {
+	*x = RunConformanceResponse{}
+	mi := &file_provider_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RunConformanceResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RunConformanceResponse) ProtoMessage() {}
+
+func (x *RunConformanceResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_provider_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RunConformanceResponse.ProtoReflect.Descriptor instead.
+func (*RunConformanceResponse) Descriptor() ([]byte, []int) {
+	return file_provider_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *RunConformanceResponse) GetChecks() []*ConformanceCheck {
+	if x != nil {
+		return x.Checks
+	}
+	return nil
+}
+
+func (x *RunConformanceResponse) GetCertifiedCapabilities() []string {
+	if x != nil {
+		return x.CertifiedCapabilities
+	}
+	return nil
+}
+
+// A callback exactly as received over HTTP.
+type VerifyCallbackRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ProviderId    string                 `protobuf:"bytes,1,opt,name=provider_id,json=providerId,proto3" json:"provider_id,omitempty"` // id or code
+	Body          []byte                 `protobuf:"bytes,2,opt,name=body,proto3" json:"body,omitempty"`
+	Headers       map[string]string      `protobuf:"bytes,3,rep,name=headers,proto3" json:"headers,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Query         string                 `protobuf:"bytes,4,opt,name=query,proto3" json:"query,omitempty"` // raw query string
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VerifyCallbackRequest) Reset() {
+	*x = VerifyCallbackRequest{}
+	mi := &file_provider_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VerifyCallbackRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VerifyCallbackRequest) ProtoMessage() {}
+
+func (x *VerifyCallbackRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_provider_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VerifyCallbackRequest.ProtoReflect.Descriptor instead.
+func (*VerifyCallbackRequest) Descriptor() ([]byte, []int) {
+	return file_provider_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *VerifyCallbackRequest) GetProviderId() string {
+	if x != nil {
+		return x.ProviderId
+	}
+	return ""
+}
+
+func (x *VerifyCallbackRequest) GetBody() []byte {
+	if x != nil {
+		return x.Body
+	}
+	return nil
+}
+
+func (x *VerifyCallbackRequest) GetHeaders() map[string]string {
+	if x != nil {
+		return x.Headers
+	}
+	return nil
+}
+
+func (x *VerifyCallbackRequest) GetQuery() string {
+	if x != nil {
+		return x.Query
+	}
+	return ""
+}
+
+type VerifyCallbackResponse struct {
+	state         protoimpl.MessageState         `protogen:"open.v1"`
+	Outcome       VerifyCallbackResponse_Outcome `protobuf:"varint,1,opt,name=outcome,proto3,enum=provider.VerifyCallbackResponse_Outcome" json:"outcome,omitempty"`
+	ProviderId    string                         `protobuf:"bytes,2,opt,name=provider_id,json=providerId,proto3" json:"provider_id,omitempty"`    // provider whose key verified the callback
+	Reference     string                         `protobuf:"bytes,3,opt,name=reference,proto3" json:"reference,omitempty"`                        // our payment id
+	Status        string                         `protobuf:"bytes,4,opt,name=status,proto3" json:"status,omitempty"`                              // SUCCESS or FAILED
+	ExternalRef   string                         `protobuf:"bytes,5,opt,name=external_ref,json=externalRef,proto3" json:"external_ref,omitempty"` // provider's transaction reference
+	PaidAmount    string                         `protobuf:"bytes,6,opt,name=paid_amount,json=paidAmount,proto3" json:"paid_amount,omitempty"`    // major units, exactly as sent; empty = not sent
+	Currency      string                         `protobuf:"bytes,7,opt,name=currency,proto3" json:"currency,omitempty"`                          // empty = not sent
+	AckAccepted   string                         `protobuf:"bytes,8,opt,name=ack_accepted,json=ackAccepted,proto3" json:"ack_accepted,omitempty"` // JSON body the provider expects when we accept the callback
+	AckRejected   string                         `protobuf:"bytes,9,opt,name=ack_rejected,json=ackRejected,proto3" json:"ack_rejected,omitempty"` // ... and when we refuse it; empty = no fixed format
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VerifyCallbackResponse) Reset() {
+	*x = VerifyCallbackResponse{}
+	mi := &file_provider_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VerifyCallbackResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VerifyCallbackResponse) ProtoMessage() {}
+
+func (x *VerifyCallbackResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_provider_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VerifyCallbackResponse.ProtoReflect.Descriptor instead.
+func (*VerifyCallbackResponse) Descriptor() ([]byte, []int) {
+	return file_provider_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *VerifyCallbackResponse) GetOutcome() VerifyCallbackResponse_Outcome {
+	if x != nil {
+		return x.Outcome
+	}
+	return VerifyCallbackResponse_OUTCOME_UNSPECIFIED
+}
+
+func (x *VerifyCallbackResponse) GetProviderId() string {
+	if x != nil {
+		return x.ProviderId
+	}
+	return ""
+}
+
+func (x *VerifyCallbackResponse) GetReference() string {
+	if x != nil {
+		return x.Reference
+	}
+	return ""
+}
+
+func (x *VerifyCallbackResponse) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *VerifyCallbackResponse) GetExternalRef() string {
+	if x != nil {
+		return x.ExternalRef
+	}
+	return ""
+}
+
+func (x *VerifyCallbackResponse) GetPaidAmount() string {
+	if x != nil {
+		return x.PaidAmount
+	}
+	return ""
+}
+
+func (x *VerifyCallbackResponse) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *VerifyCallbackResponse) GetAckAccepted() string {
+	if x != nil {
+		return x.AckAccepted
+	}
+	return ""
+}
+
+func (x *VerifyCallbackResponse) GetAckRejected() string {
+	if x != nil {
+		return x.AckRejected
+	}
+	return ""
+}
+
+type ListProvidersRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListProvidersRequest) Reset() {
+	*x = ListProvidersRequest{}
+	mi := &file_provider_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListProvidersRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListProvidersRequest) ProtoMessage() {}
+
+func (x *ListProvidersRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_provider_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListProvidersRequest.ProtoReflect.Descriptor instead.
+func (*ListProvidersRequest) Descriptor() ([]byte, []int) {
+	return file_provider_proto_rawDescGZIP(), []int{9}
+}
+
+type ListProvidersResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Providers     []*ProviderInfo        `protobuf:"bytes,1,rep,name=providers,proto3" json:"providers,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListProvidersResponse) Reset() {
+	*x = ListProvidersResponse{}
+	mi := &file_provider_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListProvidersResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListProvidersResponse) ProtoMessage() {}
+
+func (x *ListProvidersResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_provider_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListProvidersResponse.ProtoReflect.Descriptor instead.
+func (*ListProvidersResponse) Descriptor() ([]byte, []int) {
+	return file_provider_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *ListProvidersResponse) GetProviders() []*ProviderInfo {
+	if x != nil {
+		return x.Providers
+	}
+	return nil
+}
+
+type SetProviderStatusRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ProviderId    string                 `protobuf:"bytes,1,opt,name=provider_id,json=providerId,proto3" json:"provider_id,omitempty"` // id or code
+	Status        string                 `protobuf:"bytes,2,opt,name=status,proto3" json:"status,omitempty"`                           // ACTIVE or INACTIVE
+	Reason        string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	ActorId       string                 `protobuf:"bytes,4,opt,name=actor_id,json=actorId,proto3" json:"actor_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetProviderStatusRequest) Reset() {
+	*x = SetProviderStatusRequest{}
+	mi := &file_provider_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetProviderStatusRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetProviderStatusRequest) ProtoMessage() {}
+
+func (x *SetProviderStatusRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_provider_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetProviderStatusRequest.ProtoReflect.Descriptor instead.
+func (*SetProviderStatusRequest) Descriptor() ([]byte, []int) {
+	return file_provider_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *SetProviderStatusRequest) GetProviderId() string {
+	if x != nil {
+		return x.ProviderId
+	}
+	return ""
+}
+
+func (x *SetProviderStatusRequest) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *SetProviderStatusRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *SetProviderStatusRequest) GetActorId() string {
+	if x != nil {
+		return x.ActorId
+	}
+	return ""
+}
+
+// Every operation answers with the same result shape.
+// status: SUCCESS (provider confirmed), PENDING (accepted, final state later),
+// FAILED (definitively not done), UNKNOWN (cannot tell: query the status).
+type ProviderResult struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Status         string                 `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"`
+	ExternalRef    string                 `protobuf:"bytes,2,opt,name=external_ref,json=externalRef,proto3" json:"external_ref,omitempty"`             // provider's reference for this operation
+	Fee            int64                  `protobuf:"varint,3,opt,name=fee,proto3" json:"fee,omitempty"`                                               // provider cost in minor units of the request currency, if reported
+	RedirectUrl    string                 `protobuf:"bytes,4,opt,name=redirect_url,json=redirectUrl,proto3" json:"redirect_url,omitempty"`             // hosted page the payer must open, for redirect schemes
+	TryAnotherRail bool                   `protobuf:"varint,5,opt,name=try_another_rail,json=tryAnotherRail,proto3" json:"try_another_rail,omitempty"` // FAILED before anything was sent or accepted, and another rail may succeed
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *ProviderResult) Reset() {
+	*x = ProviderResult{}
+	mi := &file_provider_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProviderResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProviderResult) ProtoMessage() {}
+
+func (x *ProviderResult) ProtoReflect() protoreflect.Message {
+	mi := &file_provider_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProviderResult.ProtoReflect.Descriptor instead.
+func (*ProviderResult) Descriptor() ([]byte, []int) {
+	return file_provider_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *ProviderResult) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *ProviderResult) GetExternalRef() string {
+	if x != nil {
+		return x.ExternalRef
+	}
+	return ""
+}
+
+func (x *ProviderResult) GetFee() int64 {
+	if x != nil {
+		return x.Fee
+	}
+	return 0
+}
+
+func (x *ProviderResult) GetRedirectUrl() string {
+	if x != nil {
+		return x.RedirectUrl
+	}
+	return ""
+}
+
+func (x *ProviderResult) GetTryAnotherRail() bool {
+	if x != nil {
+		return x.TryAnotherRail
+	}
+	return false
+}
+
 type ProviderStatusRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ProviderId    string                 `protobuf:"bytes,1,opt,name=provider_id,json=providerId,proto3" json:"provider_id,omitempty"`
@@ -30,7 +995,7 @@ type ProviderStatusRequest struct {
 
 func (x *ProviderStatusRequest) Reset() {
 	*x = ProviderStatusRequest{}
-	mi := &file_provider_proto_msgTypes[0]
+	mi := &file_provider_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -42,7 +1007,7 @@ func (x *ProviderStatusRequest) String() string {
 func (*ProviderStatusRequest) ProtoMessage() {}
 
 func (x *ProviderStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_provider_proto_msgTypes[0]
+	mi := &file_provider_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -55,7 +1020,7 @@ func (x *ProviderStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProviderStatusRequest.ProtoReflect.Descriptor instead.
 func (*ProviderStatusRequest) Descriptor() ([]byte, []int) {
-	return file_provider_proto_rawDescGZIP(), []int{0}
+	return file_provider_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ProviderStatusRequest) GetProviderId() string {
@@ -75,7 +1040,7 @@ type ProviderStatusResponse struct {
 
 func (x *ProviderStatusResponse) Reset() {
 	*x = ProviderStatusResponse{}
-	mi := &file_provider_proto_msgTypes[1]
+	mi := &file_provider_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -87,7 +1052,7 @@ func (x *ProviderStatusResponse) String() string {
 func (*ProviderStatusResponse) ProtoMessage() {}
 
 func (x *ProviderStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_provider_proto_msgTypes[1]
+	mi := &file_provider_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -100,7 +1065,7 @@ func (x *ProviderStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProviderStatusResponse.ProtoReflect.Descriptor instead.
 func (*ProviderStatusResponse) Descriptor() ([]byte, []int) {
-	return file_provider_proto_rawDescGZIP(), []int{1}
+	return file_provider_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ProviderStatusResponse) GetIsActive() bool {
@@ -117,6 +1082,8 @@ func (x *ProviderStatusResponse) GetError() string {
 	return ""
 }
 
+// In every request below, an empty provider_id is allowed in TEST only: the
+// sandbox then plays the scheme.
 type InitiatePaymentRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	PaymentId     string                 `protobuf:"bytes,1,opt,name=payment_id,json=paymentId,proto3" json:"payment_id,omitempty"`
@@ -124,13 +1091,16 @@ type InitiatePaymentRequest struct {
 	Amount        int64                  `protobuf:"varint,3,opt,name=amount,proto3" json:"amount,omitempty"`
 	Currency      string                 `protobuf:"bytes,4,opt,name=currency,proto3" json:"currency,omitempty"`
 	Environment   string                 `protobuf:"bytes,5,opt,name=environment,proto3" json:"environment,omitempty"`
+	PayerMsisdn   string                 `protobuf:"bytes,6,opt,name=payer_msisdn,json=payerMsisdn,proto3" json:"payer_msisdn,omitempty"`    // payer's mobile number as entered; required by push-to-phone providers (M-Pesa STK)
+	PayerCountry  string                 `protobuf:"bytes,7,opt,name=payer_country,json=payerCountry,proto3" json:"payer_country,omitempty"` // ISO 3166-1 alpha-2, e.g. "ET"; used to normalise payer_msisdn
+	Scheme        string                 `protobuf:"bytes,8,opt,name=scheme,proto3" json:"scheme,omitempty"`                                 // scheme code of the routing catalog; a rail that serves several schemes needs it
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *InitiatePaymentRequest) Reset() {
 	*x = InitiatePaymentRequest{}
-	mi := &file_provider_proto_msgTypes[2]
+	mi := &file_provider_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -142,7 +1112,7 @@ func (x *InitiatePaymentRequest) String() string {
 func (*InitiatePaymentRequest) ProtoMessage() {}
 
 func (x *InitiatePaymentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_provider_proto_msgTypes[2]
+	mi := &file_provider_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -155,7 +1125,7 @@ func (x *InitiatePaymentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InitiatePaymentRequest.ProtoReflect.Descriptor instead.
 func (*InitiatePaymentRequest) Descriptor() ([]byte, []int) {
-	return file_provider_proto_rawDescGZIP(), []int{2}
+	return file_provider_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *InitiatePaymentRequest) GetPaymentId() string {
@@ -193,16 +1163,41 @@ func (x *InitiatePaymentRequest) GetEnvironment() string {
 	return ""
 }
 
+func (x *InitiatePaymentRequest) GetPayerMsisdn() string {
+	if x != nil {
+		return x.PayerMsisdn
+	}
+	return ""
+}
+
+func (x *InitiatePaymentRequest) GetPayerCountry() string {
+	if x != nil {
+		return x.PayerCountry
+	}
+	return ""
+}
+
+func (x *InitiatePaymentRequest) GetScheme() string {
+	if x != nil {
+		return x.Scheme
+	}
+	return ""
+}
+
 type InitiatePaymentResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Status        string                 `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"` // SUCCESS, PENDING, FAILED, TIMEOUT
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Status         string                 `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"` // SUCCESS, PENDING, FAILED, UNKNOWN
+	ExternalRef    string                 `protobuf:"bytes,2,opt,name=external_ref,json=externalRef,proto3" json:"external_ref,omitempty"`
+	Fee            int64                  `protobuf:"varint,3,opt,name=fee,proto3" json:"fee,omitempty"`
+	RedirectUrl    string                 `protobuf:"bytes,4,opt,name=redirect_url,json=redirectUrl,proto3" json:"redirect_url,omitempty"`
+	TryAnotherRail bool                   `protobuf:"varint,5,opt,name=try_another_rail,json=tryAnotherRail,proto3" json:"try_another_rail,omitempty"` // FAILED before anything was sent or accepted, and another rail may succeed
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *InitiatePaymentResponse) Reset() {
 	*x = InitiatePaymentResponse{}
-	mi := &file_provider_proto_msgTypes[3]
+	mi := &file_provider_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -214,7 +1209,7 @@ func (x *InitiatePaymentResponse) String() string {
 func (*InitiatePaymentResponse) ProtoMessage() {}
 
 func (x *InitiatePaymentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_provider_proto_msgTypes[3]
+	mi := &file_provider_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -227,7 +1222,7 @@ func (x *InitiatePaymentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InitiatePaymentResponse.ProtoReflect.Descriptor instead.
 func (*InitiatePaymentResponse) Descriptor() ([]byte, []int) {
-	return file_provider_proto_rawDescGZIP(), []int{3}
+	return file_provider_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *InitiatePaymentResponse) GetStatus() string {
@@ -237,21 +1232,50 @@ func (x *InitiatePaymentResponse) GetStatus() string {
 	return ""
 }
 
+func (x *InitiatePaymentResponse) GetExternalRef() string {
+	if x != nil {
+		return x.ExternalRef
+	}
+	return ""
+}
+
+func (x *InitiatePaymentResponse) GetFee() int64 {
+	if x != nil {
+		return x.Fee
+	}
+	return 0
+}
+
+func (x *InitiatePaymentResponse) GetRedirectUrl() string {
+	if x != nil {
+		return x.RedirectUrl
+	}
+	return ""
+}
+
+func (x *InitiatePaymentResponse) GetTryAnotherRail() bool {
+	if x != nil {
+		return x.TryAnotherRail
+	}
+	return false
+}
+
 type InitiateRefundRequest struct {
-	state              protoimpl.MessageState `protogen:"open.v1"`
-	RefundId           string                 `protobuf:"bytes,1,opt,name=refund_id,json=refundId,proto3" json:"refund_id,omitempty"`
-	ProviderId         string                 `protobuf:"bytes,2,opt,name=provider_id,json=providerId,proto3" json:"provider_id,omitempty"`
-	Amount             int64                  `protobuf:"varint,3,opt,name=amount,proto3" json:"amount,omitempty"`
-	Currency           string                 `protobuf:"bytes,4,opt,name=currency,proto3" json:"currency,omitempty"`
-	OriginalProviderId *string                `protobuf:"bytes,5,opt,name=original_provider_id,json=originalProviderId,proto3,oneof" json:"original_provider_id,omitempty"`
-	Environment        string                 `protobuf:"bytes,6,opt,name=environment,proto3" json:"environment,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	RefundId            string                 `protobuf:"bytes,1,opt,name=refund_id,json=refundId,proto3" json:"refund_id,omitempty"`
+	ProviderId          string                 `protobuf:"bytes,2,opt,name=provider_id,json=providerId,proto3" json:"provider_id,omitempty"`
+	Amount              int64                  `protobuf:"varint,3,opt,name=amount,proto3" json:"amount,omitempty"`
+	Currency            string                 `protobuf:"bytes,4,opt,name=currency,proto3" json:"currency,omitempty"`
+	OriginalProviderId  *string                `protobuf:"bytes,5,opt,name=original_provider_id,json=originalProviderId,proto3,oneof" json:"original_provider_id,omitempty"`
+	Environment         string                 `protobuf:"bytes,6,opt,name=environment,proto3" json:"environment,omitempty"`
+	OriginalExternalRef string                 `protobuf:"bytes,7,opt,name=original_external_ref,json=originalExternalRef,proto3" json:"original_external_ref,omitempty"` // provider's reference of the collected payment (e.g. M-Pesa receipt)
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *InitiateRefundRequest) Reset() {
 	*x = InitiateRefundRequest{}
-	mi := &file_provider_proto_msgTypes[4]
+	mi := &file_provider_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -263,7 +1287,7 @@ func (x *InitiateRefundRequest) String() string {
 func (*InitiateRefundRequest) ProtoMessage() {}
 
 func (x *InitiateRefundRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_provider_proto_msgTypes[4]
+	mi := &file_provider_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -276,7 +1300,7 @@ func (x *InitiateRefundRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InitiateRefundRequest.ProtoReflect.Descriptor instead.
 func (*InitiateRefundRequest) Descriptor() ([]byte, []int) {
-	return file_provider_proto_rawDescGZIP(), []int{4}
+	return file_provider_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *InitiateRefundRequest) GetRefundId() string {
@@ -321,16 +1345,25 @@ func (x *InitiateRefundRequest) GetEnvironment() string {
 	return ""
 }
 
+func (x *InitiateRefundRequest) GetOriginalExternalRef() string {
+	if x != nil {
+		return x.OriginalExternalRef
+	}
+	return ""
+}
+
 type InitiateRefundResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Status        string                 `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"` // SUCCESS, PENDING, FAILED, TIMEOUT
+	Status        string                 `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"` // SUCCESS, PENDING, FAILED, UNKNOWN
+	ExternalRef   string                 `protobuf:"bytes,2,opt,name=external_ref,json=externalRef,proto3" json:"external_ref,omitempty"`
+	Fee           int64                  `protobuf:"varint,3,opt,name=fee,proto3" json:"fee,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *InitiateRefundResponse) Reset() {
 	*x = InitiateRefundResponse{}
-	mi := &file_provider_proto_msgTypes[5]
+	mi := &file_provider_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -342,7 +1375,7 @@ func (x *InitiateRefundResponse) String() string {
 func (*InitiateRefundResponse) ProtoMessage() {}
 
 func (x *InitiateRefundResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_provider_proto_msgTypes[5]
+	mi := &file_provider_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -355,7 +1388,7 @@ func (x *InitiateRefundResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InitiateRefundResponse.ProtoReflect.Descriptor instead.
 func (*InitiateRefundResponse) Descriptor() ([]byte, []int) {
-	return file_provider_proto_rawDescGZIP(), []int{5}
+	return file_provider_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *InitiateRefundResponse) GetStatus() string {
@@ -365,17 +1398,629 @@ func (x *InitiateRefundResponse) GetStatus() string {
 	return ""
 }
 
+func (x *InitiateRefundResponse) GetExternalRef() string {
+	if x != nil {
+		return x.ExternalRef
+	}
+	return ""
+}
+
+func (x *InitiateRefundResponse) GetFee() int64 {
+	if x != nil {
+		return x.Fee
+	}
+	return 0
+}
+
+type PayoutRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PayoutId      string                 `protobuf:"bytes,1,opt,name=payout_id,json=payoutId,proto3" json:"payout_id,omitempty"`
+	ProviderId    string                 `protobuf:"bytes,2,opt,name=provider_id,json=providerId,proto3" json:"provider_id,omitempty"`
+	Amount        int64                  `protobuf:"varint,3,opt,name=amount,proto3" json:"amount,omitempty"`
+	Currency      string                 `protobuf:"bytes,4,opt,name=currency,proto3" json:"currency,omitempty"`
+	Environment   string                 `protobuf:"bytes,5,opt,name=environment,proto3" json:"environment,omitempty"`
+	PayeeMsisdn   string                 `protobuf:"bytes,6,opt,name=payee_msisdn,json=payeeMsisdn,proto3" json:"payee_msisdn,omitempty"`
+	PayeeCountry  string                 `protobuf:"bytes,7,opt,name=payee_country,json=payeeCountry,proto3" json:"payee_country,omitempty"`  // ISO 3166-1 alpha-2
+	PayeeName     string                 `protobuf:"bytes,8,opt,name=payee_name,json=payeeName,proto3" json:"payee_name,omitempty"`           // expected account holder; checked first when the provider can
+	Scheme        string                 `protobuf:"bytes,9,opt,name=scheme,proto3" json:"scheme,omitempty"`                                  // scheme code of the routing catalog, e.g. mtn_momo_gh or bank_ke
+	PayeeAccount  string                 `protobuf:"bytes,10,opt,name=payee_account,json=payeeAccount,proto3" json:"payee_account,omitempty"` // bank payouts: account number or IBAN, instead of payee_msisdn
+	PayeeBank     string                 `protobuf:"bytes,11,opt,name=payee_bank,json=payeeBank,proto3" json:"payee_bank,omitempty"`          // bank payouts: SWIFT or national bank code; empty with an IBAN
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PayoutRequest) Reset() {
+	*x = PayoutRequest{}
+	mi := &file_provider_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PayoutRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PayoutRequest) ProtoMessage() {}
+
+func (x *PayoutRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_provider_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PayoutRequest.ProtoReflect.Descriptor instead.
+func (*PayoutRequest) Descriptor() ([]byte, []int) {
+	return file_provider_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *PayoutRequest) GetPayoutId() string {
+	if x != nil {
+		return x.PayoutId
+	}
+	return ""
+}
+
+func (x *PayoutRequest) GetProviderId() string {
+	if x != nil {
+		return x.ProviderId
+	}
+	return ""
+}
+
+func (x *PayoutRequest) GetAmount() int64 {
+	if x != nil {
+		return x.Amount
+	}
+	return 0
+}
+
+func (x *PayoutRequest) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *PayoutRequest) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+func (x *PayoutRequest) GetPayeeMsisdn() string {
+	if x != nil {
+		return x.PayeeMsisdn
+	}
+	return ""
+}
+
+func (x *PayoutRequest) GetPayeeCountry() string {
+	if x != nil {
+		return x.PayeeCountry
+	}
+	return ""
+}
+
+func (x *PayoutRequest) GetPayeeName() string {
+	if x != nil {
+		return x.PayeeName
+	}
+	return ""
+}
+
+func (x *PayoutRequest) GetScheme() string {
+	if x != nil {
+		return x.Scheme
+	}
+	return ""
+}
+
+func (x *PayoutRequest) GetPayeeAccount() string {
+	if x != nil {
+		return x.PayeeAccount
+	}
+	return ""
+}
+
+func (x *PayoutRequest) GetPayeeBank() string {
+	if x != nil {
+		return x.PayeeBank
+	}
+	return ""
+}
+
+type PayoutResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Result        *ProviderResult        `protobuf:"bytes,1,opt,name=result,proto3" json:"result,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PayoutResponse) Reset() {
+	*x = PayoutResponse{}
+	mi := &file_provider_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PayoutResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PayoutResponse) ProtoMessage() {}
+
+func (x *PayoutResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_provider_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PayoutResponse.ProtoReflect.Descriptor instead.
+func (*PayoutResponse) Descriptor() ([]byte, []int) {
+	return file_provider_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *PayoutResponse) GetResult() *ProviderResult {
+	if x != nil {
+		return x.Result
+	}
+	return nil
+}
+
+type QueryStatusRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ProviderId    string                 `protobuf:"bytes,1,opt,name=provider_id,json=providerId,proto3" json:"provider_id,omitempty"`
+	Operation     string                 `protobuf:"bytes,2,opt,name=operation,proto3" json:"operation,omitempty"`                        // COLLECT, PAYOUT or REFUND
+	Reference     string                 `protobuf:"bytes,3,opt,name=reference,proto3" json:"reference,omitempty"`                        // our ID (payment, payout or refund)
+	ExternalRef   string                 `protobuf:"bytes,4,opt,name=external_ref,json=externalRef,proto3" json:"external_ref,omitempty"` // provider's reference returned by the original call
+	Environment   string                 `protobuf:"bytes,5,opt,name=environment,proto3" json:"environment,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *QueryStatusRequest) Reset() {
+	*x = QueryStatusRequest{}
+	mi := &file_provider_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *QueryStatusRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*QueryStatusRequest) ProtoMessage() {}
+
+func (x *QueryStatusRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_provider_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use QueryStatusRequest.ProtoReflect.Descriptor instead.
+func (*QueryStatusRequest) Descriptor() ([]byte, []int) {
+	return file_provider_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *QueryStatusRequest) GetProviderId() string {
+	if x != nil {
+		return x.ProviderId
+	}
+	return ""
+}
+
+func (x *QueryStatusRequest) GetOperation() string {
+	if x != nil {
+		return x.Operation
+	}
+	return ""
+}
+
+func (x *QueryStatusRequest) GetReference() string {
+	if x != nil {
+		return x.Reference
+	}
+	return ""
+}
+
+func (x *QueryStatusRequest) GetExternalRef() string {
+	if x != nil {
+		return x.ExternalRef
+	}
+	return ""
+}
+
+func (x *QueryStatusRequest) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+type QueryStatusResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Result        *ProviderResult        `protobuf:"bytes,1,opt,name=result,proto3" json:"result,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *QueryStatusResponse) Reset() {
+	*x = QueryStatusResponse{}
+	mi := &file_provider_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *QueryStatusResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*QueryStatusResponse) ProtoMessage() {}
+
+func (x *QueryStatusResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_provider_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use QueryStatusResponse.ProtoReflect.Descriptor instead.
+func (*QueryStatusResponse) Descriptor() ([]byte, []int) {
+	return file_provider_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *QueryStatusResponse) GetResult() *ProviderResult {
+	if x != nil {
+		return x.Result
+	}
+	return nil
+}
+
+type GetStatementRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ProviderId    string                 `protobuf:"bytes,1,opt,name=provider_id,json=providerId,proto3" json:"provider_id,omitempty"` // UUID or code
+	Environment   string                 `protobuf:"bytes,2,opt,name=environment,proto3" json:"environment,omitempty"`
+	Currency      string                 `protobuf:"bytes,3,opt,name=currency,proto3" json:"currency,omitempty"`
+	From          string                 `protobuf:"bytes,4,opt,name=from,proto3" json:"from,omitempty"` // RFC 3339; `to` is not included
+	To            string                 `protobuf:"bytes,5,opt,name=to,proto3" json:"to,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetStatementRequest) Reset() {
+	*x = GetStatementRequest{}
+	mi := &file_provider_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetStatementRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetStatementRequest) ProtoMessage() {}
+
+func (x *GetStatementRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_provider_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetStatementRequest.ProtoReflect.Descriptor instead.
+func (*GetStatementRequest) Descriptor() ([]byte, []int) {
+	return file_provider_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *GetStatementRequest) GetProviderId() string {
+	if x != nil {
+		return x.ProviderId
+	}
+	return ""
+}
+
+func (x *GetStatementRequest) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+func (x *GetStatementRequest) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *GetStatementRequest) GetFrom() string {
+	if x != nil {
+		return x.From
+	}
+	return ""
+}
+
+func (x *GetStatementRequest) GetTo() string {
+	if x != nil {
+		return x.To
+	}
+	return ""
+}
+
+type StatementLine struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	References    []string               `protobuf:"bytes,1,rep,name=references,proto3" json:"references,omitempty"`
+	Out           bool                   `protobuf:"varint,2,opt,name=out,proto3" json:"out,omitempty"`       // the money left our account
+	Amount        int64                  `protobuf:"varint,3,opt,name=amount,proto3" json:"amount,omitempty"` // minor units, without the fee
+	Fee           int64                  `protobuf:"varint,4,opt,name=fee,proto3" json:"fee,omitempty"`       // what the partner took for it
+	At            string                 `protobuf:"bytes,5,opt,name=at,proto3" json:"at,omitempty"`
+	Text          string                 `protobuf:"bytes,6,opt,name=text,proto3" json:"text,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StatementLine) Reset() {
+	*x = StatementLine{}
+	mi := &file_provider_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StatementLine) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StatementLine) ProtoMessage() {}
+
+func (x *StatementLine) ProtoReflect() protoreflect.Message {
+	mi := &file_provider_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StatementLine.ProtoReflect.Descriptor instead.
+func (*StatementLine) Descriptor() ([]byte, []int) {
+	return file_provider_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *StatementLine) GetReferences() []string {
+	if x != nil {
+		return x.References
+	}
+	return nil
+}
+
+func (x *StatementLine) GetOut() bool {
+	if x != nil {
+		return x.Out
+	}
+	return false
+}
+
+func (x *StatementLine) GetAmount() int64 {
+	if x != nil {
+		return x.Amount
+	}
+	return 0
+}
+
+func (x *StatementLine) GetFee() int64 {
+	if x != nil {
+		return x.Fee
+	}
+	return 0
+}
+
+func (x *StatementLine) GetAt() string {
+	if x != nil {
+		return x.At
+	}
+	return ""
+}
+
+func (x *StatementLine) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+type GetStatementResponse struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	OpeningBalance int64                  `protobuf:"varint,1,opt,name=opening_balance,json=openingBalance,proto3" json:"opening_balance,omitempty"` // minor units
+	ClosingBalance int64                  `protobuf:"varint,2,opt,name=closing_balance,json=closingBalance,proto3" json:"closing_balance,omitempty"`
+	Lines          []*StatementLine       `protobuf:"bytes,3,rep,name=lines,proto3" json:"lines,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *GetStatementResponse) Reset() {
+	*x = GetStatementResponse{}
+	mi := &file_provider_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetStatementResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetStatementResponse) ProtoMessage() {}
+
+func (x *GetStatementResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_provider_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetStatementResponse.ProtoReflect.Descriptor instead.
+func (*GetStatementResponse) Descriptor() ([]byte, []int) {
+	return file_provider_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *GetStatementResponse) GetOpeningBalance() int64 {
+	if x != nil {
+		return x.OpeningBalance
+	}
+	return 0
+}
+
+func (x *GetStatementResponse) GetClosingBalance() int64 {
+	if x != nil {
+		return x.ClosingBalance
+	}
+	return 0
+}
+
+func (x *GetStatementResponse) GetLines() []*StatementLine {
+	if x != nil {
+		return x.Lines
+	}
+	return nil
+}
+
 var File_provider_proto protoreflect.FileDescriptor
 
 const file_provider_proto_rawDesc = "" +
 	"\n" +
-	"\x0eprovider.proto\x12\bprovider\"8\n" +
+	"\x0eprovider.proto\x12\bprovider\"\xf9\x03\n" +
+	"\fProviderInfo\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04code\x18\x02 \x01(\tR\x04code\x12\x12\n" +
+	"\x04name\x18\x03 \x01(\tR\x04name\x12\x18\n" +
+	"\acountry\x18\x04 \x01(\tR\acountry\x12\x16\n" +
+	"\x06status\x18\x05 \x01(\tR\x06status\x12\x1e\n" +
+	"\n" +
+	"currencies\x18\x06 \x03(\tR\n" +
+	"currencies\x12'\n" +
+	"\x0fsupports_refund\x18\a \x01(\bR\x0esupportsRefund\x12!\n" +
+	"\flive_enabled\x18\b \x01(\bR\vliveEnabled\x12\x18\n" +
+	"\asandbox\x18\t \x01(\bR\asandbox\x12#\n" +
+	"\rstatus_reason\x18\n" +
+	" \x01(\tR\fstatusReason\x12*\n" +
+	"\x11status_changed_at\x18\v \x01(\x03R\x0fstatusChangedAt\x12*\n" +
+	"\x11status_changed_by\x18\f \x01(\tR\x0fstatusChangedBy\x12\x1e\n" +
+	"\n" +
+	"operations\x18\r \x03(\tR\n" +
+	"operations\x12\x18\n" +
+	"\aschemes\x18\x0e \x03(\tR\aschemes\x12\x14\n" +
+	"\x05async\x18\x0f \x01(\bR\x05async\x12,\n" +
+	"\x12refund_window_days\x18\x10 \x01(\x05R\x10refundWindowDays\"V\n" +
+	"\x11GetBalanceRequest\x12\x1f\n" +
+	"\vprovider_id\x18\x01 \x01(\tR\n" +
+	"providerId\x12 \n" +
+	"\venvironment\x18\x02 \x01(\tR\venvironment\"E\n" +
+	"\x0fCurrencyBalance\x12\x1a\n" +
+	"\bcurrency\x18\x01 \x01(\tR\bcurrency\x12\x16\n" +
+	"\x06amount\x18\x02 \x01(\x03R\x06amount\"K\n" +
+	"\x12GetBalanceResponse\x125\n" +
+	"\bbalances\x18\x01 \x03(\v2\x19.provider.CurrencyBalanceR\bbalances\"l\n" +
+	"\x15RunConformanceRequest\x12\x1f\n" +
+	"\vprovider_id\x18\x01 \x01(\tR\n" +
+	"providerId\x12\x16\n" +
+	"\x06scheme\x18\x02 \x01(\tR\x06scheme\x12\x1a\n" +
+	"\bcurrency\x18\x03 \x01(\tR\bcurrency\"\x94\x01\n" +
+	"\x10ConformanceCheck\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1e\n" +
+	"\n" +
+	"capability\x18\x02 \x01(\tR\n" +
+	"capability\x12\x18\n" +
+	"\aoutcome\x18\x03 \x01(\tR\aoutcome\x12\x1a\n" +
+	"\brecorded\x18\x04 \x01(\bR\brecorded\x12\x16\n" +
+	"\x06detail\x18\x05 \x01(\tR\x06detail\"\x83\x01\n" +
+	"\x16RunConformanceResponse\x122\n" +
+	"\x06checks\x18\x01 \x03(\v2\x1a.provider.ConformanceCheckR\x06checks\x125\n" +
+	"\x16certified_capabilities\x18\x02 \x03(\tR\x15certifiedCapabilities\"\xe6\x01\n" +
+	"\x15VerifyCallbackRequest\x12\x1f\n" +
+	"\vprovider_id\x18\x01 \x01(\tR\n" +
+	"providerId\x12\x12\n" +
+	"\x04body\x18\x02 \x01(\fR\x04body\x12F\n" +
+	"\aheaders\x18\x03 \x03(\v2,.provider.VerifyCallbackRequest.HeadersEntryR\aheaders\x12\x14\n" +
+	"\x05query\x18\x04 \x01(\tR\x05query\x1a:\n" +
+	"\fHeadersEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xd8\x03\n" +
+	"\x16VerifyCallbackResponse\x12B\n" +
+	"\aoutcome\x18\x01 \x01(\x0e2(.provider.VerifyCallbackResponse.OutcomeR\aoutcome\x12\x1f\n" +
+	"\vprovider_id\x18\x02 \x01(\tR\n" +
+	"providerId\x12\x1c\n" +
+	"\treference\x18\x03 \x01(\tR\treference\x12\x16\n" +
+	"\x06status\x18\x04 \x01(\tR\x06status\x12!\n" +
+	"\fexternal_ref\x18\x05 \x01(\tR\vexternalRef\x12\x1f\n" +
+	"\vpaid_amount\x18\x06 \x01(\tR\n" +
+	"paidAmount\x12\x1a\n" +
+	"\bcurrency\x18\a \x01(\tR\bcurrency\x12!\n" +
+	"\fack_accepted\x18\b \x01(\tR\vackAccepted\x12!\n" +
+	"\fack_rejected\x18\t \x01(\tR\vackRejected\"}\n" +
+	"\aOutcome\x12\x17\n" +
+	"\x13OUTCOME_UNSPECIFIED\x10\x00\x12\f\n" +
+	"\bVERIFIED\x10\x01\x12\x15\n" +
+	"\x11INVALID_SIGNATURE\x10\x02\x12\r\n" +
+	"\tMALFORMED\x10\x03\x12\x0f\n" +
+	"\vUNAVAILABLE\x10\x04\x12\x14\n" +
+	"\x10UNKNOWN_PROVIDER\x10\x05\"\x16\n" +
+	"\x14ListProvidersRequest\"M\n" +
+	"\x15ListProvidersResponse\x124\n" +
+	"\tproviders\x18\x01 \x03(\v2\x16.provider.ProviderInfoR\tproviders\"\x86\x01\n" +
+	"\x18SetProviderStatusRequest\x12\x1f\n" +
+	"\vprovider_id\x18\x01 \x01(\tR\n" +
+	"providerId\x12\x16\n" +
+	"\x06status\x18\x02 \x01(\tR\x06status\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x12\x19\n" +
+	"\bactor_id\x18\x04 \x01(\tR\aactorId\"\xaa\x01\n" +
+	"\x0eProviderResult\x12\x16\n" +
+	"\x06status\x18\x01 \x01(\tR\x06status\x12!\n" +
+	"\fexternal_ref\x18\x02 \x01(\tR\vexternalRef\x12\x10\n" +
+	"\x03fee\x18\x03 \x01(\x03R\x03fee\x12!\n" +
+	"\fredirect_url\x18\x04 \x01(\tR\vredirectUrl\x12(\n" +
+	"\x10try_another_rail\x18\x05 \x01(\bR\x0etryAnotherRail\"8\n" +
 	"\x15ProviderStatusRequest\x12\x1f\n" +
 	"\vprovider_id\x18\x01 \x01(\tR\n" +
 	"providerId\"K\n" +
 	"\x16ProviderStatusResponse\x12\x1b\n" +
 	"\tis_active\x18\x01 \x01(\bR\bisActive\x12\x14\n" +
-	"\x05error\x18\x02 \x01(\tR\x05error\"\xae\x01\n" +
+	"\x05error\x18\x02 \x01(\tR\x05error\"\x8e\x02\n" +
 	"\x16InitiatePaymentRequest\x12\x1d\n" +
 	"\n" +
 	"payment_id\x18\x01 \x01(\tR\tpaymentId\x12\x1f\n" +
@@ -383,9 +2028,16 @@ const file_provider_proto_rawDesc = "" +
 	"providerId\x12\x16\n" +
 	"\x06amount\x18\x03 \x01(\x03R\x06amount\x12\x1a\n" +
 	"\bcurrency\x18\x04 \x01(\tR\bcurrency\x12 \n" +
-	"\venvironment\x18\x05 \x01(\tR\venvironment\"1\n" +
+	"\venvironment\x18\x05 \x01(\tR\venvironment\x12!\n" +
+	"\fpayer_msisdn\x18\x06 \x01(\tR\vpayerMsisdn\x12#\n" +
+	"\rpayer_country\x18\a \x01(\tR\fpayerCountry\x12\x16\n" +
+	"\x06scheme\x18\b \x01(\tR\x06scheme\"\xb3\x01\n" +
 	"\x17InitiatePaymentResponse\x12\x16\n" +
-	"\x06status\x18\x01 \x01(\tR\x06status\"\xfb\x01\n" +
+	"\x06status\x18\x01 \x01(\tR\x06status\x12!\n" +
+	"\fexternal_ref\x18\x02 \x01(\tR\vexternalRef\x12\x10\n" +
+	"\x03fee\x18\x03 \x01(\x03R\x03fee\x12!\n" +
+	"\fredirect_url\x18\x04 \x01(\tR\vredirectUrl\x12(\n" +
+	"\x10try_another_rail\x18\x05 \x01(\bR\x0etryAnotherRail\"\xaf\x02\n" +
 	"\x15InitiateRefundRequest\x12\x1b\n" +
 	"\trefund_id\x18\x01 \x01(\tR\brefundId\x12\x1f\n" +
 	"\vprovider_id\x18\x02 \x01(\tR\n" +
@@ -393,14 +2045,73 @@ const file_provider_proto_rawDesc = "" +
 	"\x06amount\x18\x03 \x01(\x03R\x06amount\x12\x1a\n" +
 	"\bcurrency\x18\x04 \x01(\tR\bcurrency\x125\n" +
 	"\x14original_provider_id\x18\x05 \x01(\tH\x00R\x12originalProviderId\x88\x01\x01\x12 \n" +
-	"\venvironment\x18\x06 \x01(\tR\venvironmentB\x17\n" +
-	"\x15_original_provider_id\"0\n" +
+	"\venvironment\x18\x06 \x01(\tR\venvironment\x122\n" +
+	"\x15original_external_ref\x18\a \x01(\tR\x13originalExternalRefB\x17\n" +
+	"\x15_original_provider_id\"e\n" +
 	"\x16InitiateRefundResponse\x12\x16\n" +
-	"\x06status\x18\x01 \x01(\tR\x06status2\x96\x02\n" +
+	"\x06status\x18\x01 \x01(\tR\x06status\x12!\n" +
+	"\fexternal_ref\x18\x02 \x01(\tR\vexternalRef\x12\x10\n" +
+	"\x03fee\x18\x03 \x01(\x03R\x03fee\"\xe6\x02\n" +
+	"\rPayoutRequest\x12\x1b\n" +
+	"\tpayout_id\x18\x01 \x01(\tR\bpayoutId\x12\x1f\n" +
+	"\vprovider_id\x18\x02 \x01(\tR\n" +
+	"providerId\x12\x16\n" +
+	"\x06amount\x18\x03 \x01(\x03R\x06amount\x12\x1a\n" +
+	"\bcurrency\x18\x04 \x01(\tR\bcurrency\x12 \n" +
+	"\venvironment\x18\x05 \x01(\tR\venvironment\x12!\n" +
+	"\fpayee_msisdn\x18\x06 \x01(\tR\vpayeeMsisdn\x12#\n" +
+	"\rpayee_country\x18\a \x01(\tR\fpayeeCountry\x12\x1d\n" +
+	"\n" +
+	"payee_name\x18\b \x01(\tR\tpayeeName\x12\x16\n" +
+	"\x06scheme\x18\t \x01(\tR\x06scheme\x12#\n" +
+	"\rpayee_account\x18\n" +
+	" \x01(\tR\fpayeeAccount\x12\x1d\n" +
+	"\n" +
+	"payee_bank\x18\v \x01(\tR\tpayeeBank\"B\n" +
+	"\x0ePayoutResponse\x120\n" +
+	"\x06result\x18\x01 \x01(\v2\x18.provider.ProviderResultR\x06result\"\xb6\x01\n" +
+	"\x12QueryStatusRequest\x12\x1f\n" +
+	"\vprovider_id\x18\x01 \x01(\tR\n" +
+	"providerId\x12\x1c\n" +
+	"\toperation\x18\x02 \x01(\tR\toperation\x12\x1c\n" +
+	"\treference\x18\x03 \x01(\tR\treference\x12!\n" +
+	"\fexternal_ref\x18\x04 \x01(\tR\vexternalRef\x12 \n" +
+	"\venvironment\x18\x05 \x01(\tR\venvironment\"G\n" +
+	"\x13QueryStatusResponse\x120\n" +
+	"\x06result\x18\x01 \x01(\v2\x18.provider.ProviderResultR\x06result\"\x98\x01\n" +
+	"\x13GetStatementRequest\x12\x1f\n" +
+	"\vprovider_id\x18\x01 \x01(\tR\n" +
+	"providerId\x12 \n" +
+	"\venvironment\x18\x02 \x01(\tR\venvironment\x12\x1a\n" +
+	"\bcurrency\x18\x03 \x01(\tR\bcurrency\x12\x12\n" +
+	"\x04from\x18\x04 \x01(\tR\x04from\x12\x0e\n" +
+	"\x02to\x18\x05 \x01(\tR\x02to\"\x8f\x01\n" +
+	"\rStatementLine\x12\x1e\n" +
+	"\n" +
+	"references\x18\x01 \x03(\tR\n" +
+	"references\x12\x10\n" +
+	"\x03out\x18\x02 \x01(\bR\x03out\x12\x16\n" +
+	"\x06amount\x18\x03 \x01(\x03R\x06amount\x12\x10\n" +
+	"\x03fee\x18\x04 \x01(\x03R\x03fee\x12\x0e\n" +
+	"\x02at\x18\x05 \x01(\tR\x02at\x12\x12\n" +
+	"\x04text\x18\x06 \x01(\tR\x04text\"\x97\x01\n" +
+	"\x14GetStatementResponse\x12'\n" +
+	"\x0fopening_balance\x18\x01 \x01(\x03R\x0eopeningBalance\x12'\n" +
+	"\x0fclosing_balance\x18\x02 \x01(\x03R\x0eclosingBalance\x12-\n" +
+	"\x05lines\x18\x03 \x03(\v2\x17.provider.StatementLineR\x05lines2\x84\a\n" +
 	"\x0fProviderService\x12V\n" +
 	"\x11GetProviderStatus\x12\x1f.provider.ProviderStatusRequest\x1a .provider.ProviderStatusResponse\x12V\n" +
 	"\x0fInitiatePayment\x12 .provider.InitiatePaymentRequest\x1a!.provider.InitiatePaymentResponse\x12S\n" +
-	"\x0eInitiateRefund\x12\x1f.provider.InitiateRefundRequest\x1a .provider.InitiateRefundResponseB(Z&payment-gateway/provider-service/protob\x06proto3"
+	"\x0eInitiateRefund\x12\x1f.provider.InitiateRefundRequest\x1a .provider.InitiateRefundResponse\x12;\n" +
+	"\x06Payout\x12\x17.provider.PayoutRequest\x1a\x18.provider.PayoutResponse\x12J\n" +
+	"\vQueryStatus\x12\x1c.provider.QueryStatusRequest\x1a\x1d.provider.QueryStatusResponse\x12G\n" +
+	"\n" +
+	"GetBalance\x12\x1b.provider.GetBalanceRequest\x1a\x1c.provider.GetBalanceResponse\x12M\n" +
+	"\fGetStatement\x12\x1d.provider.GetStatementRequest\x1a\x1e.provider.GetStatementResponse\x12S\n" +
+	"\x0eVerifyCallback\x12\x1f.provider.VerifyCallbackRequest\x1a .provider.VerifyCallbackResponse\x12S\n" +
+	"\x0eRunConformance\x12\x1f.provider.RunConformanceRequest\x1a .provider.RunConformanceResponse\x12P\n" +
+	"\rListProviders\x12\x1e.provider.ListProvidersRequest\x1a\x1f.provider.ListProvidersResponse\x12O\n" +
+	"\x11SetProviderStatus\x12\".provider.SetProviderStatusRequest\x1a\x16.provider.ProviderInfoB(Z&payment-gateway/provider-service/protob\x06proto3"
 
 var (
 	file_provider_proto_rawDescOnce sync.Once
@@ -414,27 +2125,74 @@ func file_provider_proto_rawDescGZIP() []byte {
 	return file_provider_proto_rawDescData
 }
 
-var file_provider_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_provider_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_provider_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
 var file_provider_proto_goTypes = []any{
-	(*ProviderStatusRequest)(nil),   // 0: provider.ProviderStatusRequest
-	(*ProviderStatusResponse)(nil),  // 1: provider.ProviderStatusResponse
-	(*InitiatePaymentRequest)(nil),  // 2: provider.InitiatePaymentRequest
-	(*InitiatePaymentResponse)(nil), // 3: provider.InitiatePaymentResponse
-	(*InitiateRefundRequest)(nil),   // 4: provider.InitiateRefundRequest
-	(*InitiateRefundResponse)(nil),  // 5: provider.InitiateRefundResponse
+	(VerifyCallbackResponse_Outcome)(0), // 0: provider.VerifyCallbackResponse.Outcome
+	(*ProviderInfo)(nil),                // 1: provider.ProviderInfo
+	(*GetBalanceRequest)(nil),           // 2: provider.GetBalanceRequest
+	(*CurrencyBalance)(nil),             // 3: provider.CurrencyBalance
+	(*GetBalanceResponse)(nil),          // 4: provider.GetBalanceResponse
+	(*RunConformanceRequest)(nil),       // 5: provider.RunConformanceRequest
+	(*ConformanceCheck)(nil),            // 6: provider.ConformanceCheck
+	(*RunConformanceResponse)(nil),      // 7: provider.RunConformanceResponse
+	(*VerifyCallbackRequest)(nil),       // 8: provider.VerifyCallbackRequest
+	(*VerifyCallbackResponse)(nil),      // 9: provider.VerifyCallbackResponse
+	(*ListProvidersRequest)(nil),        // 10: provider.ListProvidersRequest
+	(*ListProvidersResponse)(nil),       // 11: provider.ListProvidersResponse
+	(*SetProviderStatusRequest)(nil),    // 12: provider.SetProviderStatusRequest
+	(*ProviderResult)(nil),              // 13: provider.ProviderResult
+	(*ProviderStatusRequest)(nil),       // 14: provider.ProviderStatusRequest
+	(*ProviderStatusResponse)(nil),      // 15: provider.ProviderStatusResponse
+	(*InitiatePaymentRequest)(nil),      // 16: provider.InitiatePaymentRequest
+	(*InitiatePaymentResponse)(nil),     // 17: provider.InitiatePaymentResponse
+	(*InitiateRefundRequest)(nil),       // 18: provider.InitiateRefundRequest
+	(*InitiateRefundResponse)(nil),      // 19: provider.InitiateRefundResponse
+	(*PayoutRequest)(nil),               // 20: provider.PayoutRequest
+	(*PayoutResponse)(nil),              // 21: provider.PayoutResponse
+	(*QueryStatusRequest)(nil),          // 22: provider.QueryStatusRequest
+	(*QueryStatusResponse)(nil),         // 23: provider.QueryStatusResponse
+	(*GetStatementRequest)(nil),         // 24: provider.GetStatementRequest
+	(*StatementLine)(nil),               // 25: provider.StatementLine
+	(*GetStatementResponse)(nil),        // 26: provider.GetStatementResponse
+	nil,                                 // 27: provider.VerifyCallbackRequest.HeadersEntry
 }
 var file_provider_proto_depIdxs = []int32{
-	0, // 0: provider.ProviderService.GetProviderStatus:input_type -> provider.ProviderStatusRequest
-	2, // 1: provider.ProviderService.InitiatePayment:input_type -> provider.InitiatePaymentRequest
-	4, // 2: provider.ProviderService.InitiateRefund:input_type -> provider.InitiateRefundRequest
-	1, // 3: provider.ProviderService.GetProviderStatus:output_type -> provider.ProviderStatusResponse
-	3, // 4: provider.ProviderService.InitiatePayment:output_type -> provider.InitiatePaymentResponse
-	5, // 5: provider.ProviderService.InitiateRefund:output_type -> provider.InitiateRefundResponse
-	3, // [3:6] is the sub-list for method output_type
-	0, // [0:3] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	3,  // 0: provider.GetBalanceResponse.balances:type_name -> provider.CurrencyBalance
+	6,  // 1: provider.RunConformanceResponse.checks:type_name -> provider.ConformanceCheck
+	27, // 2: provider.VerifyCallbackRequest.headers:type_name -> provider.VerifyCallbackRequest.HeadersEntry
+	0,  // 3: provider.VerifyCallbackResponse.outcome:type_name -> provider.VerifyCallbackResponse.Outcome
+	1,  // 4: provider.ListProvidersResponse.providers:type_name -> provider.ProviderInfo
+	13, // 5: provider.PayoutResponse.result:type_name -> provider.ProviderResult
+	13, // 6: provider.QueryStatusResponse.result:type_name -> provider.ProviderResult
+	25, // 7: provider.GetStatementResponse.lines:type_name -> provider.StatementLine
+	14, // 8: provider.ProviderService.GetProviderStatus:input_type -> provider.ProviderStatusRequest
+	16, // 9: provider.ProviderService.InitiatePayment:input_type -> provider.InitiatePaymentRequest
+	18, // 10: provider.ProviderService.InitiateRefund:input_type -> provider.InitiateRefundRequest
+	20, // 11: provider.ProviderService.Payout:input_type -> provider.PayoutRequest
+	22, // 12: provider.ProviderService.QueryStatus:input_type -> provider.QueryStatusRequest
+	2,  // 13: provider.ProviderService.GetBalance:input_type -> provider.GetBalanceRequest
+	24, // 14: provider.ProviderService.GetStatement:input_type -> provider.GetStatementRequest
+	8,  // 15: provider.ProviderService.VerifyCallback:input_type -> provider.VerifyCallbackRequest
+	5,  // 16: provider.ProviderService.RunConformance:input_type -> provider.RunConformanceRequest
+	10, // 17: provider.ProviderService.ListProviders:input_type -> provider.ListProvidersRequest
+	12, // 18: provider.ProviderService.SetProviderStatus:input_type -> provider.SetProviderStatusRequest
+	15, // 19: provider.ProviderService.GetProviderStatus:output_type -> provider.ProviderStatusResponse
+	17, // 20: provider.ProviderService.InitiatePayment:output_type -> provider.InitiatePaymentResponse
+	19, // 21: provider.ProviderService.InitiateRefund:output_type -> provider.InitiateRefundResponse
+	21, // 22: provider.ProviderService.Payout:output_type -> provider.PayoutResponse
+	23, // 23: provider.ProviderService.QueryStatus:output_type -> provider.QueryStatusResponse
+	4,  // 24: provider.ProviderService.GetBalance:output_type -> provider.GetBalanceResponse
+	26, // 25: provider.ProviderService.GetStatement:output_type -> provider.GetStatementResponse
+	9,  // 26: provider.ProviderService.VerifyCallback:output_type -> provider.VerifyCallbackResponse
+	7,  // 27: provider.ProviderService.RunConformance:output_type -> provider.RunConformanceResponse
+	11, // 28: provider.ProviderService.ListProviders:output_type -> provider.ListProvidersResponse
+	1,  // 29: provider.ProviderService.SetProviderStatus:output_type -> provider.ProviderInfo
+	19, // [19:30] is the sub-list for method output_type
+	8,  // [8:19] is the sub-list for method input_type
+	8,  // [8:8] is the sub-list for extension type_name
+	8,  // [8:8] is the sub-list for extension extendee
+	0,  // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_provider_proto_init() }
@@ -442,19 +2200,20 @@ func file_provider_proto_init() {
 	if File_provider_proto != nil {
 		return
 	}
-	file_provider_proto_msgTypes[4].OneofWrappers = []any{}
+	file_provider_proto_msgTypes[17].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_provider_proto_rawDesc), len(file_provider_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   6,
+			NumEnums:      1,
+			NumMessages:   27,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_provider_proto_goTypes,
 		DependencyIndexes: file_provider_proto_depIdxs,
+		EnumInfos:         file_provider_proto_enumTypes,
 		MessageInfos:      file_provider_proto_msgTypes,
 	}.Build()
 	File_provider_proto = out.File

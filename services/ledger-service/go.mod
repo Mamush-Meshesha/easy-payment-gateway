@@ -93,6 +93,7 @@ require (
 	modernc.org/mathutil v1.5.0 // indirect
 	modernc.org/memory v1.5.0 // indirect
 	modernc.org/sqlite v1.23.1 // indirect
+	payment-gateway/go-money v0.0.0-00010101000000-000000000000
 )
 
 replace payment-gateway/go-grpc-auth => ../../packages/go-grpc-auth
@@ -100,3 +101,5 @@ replace payment-gateway/go-grpc-auth => ../../packages/go-grpc-auth
 replace payment-gateway/go-observability => ../../packages/go-observability
 
 replace payment-gateway/go-apierrors => ../../packages/go-apierrors
+
+replace payment-gateway/go-money => ../../packages/go-money

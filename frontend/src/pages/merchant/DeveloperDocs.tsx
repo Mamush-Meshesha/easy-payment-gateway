@@ -1,223 +1,100 @@
-import React, { useState } from 'react';
-import { Book, Code, Terminal, Webhook } from 'lucide-react';
-import './DeveloperDocs.css';
-import './DashboardShared.css'; // Use shared dashboard styles
+import { ArrowRight, BookOpen, Boxes, FlaskConical, KeyRound, Rocket, Webhook } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Skeleton } from '@/components/ui/skeleton';
+import { CopyableText, PageHeader, Panel } from '@/components/patterns';
+import { useSession } from '@/hooks/useSession';
+import { API_BASE } from '@/lib/http';
+import { useGetApiKeysQuery, useGetWebhookEndpointsQuery } from '@/services/api/developerApi';
 
-const DeveloperDocs: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'quickstart' | 'api' | 'webhooks'>('quickstart');
+const GUIDES: { to: string; title: string; text: string; icon: LucideIcon }[] = [
+  { to: '/docs/quickstart', title: 'Quickstart', text: 'Take your first test payment in a few minutes.', icon: Rocket },
+  { to: '/docs/api', title: 'API reference', text: 'Every endpoint, parameter and error code.', icon: BookOpen },
+  { to: '/docs/sdks', title: 'SDKs', text: 'Server libraries that sign and retry for you.', icon: Boxes },
+  { to: '/docs/sandbox', title: 'Sandbox testing', text: 'Test phone numbers and how to trigger each outcome.', icon: FlaskConical },
+  { to: '/docs/webhooks', title: 'Webhooks', text: 'Event types and how to verify signatures.', icon: Webhook },
+];
+
+/** Where your server sends API requests: the gateway this dashboard talks to. */
+const apiBaseUrl = () => `${API_BASE || window.location.origin}/api/v1`;
+
+export default function DeveloperDocs() {
+  const { user, environment } = useSession();
+  const merchantId = user?.merchantId ?? '';
+  const mode = environment === 'TEST' ? 'test' : 'live';
+  const keys = useGetApiKeysQuery(merchantId, { skip: !merchantId });
+  const endpoints = useGetWebhookEndpointsQuery(merchantId, { skip: !merchantId });
+
+  const keyCount = (keys.data ?? []).filter((k) => k.environment === environment).length;
+  const endpoint = (endpoints.data ?? []).find((e) => e.environment === environment && e.isActive);
 
   return (
-    <div className="dashboard-container">
-      <div className="dashboard-header">
-        <h1 className="dashboard-title">Developer Documentation</h1>
-        <p className="dashboard-subtitle">Everything you need to integrate EasyPay into your application.</p>
+    <>
+      <PageHeader title="Developers" description={`Your integration in ${mode} mode.`} />
+
+      <div className="mb-6 grid gap-4 md:grid-cols-3">
+        <Panel title="API base URL">
+          <CopyableText value={apiBaseUrl()} />
+          <p className="mt-2 text-xs text-muted-foreground">
+            Send your secret key in the <code className="font-mono">X-API-Key</code> header, and an <code className="font-mono">Idempotency-Key</code> on every create.
+          </p>
+        </Panel>
+        <SetupCard
+          title="API keys"
+          icon={KeyRound}
+          to="/dashboard/api-keys"
+          loading={keys.isLoading}
+          done={keyCount > 0}
+          doneText={`${keyCount} ${mode} ${keyCount === 1 ? 'key' : 'keys'}`}
+          todoText={`Create a ${mode} key to call the API`}
+        />
+        <SetupCard
+          title="Webhook endpoint"
+          icon={Webhook}
+          to="/dashboard/webhooks"
+          loading={endpoints.isLoading}
+          done={Boolean(endpoint)}
+          doneText={endpoint?.url ?? ''}
+          todoText="Add an endpoint to hear about payments"
+        />
       </div>
 
-      <div className="dev-docs-layout">
-        <div className="dev-docs-sidebar">
-          <button 
-            className={`dev-docs-tab ${activeTab === 'quickstart' ? 'active' : ''}`}
-            onClick={() => setActiveTab('quickstart')}
-          >
-            <Terminal size={18} />
-            Node.js SDK Quickstart
-          </button>
-          <button 
-            className={`dev-docs-tab ${activeTab === 'api' ? 'active' : ''}`}
-            onClick={() => setActiveTab('api')}
-          >
-            <Code size={18} />
-            API Reference
-          </button>
-          <button 
-            className={`dev-docs-tab ${activeTab === 'webhooks' ? 'active' : ''}`}
-            onClick={() => setActiveTab('webhooks')}
-          >
-            <Webhook size={18} />
-            Webhook Verification
-          </button>
-          <button 
-            className={`dev-docs-tab ${activeTab === ('telecom' as any) ? 'active' : ''}`}
-            onClick={() => setActiveTab('telecom' as any)}
-          >
-            <Terminal size={18} />
-            Telecom Drivers (Telebirr & CBE)
-          </button>
-        </div>
-
-        <div className="dev-docs-content">
-          {activeTab === 'quickstart' && (
-            <div className="docs-section">
-              <h2>Node.js SDK Quickstart</h2>
-              <p>The official <code>@payment-gateway/node</code> SDK allows you to quickly integrate secure payment processing.</p>
-              
-              <h3>1. Installation</h3>
-              <p>Since the SDK is currently in private preview, you can download the tarball package directly and install it into your Node.js project.</p>
-              
-              <div style={{ margin: '1rem 0 1.5rem 0' }}>
-                <a href="/payment-gateway-node-1.0.0.tgz" download className="dashboard-btn primary">
-                  <Terminal size={18} style={{ marginRight: '0.5rem' }} />
-                  Download Node.js SDK (.tgz)
-                </a>
-              </div>
-
-              <pre className="code-block">
-                <code>npm install ./payment-gateway-node-1.0.0.tgz</code>
-              </pre>
-
-              <h3>2. Initialization</h3>
-              <p>Use your <code>sk_test_...</code> API key for Sandbox or <code>sk_live_...</code> for Production.</p>
-              <pre className="code-block">
-                <code>{`import { PaymentGateway } from '@payment-gateway/node';
-
-const gateway = new PaymentGateway('sk_test_a1b2c3d4e5f67890');`}</code>
-              </pre>
-
-              <h3>3. Processing a Payment</h3>
-              <pre className="code-block">
-                <code>{`try {
-  const payment = await gateway.payments.create({
-    amount: 5000, // 50.00 ETB
-    currency: 'ETB',
-    paymentMethod: 'TELEBIRR',
-    providerId: 'e207906d-e4fb-4b53-b09e-76cba93d7c58',
-    merchantReference: 'order-12345',
-    returnUrl: 'https://your-store.com/checkout/complete'
-  });
-
-  console.log('Redirect URL:', payment.checkoutUrl);
-} catch (error) {
-  console.error('Failed to initialize payment:', error);
-}`}</code>
-              </pre>
-            </div>
-          )}
-
-          {activeTab === 'api' && (
-            <div className="docs-section">
-              <h2>REST API Reference</h2>
-              <p>Our REST API follows strict OpenAPI 3.0 specifications. All requests must be authenticated via the <code>Authorization: Bearer &lt;API_KEY&gt;</code> header.</p>
-              
-              <div className="api-link-box">
-                <Book size={24} className="api-link-icon" />
-                <div className="api-link-content">
-                  <h3>Interactive API Explorer</h3>
-                  <p>View the full OpenAPI specification, including schemas, required fields, and test endpoints directly from your browser.</p>
-                  <a href="http://192.168.122.127:8080/api-docs" target="_blank" rel="noreferrer" className="dashboard-btn primary">
-                    Open API Docs
-                  </a>
-                </div>
-              </div>
-
-              <h3 style={{ marginTop: '2rem' }}>Error Handling</h3>
-              <p>All API errors follow a canonical JSON structure:</p>
-              <pre className="code-block">
-                <code>{`{
-  "error": "validation_error",
-  "message": "Field 'amount' must be greater than 0",
-  "reference": "trace-id-uuid"
-}`}</code>
-              </pre>
-            </div>
-          )}
-
-          {activeTab === 'webhooks' && (
-            <div className="docs-section">
-              <h2>Webhook Verification</h2>
-              <p>Webhooks allow your system to receive real-time updates when a payment succeeds or fails. You must verify the signature to ensure the payload is authentic.</p>
-
-              <h3>Express.js Example</h3>
-              <pre className="code-block">
-                <code>{`import express from 'express';
-
-const app = express();
-const WEBHOOK_SECRET = 'whsec_...'; // From the Webhooks tab
-
-// ⚠️ Crucial: You MUST parse the raw body to verify the signature correctly
-app.post('/webhook', express.raw({ type: 'application/json' }), (req, res) => {
-  const signature = req.headers['x-webhook-signature'] as string;
-  const payload = req.body.toString('utf8');
-
-  try {
-    // 1. Verify the signature (throws GatewayError on failure)
-    gateway.webhooks.verifySignature(payload, signature, WEBHOOK_SECRET);
-    
-    // 2. Parse the verified payload
-    const event = JSON.parse(payload);
-    
-    if (event.eventType === 'payment.status.changed') {
-      console.log(\`Payment \${event.paymentId} is now \${event.status}\`);
-    }
-    
-    res.status(200).send('OK');
-  } catch (error) {
-    res.status(400).send('Webhook Error');
-  }
-});`}</code>
-              </pre>
-            </div>
-          )}
-
-          {activeTab === ('telecom' as any) && (
-            <div className="docs-section">
-              <h2>Telecom Drivers & Ethiopian Gateways</h2>
-              <p>
-                Our payment gateway features native integration with Ethiopia's primary mobile money and banking networks: 
-                <strong>Ethio Telecom (Telebirr)</strong> and <strong>Commercial Bank of Ethiopia (CBE Birr)</strong>.
-              </p>
-
-              <h3>1. Telebirr H5 / B2B Integration</h3>
-              <p>
-                Telebirr requests are cryptographically signed using <strong>RSA-SHA256</strong> with merchant private keys and payload content is encrypted via <strong>AES-128-CBC</strong>.
-              </p>
-              <div className="api-link-box">
-                <Terminal size={24} className="api-link-icon" />
-                <div className="api-link-content">
-                  <h4>Telebirr Callback Ingestion URL</h4>
-                  <code>POST /api/v1/payments/callbacks/telebirr</code>
-                  <p>Accepts raw encrypted notify payloads directly routed through AWS ALB.</p>
-                </div>
-              </div>
-
-              <h4 style={{ marginTop: '1.5rem' }}>Telebirr Payment Initiation Example</h4>
-              <pre className="code-block">
-                <code>{`const response = await fetch('/api/v1/payments', {
-  method: 'POST',
-  headers: {
-    'Authorization': 'Bearer sk_live_...',
-    'Content-Type': 'application/json'
-  },
-  body: JSON.stringify({
-    amount: 25000, // 250.00 ETB
-    currency: 'ETB',
-    paymentMethod: 'TELEBIRR',
-    customerPhone: '+251911234567',
-    returnUrl: 'https://merchant.et/checkout/success'
-  })
-});
-
-const { checkoutUrl, paymentId } = await response.json();
-// Redirect user to Telebirr H5 Web / App checkout portal`}</code>
-              </pre>
-
-              <h3 style={{ marginTop: '2rem' }}>2. CBE Birr USSD Push & Query Flow</h3>
-              <p>
-                CBE Birr supports instant USSD push triggers directly to the customer's phone. Requests use <strong>HMAC-SHA256</strong> signature authentication.
-              </p>
-              <div className="api-link-box">
-                <Terminal size={24} className="api-link-icon" />
-                <div className="api-link-content">
-                  <h4>CBE Birr Callback URL</h4>
-                  <code>POST /api/v1/payments/callbacks/cbebirr</code>
-                  <p>Inbound IPN notification endpoint with cryptographic HMAC verification.</p>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
+      <Panel title="Guides" flush>
+        <ul className="grid divide-y sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-3">
+          {GUIDES.map(({ to, title, text, icon: Icon }) => (
+            <li key={to}>
+              <Link to={to} className="group flex h-full items-start gap-3 p-4 hover:bg-muted/50 sm:p-5">
+                <Icon className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />
+                <span className="min-w-0">
+                  <span className="flex items-center gap-1 text-sm font-medium">
+                    {title} <ArrowRight className="size-3.5 opacity-0 transition-opacity group-hover:opacity-100" aria-hidden />
+                  </span>
+                  <span className="text-xs text-muted-foreground">{text}</span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </Panel>
+    </>
   );
-};
+}
 
-export default DeveloperDocs;
+function SetupCard(props: { title: string; icon: LucideIcon; to: string; loading: boolean; done: boolean; doneText: string; todoText: string }) {
+  const { title, icon: Icon, to, loading, done, doneText, todoText } = props;
+  return (
+    <Link to={to} className="block rounded-xl border bg-card p-4 shadow-xs transition-colors hover:bg-muted/40 sm:p-5">
+      <p className="flex items-center gap-2 text-sm font-semibold">
+        <Icon className="size-4 text-muted-foreground" aria-hidden /> {title}
+      </p>
+      {loading ? (
+        <Skeleton className="mt-3 h-4 w-2/3" />
+      ) : (
+        <p className={done ? 'mt-2 truncate text-sm' : 'mt-2 text-sm text-muted-foreground'}>
+          <span className={done ? 'mr-1.5 inline-block size-2 rounded-full bg-success' : 'mr-1.5 inline-block size-2 rounded-full bg-warning'} aria-hidden />
+          {done ? doneText : todoText}
+        </p>
+      )}
+    </Link>
+  );
+}

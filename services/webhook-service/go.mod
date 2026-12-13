@@ -89,3 +89,25 @@ replace payment-gateway/go-observability => ../../packages/go-observability
 replace payment-gateway/payment-service => ../payment-service
 
 replace payment-gateway/go-grpc-auth => ../../packages/go-grpc-auth
+
+replace payment-gateway/compliance-service => ../compliance-service
+
+replace payment-gateway/go-pii => ../../packages/go-pii
+
+replace payment-gateway/reconciliation-service => ../reconciliation-service
+
+replace payment-gateway/ledger-service => ../ledger-service
+
+replace payment-gateway/provider-service => ../provider-service
+
+replace payment-gateway/go-iso20022 => ../../packages/go-iso20022
+
+replace payment-gateway/go-callbackauth => ../../packages/go-callbackauth
+
+replace payment-gateway/go-msisdn => ../../packages/go-msisdn
+
+replace payment-gateway/go-schemes => ../../packages/go-schemes
+
+replace payment-gateway/go-money => ../../packages/go-money
+
+replace payment-gateway/go-apierrors => ../../packages/go-apierrors

@@ -6,7 +6,9 @@ export type ParsedQrTarget =
     }
   | {
       kind: 'checkout';
+      /** Of the payment; or of the checkout session, when that is what the path is of. */
       paymentId: string;
+      session: boolean;
       checkoutPath: string;
     }
   | {
@@ -24,7 +26,7 @@ export type ParsedQrTarget =
     };
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const CHECKOUT_PATH_REGEX = /^\/checkout\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i;
+const CHECKOUT_PATH_REGEX = /^\/checkout\/(s\/)?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i;
 const MERCHANT_PAY_PATH_REGEX = /^\/(?:pay|qr)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i;
 
 export function isValidUuid(value: string): boolean {
@@ -111,6 +113,10 @@ function parseEmvcoPayload(payload: string): ParsedQrTarget {
   };
 }
 
+function checkoutTarget([, session = '', id]: RegExpMatchArray): ParsedQrTarget {
+  return { kind: 'checkout', paymentId: id.toLowerCase(), session: session !== '', checkoutPath: `/checkout/${session}${id.toLowerCase()}` };
+}
+
 /**
  * Validates and extracts an internal EasyPay checkout route from a scanned QR payload.
  * Rejects untrusted external URLs and unsafe URI schemes to prevent open redirects.
@@ -129,6 +135,7 @@ export function parseQrCheckoutTarget(
     return {
       kind: 'checkout',
       paymentId: id,
+      session: false,
       checkoutPath: `/checkout/${id}`,
     };
   }
@@ -159,12 +166,7 @@ export function parseQrCheckoutTarget(
         reason: 'Invalid checkout payment ID format in path.',
       };
     }
-    const id = match[1].toLowerCase();
-    return {
-      kind: 'checkout',
-      paymentId: id,
-      checkoutPath: `/checkout/${id}`,
-    };
+    return checkoutTarget(match);
   }
 
   if (trimmed.startsWith('000201')) {
@@ -219,11 +221,6 @@ export function parseQrCheckoutTarget(
     };
   }
 
-  const id = checkoutMatch[1].toLowerCase();
-  return {
-    kind: 'checkout',
-    paymentId: id,
-    checkoutPath: `/checkout/${id}`,
-  };
+  return checkoutTarget(checkoutMatch);
 }
 

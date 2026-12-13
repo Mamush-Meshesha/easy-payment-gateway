@@ -15,6 +15,6 @@
 | `risk-service` | Go | None | Postgres, Redis | - | 50054 | `/health` (Expected) |
 | `ledger-service` | Go | None | Postgres | - | 50051 | `/health` (Expected) |
 | `settlement-service` | Go | Ledger | Postgres, Kafka | - | ? | `/health` (Expected) |
-| `reconciliation-service`|Go | Ledger | Postgres, Kafka | - | ? | `/health` (Expected) |
+| `reconciliation-service`|Go | Ledger, Payment, Settlement, Liquidity, Provider | Postgres | - | 50071 | gRPC health |
 
 *Note: The actual S2S gRPC topology dictates runtime dependencies. Startup must only depend on Infrastructure (Postgres/Kafka/Redis) being healthy.*

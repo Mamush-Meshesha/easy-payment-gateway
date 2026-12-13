@@ -116,10 +116,10 @@ func (r *WebhookRepositoryImpl) UnlockStaleDeliveries(ctx context.Context, timeo
 	return result.RowsAffected, result.Error
 }
 
-func (r *WebhookRepositoryImpl) GetDeliveriesByMerchantID(ctx context.Context, merchantID uuid.UUID, limit int, offset int) ([]domain.Delivery, error) {
+func (r *WebhookRepositoryImpl) GetDeliveriesByMerchantID(ctx context.Context, merchantID uuid.UUID, environment string, limit int, offset int) ([]domain.Delivery, error) {
 	var deliveries []domain.Delivery
 	err := r.db.WithContext(ctx).
-		Where("merchant_id = ?", merchantID).
+		Where("merchant_id = ? AND environment = ?", merchantID, environment).
 		Order("created_at DESC").
 		Limit(limit).
 		Offset(offset).
@@ -127,16 +127,16 @@ func (r *WebhookRepositoryImpl) GetDeliveriesByMerchantID(ctx context.Context, m
 	return deliveries, err
 }
 
-func (r *WebhookRepositoryImpl) CountDeliveriesByMerchantID(ctx context.Context, merchantID uuid.UUID) (int64, error) {
+func (r *WebhookRepositoryImpl) CountDeliveriesByMerchantID(ctx context.Context, merchantID uuid.UUID, environment string) (int64, error) {
 	var count int64
-	err := r.db.WithContext(ctx).Model(&domain.Delivery{}).Where("merchant_id = ?", merchantID).Count(&count).Error
+	err := r.db.WithContext(ctx).Model(&domain.Delivery{}).Where("merchant_id = ? AND environment = ?", merchantID, environment).Count(&count).Error
 	return count, err
 }
 
-func (r *WebhookRepositoryImpl) ReplayDelivery(ctx context.Context, deliveryID uuid.UUID, merchantID uuid.UUID) error {
+func (r *WebhookRepositoryImpl) ReplayDelivery(ctx context.Context, deliveryID uuid.UUID, merchantID uuid.UUID, environment string) error {
 	now := time.Now()
 	result := r.db.WithContext(ctx).Model(&domain.Delivery{}).
-		Where("id = ? AND merchant_id = ?", deliveryID, merchantID).
+		Where("id = ? AND merchant_id = ? AND environment = ?", deliveryID, merchantID, environment).
 		Updates(map[string]interface{}{
 			"status":        domain.StatePending,
 			"next_retry_at": now,

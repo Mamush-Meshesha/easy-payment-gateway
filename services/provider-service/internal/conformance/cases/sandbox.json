@@ -1,0 +1,92 @@
+{
+  "provider": "sandbox_hub",
+  "scheme": "mpesa_ke",
+  "country": "KE",
+  "currency": "KES",
+  "config": {},
+  "common": [],
+  "cases": {
+    "collect_success": {
+      "recordedAt": "",
+      "amount": 10000,
+      "msisdn": "0712345671"
+    },
+    "collect_duplicate": {
+      "recordedAt": "",
+      "amount": 10000,
+      "msisdn": "0712345671"
+    },
+    "payout_success": {
+      "recordedAt": "",
+      "amount": 10000,
+      "msisdn": "0712345671"
+    },
+    "payout_duplicate": {
+      "recordedAt": "",
+      "amount": 10000,
+      "msisdn": "0712345671"
+    },
+    "refund_full": {
+      "recordedAt": "",
+      "amount": 10000,
+      "msisdn": "0712345671"
+    },
+    "refund_partial": {
+      "recordedAt": "",
+      "amount": 10000,
+      "msisdn": "0712345671"
+    },
+    "query_success": {
+      "recordedAt": "",
+      "amount": 10000,
+      "msisdn": "0712345671"
+    },
+    "query_unknown_reference": {
+      "recordedAt": "",
+      "amount": 10000,
+      "msisdn": "0712345671"
+    },
+    "collect_declined": {
+      "recordedAt": "",
+      "amount": 10000,
+      "msisdn": "0712345670"
+    },
+    "payout_declined": {
+      "recordedAt": "",
+      "amount": 10000,
+      "msisdn": "0712345670"
+    },
+    "query_declined": {
+      "recordedAt": "",
+      "amount": 10000,
+      "msisdn": "0712345670"
+    },
+    "collect_insufficient_funds": {
+      "recordedAt": "",
+      "amount": 10000,
+      "msisdn": "0712345677"
+    },
+    "payout_insufficient_funds": {
+      "recordedAt": "",
+      "amount": 10000,
+      "msisdn": "0712345677"
+    },
+    "collect_rejected": {
+      "recordedAt": "",
+      "amount": 10000,
+      "msisdn": "12"
+    },
+    "name_match": {
+      "recordedAt": "",
+      "amount": 10000,
+      "msisdn": "0712345671",
+      "name": "Abebe Bikila"
+    },
+    "name_mismatch": {
+      "recordedAt": "",
+      "amount": 10000,
+      "msisdn": "0712345678",
+      "name": "Abebe Bikila"
+    }
+  }
+}

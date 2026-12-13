@@ -20,8 +20,8 @@ We employ a Zero-Trust internal network model.
 ## 3. Webhook Integrity (HMAC)
 
 To protect merchants from malicious actors spoofing payment success callbacks:
-- Every webhook contains an `X-Signature` header.
-- The signature is an HMAC-SHA256 hash of the payload using the merchant's secret webhook key.
+- Every webhook contains an `X-Webhook-Signature` header: `t=<unix seconds>,v1=<hex>`.
+- The signature is an HMAC-SHA256 of `<t>.<payload>` using the merchant's secret webhook key, so the timestamp is covered and receivers reject deliveries older than 5 minutes (replay protection).
 
 ## 4. Tenant Isolation
 

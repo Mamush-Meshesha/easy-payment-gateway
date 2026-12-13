@@ -8,6 +8,7 @@ volumes:
   kafka_data: null
   prometheus_data: null
   grafana_data: null
+  object_storage_data: null
 
 x-service-env: &service-env
   DATABASE_URL: postgresql://postgres:postgres@postgres:5432/payment_gateway?sslmode=disable
@@ -17,6 +18,10 @@ x-service-env: &service-env
   MERCHANT_SERVICE_ADDR: merchant-service:50052
   RISK_SERVICE_ADDR: risk-service:50054
   PROVIDER_SERVICE_ADDR: provider-service:50055
+  FX_SERVICE_ADDR: fx-service:50067
+  ROUTING_SERVICE_ADDR: routing-service:50066
+  PRICING_SERVICE_ADDR: pricing-service:50064
+  RISK_SERVICE_URL: http://risk-service:8086
   AUTH_SERVICE_HOST: auth-service
   AUTH_GRPC_PORT: 50051
   MTLS_CA_CERT: /app/certs/ca.crt
@@ -38,6 +43,8 @@ services:
     image: postgres:15-alpine
     container_name: payment_postgres
     restart: always
+    # Every service keeps its own connections: docs/operations/capacity.md
+    command: postgres -c max_connections=200
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
@@ -60,7 +67,9 @@ services:
     restart: always
     command: redis-server --save 60 1 --loglevel warning
     ports:
-      - 6379:6379
+      # Host port only (services use redis:6379 inside the network). Not 6379 by
+      # default: a host redis-server commonly holds it.
+      - ${REDIS_HOST_PORT:-6380}:6379
     volumes:
       - redis_data:/data
     networks:
@@ -88,6 +97,7 @@ services:
       - KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER
       - KAFKA_INTER_BROKER_LISTENER_NAME=PLAINTEXT
       - KAFKA_AUTO_CREATE_TOPICS_ENABLE=false
+      - KAFKA_LOG_RETENTION_HOURS=336 # 14 days, as docs/database/backup-and-recovery.md says
       - KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=1
     volumes:
       - kafka_data:/var/lib/kafka/data
@@ -176,7 +186,9 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/payment_gateway
+      # Own schema: a push on the shared public schema drops every other
+      # service's tables (payments, ledger, corridors, ...).
+      - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/payment_gateway?schema=admin
     command: ["npx", "prisma", "db", "push", "--accept-data-loss"]
 
   auth-service:
@@ -210,7 +222,9 @@ services:
     env_file: [.env]
     environment:
       <<: *service-env
+      COMPLIANCE_SERVICE_ADDR: compliance-service:50070
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/payment_gateway?schema=merchant
+      OBJECT_STORAGE_ENDPOINT: http://object-storage:9000
     volumes:
       - ./infra/certs/ca.crt:/app/certs/ca.crt:ro
       - ./infra/certs/merchant-service.crt:/app/certs/server.crt:ro
@@ -280,6 +294,11 @@ services:
     env_file: [.env]
     environment:
       <<: *service-env
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/payment_gateway?schema=admin
+      PAYMENT_SERVICE_ADDR: payment-service:50051
+      LIQUIDITY_SERVICE_ADDR: liquidity-service:50069
+      COMPLIANCE_SERVICE_ADDR: compliance-service:50070
+      RECONCILIATION_SERVICE_ADDR: reconciliation-service:50071
     volumes:
       - ./infra/certs/ca.crt:/app/certs/ca.crt:ro
       - ./infra/certs/admin-service.crt:/app/certs/server.crt:ro
@@ -315,6 +334,14 @@ services:
     env_file: [.env]
     environment:
       <<: *service-env
+      COMPLIANCE_SERVICE_ADDR: compliance-service:50070
+      DB_MAX_CONNS: ${PAYMENT_DB_MAX_CONNS:-15} # every payment passes here
+      PII_ENCRYPTION_KEY: ${PII_ENCRYPTION_KEY:-${DOCUMENT_ENCRYPTION_KEY:-}}
+      # Where the payer's page is served, and how long a payer can start to pay.
+      CHECKOUT_BASE_URL: ${CHECKOUT_BASE_URL:-http://localhost:5173}
+      CHECKOUT_TTL: ${CHECKOUT_TTL:-24h}
+      # How long to wait for a provider's callback before asking the provider.
+      STATUS_QUERY_AFTER: ${STATUS_QUERY_AFTER:-20s}
     ports:
       - "8084:8084"
     volumes:
@@ -399,12 +426,117 @@ services:
     env_file: [.env]
     environment:
       <<: *service-env
+      SERVICE_PORT: "50071"
+      PAYMENT_SERVICE_ADDR: payment-service:50051
+      SETTLEMENT_SERVICE_ADDR: settlement-service:50057
+      LIQUIDITY_SERVICE_ADDR: liquidity-service:50069
+      RECONCILIATION_EVERY: ${RECONCILIATION_EVERY:-1m}
+      RECONCILIATION_LATE_AFTER: ${RECONCILIATION_LATE_AFTER:-24h}
     volumes:
       - ./infra/certs/ca.crt:/app/certs/ca.crt:ro
       - ./infra/certs/reconciliation-service.crt:/app/certs/server.crt:ro
       - ./infra/certs/reconciliation-service.key:/app/certs/server.key:ro
-    ports:
-      - "3015:3011"
+    networks:
+      - payment_network
+    restart: always
+    depends_on: *service-depends
+
+  fx-service:
+    build:
+      context: .
+      dockerfile: services/fx-service/Dockerfile
+    env_file: [.env]
+    environment:
+      <<: *service-env
+      SERVICE_PORT: "50067"
+      FX_SOURCES_FILE: ${FX_SOURCES_FILE:-rate-sources.json}
+      FASTFOREX_API_KEY: ${FASTFOREX_API_KEY:-}
+      EXCHANGE_RATE_API_KEY: ${EXCHANGE_RATE_API_KEY:-}
+    volumes:
+      - ./infra/certs/ca.crt:/app/certs/ca.crt:ro
+      - ./infra/certs/fx-service.crt:/app/certs/server.crt:ro
+      - ./infra/certs/fx-service.key:/app/certs/server.key:ro
+    networks:
+      - payment_network
+    restart: always
+    depends_on: *service-depends
+
+  liquidity-service:
+    build:
+      context: .
+      dockerfile: services/liquidity-service/Dockerfile
+    env_file: [.env]
+    environment:
+      <<: *service-env
+      SERVICE_PORT: "50069"
+      LIQUIDITY_NET_EVERY: ${LIQUIDITY_NET_EVERY:-1h}
+      SETTLEMENT_PAPSS_DIR: ${SETTLEMENT_PAPSS_DIR:-}
+      SETTLEMENT_PAPSS_MESSAGE: ${SETTLEMENT_PAPSS_MESSAGE:-pacs.009}
+      SETTLEMENT_BANK_DIR: ${SETTLEMENT_BANK_DIR:-}
+      SETTLEMENT_BANK_MESSAGE: ${SETTLEMENT_BANK_MESSAGE:-pacs.008}
+      PAYMENT_SERVICE_ADDR: payment-service:50051
+    volumes:
+      - ./infra/certs/ca.crt:/app/certs/ca.crt:ro
+      - ./infra/certs/liquidity-service.crt:/app/certs/server.crt:ro
+      - ./infra/certs/liquidity-service.key:/app/certs/server.key:ro
+    networks:
+      - payment_network
+    restart: always
+    depends_on: *service-depends
+
+  compliance-service:
+    build:
+      context: .
+      dockerfile: services/compliance-service/Dockerfile
+    env_file: [.env]
+    environment:
+      <<: *service-env
+      SERVICE_PORT: "50070"
+      PAYMENT_SERVICE_ADDR: payment-service:50051
+      # 32 bytes in base64. Personal data is sealed with keys derived from it.
+      PII_ENCRYPTION_KEY: ${PII_ENCRYPTION_KEY:-${DOCUMENT_ENCRYPTION_KEY:-}}
+      # Countries whose rules allow personal data to be kept here, e.g. ET,KE.
+      DATA_STORED_IN: ${DATA_STORED_IN:-}
+      # Payers' details of one country in a database there: add PII_REGION_<country> to .env (docs/security/data-residency.md).
+      COMPLIANCE_REFRESH_EVERY: ${COMPLIANCE_REFRESH_EVERY:-24h}
+    volumes:
+      - ./infra/certs/ca.crt:/app/certs/ca.crt:ro
+      - ./infra/certs/compliance-service.crt:/app/certs/server.crt:ro
+      - ./infra/certs/compliance-service.key:/app/certs/server.key:ro
+    networks:
+      - payment_network
+    restart: always
+    depends_on: *service-depends
+
+  pricing-service:
+    build:
+      context: .
+      dockerfile: services/pricing-service/Dockerfile
+    env_file: [.env]
+    environment:
+      <<: *service-env
+      GRPC_PORT: "50064"
+    volumes:
+      - ./infra/certs/ca.crt:/app/certs/ca.crt:ro
+      - ./infra/certs/pricing-service.crt:/app/certs/server.crt:ro
+      - ./infra/certs/pricing-service.key:/app/certs/server.key:ro
+    networks:
+      - payment_network
+    restart: always
+    depends_on: *service-depends
+
+  routing-service:
+    build:
+      context: .
+      dockerfile: services/routing-service/Dockerfile
+    env_file: [.env]
+    environment:
+      <<: *service-env
+      SERVICE_PORT: "50066"
+    volumes:
+      - ./infra/certs/ca.crt:/app/certs/ca.crt:ro
+      - ./infra/certs/routing-service.crt:/app/certs/server.crt:ro
+      - ./infra/certs/routing-service.key:/app/certs/server.key:ro
     networks:
       - payment_network
     restart: always
@@ -417,6 +549,9 @@ services:
     env_file: [.env]
     environment:
       <<: *service-env
+      # Local stack pays out through the mock/sandboxes; production sets LIVE.
+      PAYOUT_ENVIRONMENT: ${PAYOUT_ENVIRONMENT:-TEST}
+      PAYMENT_SERVICE_ADDR: payment-service:50051
     ports:
       - "3010:3010"
     volumes:
@@ -467,6 +602,7 @@ services:
     env_file: [.env]
     environment:
       <<: *service-env
+      PAYMENT_SERVICE_ADDR: payment-service:50051
     volumes:
       - ./infra/certs/ca.crt:/app/certs/ca.crt:ro
       - ./infra/certs/dispute-service.crt:/app/certs/server.crt:ro
@@ -475,6 +611,34 @@ services:
       - payment_network
     restart: always
     depends_on: *service-depends
+
+  # S3-compatible storage for private merchant documents (KYC). Internal only:
+  # no published port. merchant-service encrypts files before storing them.
+  object-storage:
+    image: chrislusf/seaweedfs:3.97
+    # S3 API on 9000 for merchant-service only (no published port). The S3
+    # credentials file is written at start from the .env keys; refuse to start
+    # without them.
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        [ -n "$$S3_ACCESS_KEY" ] && [ -n "$$S3_SECRET_KEY" ] || { echo "OBJECT_STORAGE_ACCESS_KEY and OBJECT_STORAGE_SECRET_KEY must be set" >&2; exit 1; }
+        umask 077
+        printf '{"identities":[{"name":"merchant-service","credentials":[{"accessKey":"%s","secretKey":"%s"}],"actions":["Admin","Read","Write","List","Tagging"]}]}' "$$S3_ACCESS_KEY" "$$S3_SECRET_KEY" > /tmp/s3.json
+        exec weed server -dir=/data -s3 -s3.port=9000 -s3.config=/tmp/s3.json
+    environment:
+      S3_ACCESS_KEY: ${OBJECT_STORAGE_ACCESS_KEY:-}
+      S3_SECRET_KEY: ${OBJECT_STORAGE_SECRET_KEY:-}
+    volumes:
+      - object_storage_data:/data
+    networks:
+      - payment_network
+    restart: always
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9000/healthz"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   mailhog:
     image: mailhog/mailhog:latest

@@ -8,10 +8,11 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"strings"
-	"time"
 	apierrors "payment-gateway/go-apierrors"
 	"payment-gateway/payment-service/internal/domain"
+	"strconv"
+	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
@@ -20,20 +21,42 @@ import (
 
 type PaymentHandler struct {
 	orchestrator domain.PaymentOrchestrator
+	callbacks    domain.CallbackVerifier
 }
 
-func NewPaymentHandler(orchestrator domain.PaymentOrchestrator) *PaymentHandler {
-	return &PaymentHandler{orchestrator: orchestrator}
+// NewPaymentHandler builds the HTTP handler. Pass a CallbackVerifier to accept
+// provider callbacks; without one every callback is rejected (fail closed).
+func NewPaymentHandler(orchestrator domain.PaymentOrchestrator, callbacks ...domain.CallbackVerifier) *PaymentHandler {
+	h := &PaymentHandler{orchestrator: orchestrator}
+	if len(callbacks) > 0 {
+		h.callbacks = callbacks[0]
+	}
+	return h
 }
 
 type CreatePaymentRequest struct {
-	MerchantReference string    `json:"merchantReference" binding:"required"`
-	Amount            int64     `json:"amount" binding:"required,gt=0"`
-	Currency          string    `json:"currency" binding:"required,len=3"`
-	CustomerID        string    `json:"customerId"`
-	IPAddress         string    `json:"ipAddress"`
-	PaymentMethod     string    `json:"paymentMethod" binding:"required"`
-	ProviderID        uuid.UUID `json:"providerId" binding:"required"`
+	MerchantReference string `json:"merchantReference" binding:"required"`
+	Amount            int64  `json:"amount" binding:"required,gt=0"`
+	Currency          string `json:"currency" binding:"required,currency"`
+	CustomerID        string `json:"customerId"`
+	IPAddress         string `json:"ipAddress"`
+	// Domestic payments name the method; cross-border payments
+	// (settlementCurrency set) are routed by the corridor instead.
+	PaymentMethod string    `json:"paymentMethod" binding:"required_without=SettlementCurrency"`
+	ProviderID    uuid.UUID `json:"providerId"` // without it, the provider of the method
+	ReturnURL     string    `json:"returnUrl"`
+	CancelURL     string    `json:"cancelUrl"`
+	PayerPhone    string    `json:"payerPhone"`                             // required for push-to-phone methods (M-Pesa)
+	PayerCountry  string    `json:"payerCountry" binding:"omitempty,len=2"` // ISO 3166-1 alpha-2
+	// Who pays. Cross-border payments need it where the law asks for it.
+	Payer domain.PayerDetails `json:"payer"`
+	// Cross-border: the merchant is paid in this currency. fxLockId is a quote
+	// from GET /api/v1/fx/quote; without one the current rate is locked.
+	SettlementCurrency string `json:"settlementCurrency" binding:"omitempty,currency"`
+	FxLockID           string `json:"fxLockId" binding:"omitempty,max=64"`
+	// QuoteID is a quote from POST /api/v1/quotes: the payment must have exactly
+	// its terms and gets its fee and rate.
+	QuoteID uuid.UUID `json:"quoteId"`
 }
 
 // HandleCreatePayment accepts a payment creation request authenticated via X-API-Key.
@@ -90,15 +113,23 @@ func (h *PaymentHandler) HandleCreatePayment(c *gin.Context) {
 	}
 
 	paymentReq := &domain.PaymentRequest{
-		IdempotencyKey:    idemKey,
-		APIKey:            apiKey,
-		MerchantReference: req.MerchantReference,
-		Amount:            req.Amount,
-		Currency:          req.Currency,
-		CustomerID:        req.CustomerID,
-		IPAddress:         req.IPAddress,
-		PaymentMethod:     req.PaymentMethod,
-		ProviderID:        req.ProviderID,
+		IdempotencyKey:     idemKey,
+		APIKey:             apiKey,
+		MerchantReference:  req.MerchantReference,
+		Amount:             req.Amount,
+		Currency:           req.Currency,
+		CustomerID:         req.CustomerID,
+		IPAddress:          req.IPAddress,
+		PaymentMethod:      req.PaymentMethod,
+		ProviderID:         req.ProviderID,
+		ReturnURL:          req.ReturnURL,
+		CancelURL:          req.CancelURL,
+		PayerPhone:         req.PayerPhone,
+		PayerCountry:       req.PayerCountry,
+		Payer:              req.Payer,
+		SettlementCurrency: req.SettlementCurrency,
+		FxLockID:           req.FxLockID,
+		QuoteID:            req.QuoteID,
 	}
 
 	res, err := h.orchestrator.ProcessPayment(c.Request.Context(), paymentReq, payloadHash)
@@ -119,8 +150,15 @@ func (h *PaymentHandler) HandleCreatePayment(c *gin.Context) {
 			apierrors.BadGateway(c, apierrors.ErrCodeProviderUnavailable, "The payment provider rejected the request")
 			return
 		}
+		if errors.Is(err, domain.ErrPayerCountryRequired) {
+			apierrors.BadRequest(c, apierrors.ErrCodeValidationFailed, err.Error())
+			return
+		}
+		if quoteRefused(c, err) {
+			return
+		}
 		log.Printf("[ERROR] ProcessPayment internal error: %v", err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal_error", "message": err.Error()})
+		apierrors.InternalError(c, c.GetHeader("X-Trace-Id"))
 		return
 	}
 
@@ -130,7 +168,7 @@ func (h *PaymentHandler) HandleCreatePayment(c *gin.Context) {
 		c.JSON(http.StatusOK, res)
 	case domain.StateFailed:
 		c.JSON(http.StatusUnprocessableEntity, res)
-	case domain.StateCreated, domain.StateInitiated, domain.StateProcessing, domain.StatePending, domain.StateUnknown, domain.StateCompletionPending, domain.StateRequiresAction:
+	case domain.StateCreated, domain.StateInitiated, domain.StateProcessing, domain.StatePending, domain.StateUnknown, domain.StateCompletionPending, domain.StateRequiresAction, domain.StateInReview:
 		c.JSON(http.StatusAccepted, res)
 	default:
 		c.JSON(http.StatusOK, res)
@@ -140,6 +178,8 @@ func (h *PaymentHandler) HandleCreatePayment(c *gin.Context) {
 type RefundPaymentRequest struct {
 	Amount int64  `json:"amount" binding:"required,gt=0"`
 	Reason string `json:"reason"`
+	// Cross-border: refuse when the refund costs more than this in the settlement currency.
+	MaxMerchantAmount int64 `json:"maxMerchantAmount" binding:"gte=0"`
 }
 
 // HandleRefundPayment refunds a previously successful payment.
@@ -206,6 +246,8 @@ func (h *PaymentHandler) HandleRefundPayment(c *gin.Context) {
 		Amount:         req.Amount,
 		Reason:         req.Reason,
 		APIKey:         apiKey,
+
+		MaxMerchantAmount: req.MaxMerchantAmount,
 	}
 
 	res, err := h.orchestrator.ProcessRefund(c.Request.Context(), refundReq, payloadHash)
@@ -222,12 +264,20 @@ func (h *PaymentHandler) HandleRefundPayment(c *gin.Context) {
 			apierrors.NotFound(c, apierrors.ErrCodePaymentNotFound, "No payment found with the provided ID")
 			return
 		}
-		if errors.Is(err, domain.ErrOptimisticLockFailed) {
+		if errors.Is(err, domain.ErrOptimisticLockFailed) || errors.Is(err, domain.ErrRefundAmount) {
 			apierrors.UnprocessableEntity(c, apierrors.ErrCodeRefundExceedsAmount, "Refund amount exceeds the remaining refundable amount for this payment")
 			return
 		}
 		if errors.Is(err, domain.ErrInvalidState) {
 			apierrors.UnprocessableEntity(c, apierrors.ErrCodePaymentNotRefundable, "Payment is not in a refundable state")
+			return
+		}
+		if errors.Is(err, domain.ErrRefundNotCovered) || errors.Is(err, domain.ErrRefundCost) {
+			apierrors.UnprocessableEntity(c, apierrors.ErrCodePaymentNotRefundable, err.Error())
+			return
+		}
+		if errors.Is(err, domain.ErrFXQuote) || errors.Is(err, domain.ErrCrossBorderUnavailable) {
+			apierrors.UnprocessableEntity(c, apierrors.ErrCodePaymentNotRefundable, "There is no exchange rate for this refund now; try again later")
 			return
 		}
 		log.Printf("[ERROR] ProcessRefund internal error: %v", err)
@@ -248,12 +298,14 @@ func (h *PaymentHandler) HandleRefundPayment(c *gin.Context) {
 // HandleGetPayment returns complete payment details for a given payment ID.
 //
 // @Summary      Get payment details
-// @Description  Retrieves full payment details by UUID.
+// @Description  Retrieves a payment of the API key's merchant and environment.
 // @Tags         Payments
 // @Produce      json
+// @Param        X-API-Key  header  string  true  "API Key (sk_live_... or sk_test_...)"
 // @Param        id  path  string  true  "Payment ID"
 // @Success      200  {object}  map[string]interface{}
 // @Failure      400  {object}  apierrors.APIError
+// @Failure      401  {object}  apierrors.APIError
 // @Failure      404  {object}  apierrors.APIError
 // @Router       /payments/{id} [get]
 func (h *PaymentHandler) HandleGetPayment(c *gin.Context) {
@@ -264,9 +316,23 @@ func (h *PaymentHandler) HandleGetPayment(c *gin.Context) {
 		return
 	}
 
-	payment, err := h.orchestrator.GetPaymentByID(c.Request.Context(), paymentID)
-	if err != nil {
+	apiKey := getAPIKey(c)
+	if apiKey == "" {
+		apierrors.Unauthorized(c, apierrors.ErrCodeMissingAPIKey, "X-API-Key header is required")
+		return
+	}
+
+	payment, err := h.orchestrator.GetPaymentForAPIKey(c.Request.Context(), apiKey, paymentID)
+	switch {
+	case errors.Is(err, domain.ErrInvalidAPIKey):
+		apierrors.Unauthorized(c, apierrors.ErrCodeInvalidAPIKey, "The API key is not valid")
+		return
+	case errors.Is(err, domain.ErrPaymentNotFound):
 		apierrors.NotFound(c, apierrors.ErrCodePaymentNotFound, "No payment found with the provided ID")
+		return
+	case err != nil:
+		log.Printf("[GetPayment] %s: %v", paymentID, err)
+		apierrors.InternalError(c, c.GetHeader("X-Trace-Id"))
 		return
 	}
 
@@ -276,7 +342,7 @@ func (h *PaymentHandler) HandleGetPayment(c *gin.Context) {
 		provIDStr = &s
 	}
 
-	c.JSON(http.StatusOK, gin.H{
+	body := gin.H{
 		"id":                 payment.ID.String(),
 		"paymentId":          payment.ID.String(),
 		"payment_id":         payment.ID.String(),
@@ -303,7 +369,20 @@ func (h *PaymentHandler) HandleGetPayment(c *gin.Context) {
 		"created_at":         payment.CreatedAt,
 		"updatedAt":          payment.UpdatedAt,
 		"updated_at":         payment.UpdatedAt,
-	})
+	}
+	if payment.PayerCountry != "" {
+		body["payerCountry"] = payment.PayerCountry
+	}
+	if payment.CheckoutSessionID != nil {
+		body["checkoutSessionId"] = payment.CheckoutSessionID
+	}
+	if payment.IsCrossBorder {
+		body["settlementCurrency"] = payment.SettlementCurrency
+		body["settlementAmount"] = payment.SettlementAmount
+		body["fxRate"] = payment.FxRate
+		body["settlementStatus"] = payment.SettlementStatus
+	}
+	c.JSON(http.StatusOK, body)
 }
 
 // HandleGetPublicPayment returns public-safe payment details for the checkout page.
@@ -331,32 +410,85 @@ func (h *PaymentHandler) HandleGetPublicPayment(c *gin.Context) {
 		return
 	}
 
+	// The payer must see who they are paying: no name, no checkout (fail closed).
 	merchantName, err := h.orchestrator.GetMerchantName(c.Request.Context(), payment.MerchantID)
 	if err != nil || merchantName == "" {
-		merchantName = "Secure Merchant" // Fallback only if merchant service is completely unavailable
+		c.JSON(http.StatusServiceUnavailable, gin.H{
+			"error":   "merchant_verification_unavailable",
+			"message": "Unable to verify this merchant right now",
+		})
+		return
 	}
 
+	// Only the methods the merchant has switched on; an empty list means none.
 	allowedMethods, err := h.orchestrator.GetAllowedPaymentMethods(c.Request.Context(), payment.MerchantID)
-	if err != nil || len(allowedMethods) == 0 {
-		// Fallback to legacy behavior if config is missing
-		allowedMethods = []string{"CARD"}
+	if err != nil {
+		log.Printf("[ERROR] GetAllowedPaymentMethods failed: %v", err)
+		c.JSON(http.StatusServiceUnavailable, gin.H{
+			"error":   "merchant_verification_unavailable",
+			"message": "Unable to load this merchant's payment methods right now",
+		})
+		return
+	}
+
+	// Normalize uppercase and deduplicate while preserving order
+	seen := make(map[string]bool, len(allowedMethods))
+	deduped := make([]string, 0, len(allowedMethods))
+	for _, m := range allowedMethods {
+		upper := strings.ToUpper(strings.TrimSpace(m))
+		if upper == "" || seen[upper] {
+			continue
+		}
+		seen[upper] = true
+		deduped = append(deduped, upper)
+	}
+	allowedMethods = deduped
+	// A cross-border payment collects through its corridor's provider only.
+	if payment.CorridorID != "" {
+		allowedMethods = corridorMethods(allowedMethods, payment.PaymentMethod)
 	}
 
 	// Return only public-safe fields for the checkout page
-	c.JSON(http.StatusOK, gin.H{
+	body := gin.H{
 		"id":                    payment.ID.String(),
 		"amount":                payment.Amount,
 		"currency":              payment.Currency,
 		"status":                string(payment.Status),
+		"environment":           payment.Environment,
 		"merchantName":          merchantName,
 		"paymentMethod":         payment.PaymentMethod,
 		"allowedPaymentMethods": allowedMethods,
-	})
+		"returnUrl":             payment.ReturnURL,
+		"cancelUrl":             payment.CancelURL,
+	}
+	if payment.CheckoutURL != "" {
+		body["checkoutUrl"] = payment.CheckoutURL
+	}
+	if payment.IsCrossBorder {
+		// What the merchant receives, at the rate locked for this payment.
+		body["settlementCurrency"] = payment.SettlementCurrency
+		body["settlementAmount"] = payment.SettlementAmount
+		body["fxRate"] = payment.FxRate
+	}
+	c.JSON(http.StatusOK, body)
+}
+
+// corridorMethods keeps only the corridor's collection method, if the merchant has it on.
+func corridorMethods(allowed []string, corridorMethod string) []string {
+	for _, m := range allowed {
+		if domain.MethodEnabled([]string{corridorMethod}, m) {
+			return []string{m}
+		}
+	}
+	return []string{}
 }
 
 type ProcessPublicPaymentBody struct {
 	PaymentMethod string `json:"paymentMethod"`
 	PhoneNumber   string `json:"phoneNumber"`
+	PayerCountry  string `json:"payerCountry" binding:"omitempty,len=2"` // ISO 3166-1 alpha-2
+	// Who pays; needed when the answer is payer_details_required.
+	Payer domain.PayerDetails `json:"payer"`
 }
 
 // HandleProcessPublicPayment is used by the frontend checkout page to finalize payment.
@@ -387,6 +519,8 @@ func (h *PaymentHandler) HandleProcessPublicPayment(c *gin.Context) {
 		PaymentID:     paymentID,
 		PaymentMethod: body.PaymentMethod,
 		PhoneNumber:   body.PhoneNumber,
+		PayerCountry:  body.PayerCountry,
+		Payer:         body.Payer,
 		IPAddress:     c.ClientIP(),
 	}
 
@@ -394,6 +528,16 @@ func (h *PaymentHandler) HandleProcessPublicPayment(c *gin.Context) {
 	if err != nil {
 		if errors.Is(err, domain.ErrPaymentNotFound) {
 			apierrors.NotFound(c, apierrors.ErrCodePaymentNotFound, "No payment found with the provided ID")
+			return
+		}
+		if errors.Is(err, domain.ErrPaymentNotPayable) {
+			c.JSON(http.StatusConflict, gin.H{
+				"error":   "payment_not_payable",
+				"message": "This payment has already been started or has ended. Reload to see its status.",
+			})
+			return
+		}
+		if complianceRefused(c, err) {
 			return
 		}
 		log.Printf("[ERROR] ProcessPublicPayment failed: %v", err)
@@ -407,208 +551,128 @@ func (h *PaymentHandler) HandleProcessPublicPayment(c *gin.Context) {
 	c.JSON(http.StatusOK, res)
 }
 
-// TelebirrCallbackPayload represents the inbound webhook from Telebirr
-type TelebirrCallbackPayload struct {
-	Msisdn        string      `json:"msisdn"`
-	OutTradeNo    string      `json:"outTradeNo"`
-	TotalAmount   interface{} `json:"totalAmount"`
-	TradeDate     interface{} `json:"tradeDate"`
-	TradeNo       string      `json:"tradeNo"`
-	TradeStatus   string      `json:"tradeStatus"`
-	TransactionNo string      `json:"transactionNo"`
-	Sign          string      `json:"sign"`
-	SignType      string      `json:"sign_type"`
+type CreatePublicMerchantPaymentBody struct {
+	Amount        int64  `json:"amount" binding:"required,gt=0"`
+	Currency      string `json:"currency" binding:"required,currency"`
+	PaymentMethod string `json:"paymentMethod"`
+	CustomerNote  string `json:"customerNote"`
+	CustomerID    string `json:"customerId"`
 }
 
-// HandleTelebirrCallback processes asynchronous payment outcome notifications from Telebirr
-func (h *PaymentHandler) HandleTelebirrCallback(c *gin.Context) {
-	var payload TelebirrCallbackPayload
-	if err := c.ShouldBindJSON(&payload); err != nil {
-		log.Printf("[TELEBIRR_CALLBACK] Failed to parse JSON payload: %v", err)
-		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "msg": "invalid payload format"})
-		return
-	}
-
-	tradeNo := payload.TradeNo
-	if tradeNo == "" {
-		tradeNo = payload.TransactionNo
-	}
-	log.Printf("[TELEBIRR_CALLBACK] Received notification: OutTradeNo=%s, TradeNo=%s, Status=%s", payload.OutTradeNo, tradeNo, payload.TradeStatus)
-
-	paymentID, err := uuid.Parse(payload.OutTradeNo)
+// HandleGetPublicMerchant returns verified public merchant details for a static per-tenant QR code.
+func (h *PaymentHandler) HandleGetPublicMerchant(c *gin.Context) {
+	merchantIDStr := c.Param("merchantId")
+	merchantID, err := uuid.Parse(merchantIDStr)
 	if err != nil {
-		log.Printf("[TELEBIRR_CALLBACK] Invalid outTradeNo UUID: %s", payload.OutTradeNo)
-		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "msg": "invalid outTradeNo UUID"})
+		apierrors.BadRequest(c, apierrors.ErrCodeValidationFailed, "Merchant ID must be a valid UUID")
 		return
 	}
 
-	// Telebirr successful statuses: "Completed", "SUCCESS", "2"
-	statusUpper := strings.ToUpper(payload.TradeStatus)
-	isSuccess := statusUpper == "COMPLETED" || statusUpper == "SUCCESS" || statusUpper == "2"
-
-	targetStatus := "FAILED"
-	if isSuccess {
-		targetStatus = "SUCCESS"
-	}
-
-	telebirrProvID := "telebirr"
-	if err := h.orchestrator.ResolvePaymentStatus(c.Request.Context(), paymentID, targetStatus, telebirrProvID, tradeNo); err != nil {
-		log.Printf("[TELEBIRR_CALLBACK] Failed to resolve payment status for %s: %v", paymentID, err)
-		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "msg": "internal resolution error"})
-		return
-	}
-
-	log.Printf("[TELEBIRR_CALLBACK] Successfully resolved payment %s to %s", paymentID, targetStatus)
-	c.JSON(http.StatusOK, gin.H{
-		"code": 0,
-		"msg":  "success",
-	})
-}
-
-// CbebirrCallbackPayload represents the inbound webhook from CBE Birr
-type CbebirrCallbackPayload struct {
-	OrderId          string      `json:"orderId"`
-	CbeTransactionId string      `json:"cbeTransactionId"`
-	Amount           interface{} `json:"amount"`
-	Currency         string      `json:"currency"`
-	Status           string      `json:"status"`
-	Signature        string      `json:"signature"`
-}
-
-// HandleCbebirrCallback processes asynchronous payment outcome notifications from CBE Birr
-func (h *PaymentHandler) HandleCbebirrCallback(c *gin.Context) {
-	var payload CbebirrCallbackPayload
-	if err := c.ShouldBindJSON(&payload); err != nil {
-		log.Printf("[CBE_CALLBACK] Failed to parse JSON payload: %v", err)
-		c.JSON(http.StatusBadRequest, gin.H{"resultCode": "1", "resultMsg": "invalid payload format"})
-		return
-	}
-
-	log.Printf("[CBE_CALLBACK] Received notification: OrderId=%s, CbeTxId=%s, Status=%s", payload.OrderId, payload.CbeTransactionId, payload.Status)
-
-	paymentID, err := uuid.Parse(payload.OrderId)
+	profile, err := h.orchestrator.GetPublicMerchantProfile(c.Request.Context(), merchantID)
 	if err != nil {
-		log.Printf("[CBE_CALLBACK] Invalid orderId UUID: %s", payload.OrderId)
-		c.JSON(http.StatusBadRequest, gin.H{"resultCode": "1", "resultMsg": "invalid orderId"})
-		return
-	}
-
-	statusUpper := strings.ToUpper(payload.Status)
-	isSuccess := statusUpper == "SUCCESS" || statusUpper == "COMPLETED"
-
-	targetStatus := "FAILED"
-	if isSuccess {
-		targetStatus = "SUCCESS"
-	}
-
-	cbeProvID := "cbebirr"
-	if err := h.orchestrator.ResolvePaymentStatus(c.Request.Context(), paymentID, targetStatus, cbeProvID, payload.CbeTransactionId); err != nil {
-		log.Printf("[CBE_CALLBACK] Failed to resolve payment status for %s: %v", paymentID, err)
-		c.JSON(http.StatusInternalServerError, gin.H{"resultCode": "1", "resultMsg": "internal error"})
-		return
-	}
-
-	log.Printf("[CBE_CALLBACK] Successfully resolved payment %s to %s", paymentID, targetStatus)
-	c.JSON(http.StatusOK, gin.H{
-		"resultCode": "0",
-		"resultMsg":  "SUCCESS",
-	})
-}
-
-// MpesaCallbackPayload represents the inbound STK Push callback from Safaricom Daraja
-type MpesaCallbackPayload struct {
-	PaymentID string `json:"paymentId,omitempty"` // For testing / enriched simulation
-	Body      struct {
-		StkCallback struct {
-			MerchantRequestID string      `json:"MerchantRequestID"`
-			CheckoutRequestID string      `json:"CheckoutRequestID"`
-			ResultCode        interface{} `json:"ResultCode"`
-			ResultDesc        string      `json:"ResultDesc"`
-			CallbackMetadata  *struct {
-				Item []struct {
-					Name  string      `json:"Name"`
-					Value interface{} `json:"Value"`
-				} `json:"Item"`
-			} `json:"CallbackMetadata"`
-		} `json:"stkCallback"`
-	} `json:"Body"`
-}
-
-// HandleMpesaCallback processes asynchronous payment outcome notifications from Safaricom Ethiopia M-PESA
-func (h *PaymentHandler) HandleMpesaCallback(c *gin.Context) {
-	var payload MpesaCallbackPayload
-	if err := c.ShouldBindJSON(&payload); err != nil {
-		log.Printf("[MPESA_CALLBACK] Failed to parse JSON payload: %v", err)
-		c.JSON(http.StatusBadRequest, gin.H{"ResultCode": 1, "ResultDesc": "invalid payload format"})
-		return
-	}
-
-	stk := payload.Body.StkCallback
-	log.Printf("[MPESA_CALLBACK] Received notification: CheckoutRequestID=%s, MerchantRequestID=%s, ResultCode=%v, Desc=%s",
-		stk.CheckoutRequestID, stk.MerchantRequestID, stk.ResultCode, stk.ResultDesc)
-
-	// 1. Resolve Payment ID from query param, payload, or request ID
-	paymentIDStr := c.Query("payment_id")
-	if paymentIDStr == "" {
-		paymentIDStr = c.Query("id")
-	}
-	if paymentIDStr == "" {
-		paymentIDStr = payload.PaymentID
-	}
-	if paymentIDStr == "" {
-		paymentIDStr = stk.MerchantRequestID
-	}
-
-	paymentID, err := uuid.Parse(paymentIDStr)
-	if err != nil {
-		log.Printf("[MPESA_CALLBACK] Failed to resolve valid payment UUID: '%s'", paymentIDStr)
-		c.JSON(http.StatusBadRequest, gin.H{"ResultCode": 1, "ResultDesc": "missing or invalid payment ID"})
-		return
-	}
-
-	// 2. Parse ResultCode: 0 is SUCCESS
-	resultCodeStr := fmt.Sprintf("%v", stk.ResultCode)
-	isSuccess := resultCodeStr == "0"
-
-	targetStatus := "FAILED"
-	if isSuccess {
-		targetStatus = "SUCCESS"
-	}
-
-	// 3. Extract M-Pesa Receipt Number from metadata if available
-	receiptNumber := stk.CheckoutRequestID
-	if stk.CallbackMetadata != nil {
-		for _, item := range stk.CallbackMetadata.Item {
-			if strings.EqualFold(item.Name, "MpesaReceiptNumber") {
-				if strVal := fmt.Sprintf("%v", item.Value); strVal != "" && strVal != "<nil>" {
-					receiptNumber = strVal
-				}
-				break
-			}
+		if errors.Is(err, domain.ErrMerchantNotFound) {
+			apierrors.NotFound(c, apierrors.ErrCodeResourceNotFound, "Merchant not found")
+			return
 		}
-	}
-	if receiptNumber == "" {
-		receiptNumber = fmt.Sprintf("mpesa-tx-%d", time.Now().Unix())
-	}
-
-	mpesaProvID := "mpesa"
-	if err := h.orchestrator.ResolvePaymentStatus(c.Request.Context(), paymentID, targetStatus, mpesaProvID, receiptNumber); err != nil {
-		log.Printf("[MPESA_CALLBACK] Failed to resolve payment status for %s: %v", paymentID, err)
-		c.JSON(http.StatusInternalServerError, gin.H{"ResultCode": 1, "ResultDesc": "internal resolution error"})
+		if errors.Is(err, domain.ErrMerchantInactive) {
+			c.JSON(http.StatusForbidden, gin.H{
+				"error":   "merchant_inactive",
+				"message": "This merchant is not currently accepting QR payments",
+			})
+			return
+		}
+		log.Printf("[ERROR] GetPublicMerchantProfile failed: %v", err)
+		c.JSON(http.StatusServiceUnavailable, gin.H{
+			"error":   "merchant_verification_unavailable",
+			"message": "Unable to verify merchant details right now",
+		})
 		return
 	}
 
-	log.Printf("[MPESA_CALLBACK] Successfully resolved payment %s to %s (Receipt: %s)", paymentID, targetStatus, receiptNumber)
-	c.JSON(http.StatusOK, gin.H{
-		"ResultCode": 0,
-		"ResultDesc": "Accepted",
-	})
+	c.JSON(http.StatusOK, profile)
+}
+
+// HandleCreatePublicMerchantPayment initiates a customer-entered checkout payment from a tenant's permanent QR code.
+func (h *PaymentHandler) HandleCreatePublicMerchantPayment(c *gin.Context) {
+	idemKey := c.GetHeader("Idempotency-Key")
+	if idemKey == "" {
+		apierrors.BadRequest(c, apierrors.ErrCodeMissingIdempotencyKey, "Idempotency-Key header is required")
+		return
+	}
+
+	merchantIDStr := c.Param("merchantId")
+	merchantID, err := uuid.Parse(merchantIDStr)
+	if err != nil {
+		apierrors.BadRequest(c, apierrors.ErrCodeValidationFailed, "Merchant ID must be a valid UUID")
+		return
+	}
+
+	rawData, err := c.GetRawData()
+	if err != nil {
+		apierrors.BadRequest(c, apierrors.ErrCodeInvalidPayload, "Failed to read request body")
+		return
+	}
+
+	hash := sha256.Sum256(rawData)
+	payloadHash := hex.EncodeToString(hash[:])
+
+	var body CreatePublicMerchantPaymentBody
+	if err := json.Unmarshal(rawData, &body); err != nil {
+		apierrors.BadRequest(c, apierrors.ErrCodeInvalidJSON, "Request body must be valid JSON")
+		return
+	}
+	if err := binding.Validator.ValidateStruct(&body); err != nil {
+		apierrors.BadRequest(c, apierrors.ErrCodeValidationFailed, err.Error())
+		return
+	}
+
+	req := &domain.PublicMerchantPaymentRequest{
+		IdempotencyKey: idemKey,
+		MerchantID:     merchantID,
+		Amount:         body.Amount,
+		Currency:       body.Currency,
+		PaymentMethod:  body.PaymentMethod,
+		CustomerNote:   body.CustomerNote,
+		CustomerID:     body.CustomerID,
+		IPAddress:      c.ClientIP(),
+	}
+
+	res, err := h.orchestrator.CreatePublicMerchantPayment(c.Request.Context(), req, payloadHash)
+	if err != nil {
+		if errors.Is(err, domain.ErrMerchantNotFound) {
+			apierrors.NotFound(c, apierrors.ErrCodeResourceNotFound, "Merchant not found")
+			return
+		}
+		if errors.Is(err, domain.ErrMerchantInactive) {
+			c.JSON(http.StatusForbidden, gin.H{
+				"error":   "merchant_inactive",
+				"message": "This merchant is not currently accepting QR payments",
+			})
+			return
+		}
+		if errors.Is(err, domain.ErrIdempotencyMismatch) {
+			apierrors.Conflict(c, apierrors.ErrCodeIdempotencyMismatch, "The Idempotency-Key was already used with a different payload.")
+			return
+		}
+		if errors.Is(err, domain.ErrRiskBlocked) {
+			apierrors.UnprocessableEntity(c, apierrors.ErrCodeRiskRejected, "Payment blocked by risk evaluation")
+			return
+		}
+		log.Printf("[ERROR] CreatePublicMerchantPayment failed: %v", err)
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error":   "public_qr_payment_failed",
+			"message": err.Error(),
+		})
+		return
+	}
+
+	c.JSON(http.StatusCreated, res)
 }
 
 type SimulateCallbackRequest struct {
-	PaymentID              string `json:"paymentId" binding:"required"`
-	Status                 string `json:"status" binding:"required"` // SUCCESS or FAILED
-	Provider               string `json:"provider"`
+	PaymentID             string `json:"paymentId" binding:"required"`
+	Status                string `json:"status" binding:"required"` // SUCCESS or FAILED
+	Provider              string `json:"provider"`
 	ProviderTransactionID string `json:"providerTransactionId"`
 }
 
@@ -629,6 +693,18 @@ func (h *PaymentHandler) HandleSimulateCallback(c *gin.Context) {
 	statusUpper := strings.ToUpper(req.Status)
 	if statusUpper != "SUCCESS" && statusUpper != "FAILED" {
 		apierrors.BadRequest(c, apierrors.ErrCodeValidationFailed, "status must be SUCCESS or FAILED")
+		return
+	}
+
+	// Only TEST payments can be simulated: a LIVE payment is resolved by a
+	// verified provider callback and nothing else.
+	p, err := h.orchestrator.GetPaymentByID(c.Request.Context(), paymentID)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "payment not found"})
+		return
+	}
+	if !strings.EqualFold(p.Environment, "TEST") {
+		c.JSON(http.StatusForbidden, gin.H{"error": "only TEST payments can be simulated"})
 		return
 	}
 
@@ -666,3 +742,138 @@ func (h *PaymentHandler) HandleCallbackHealth(c *gin.Context) {
 	})
 }
 
+func getAPIKey(c *gin.Context) string {
+	apiKey := c.GetHeader("X-API-Key")
+	if apiKey == "" {
+		auth := c.GetHeader("Authorization")
+		if strings.HasPrefix(auth, "Bearer ") {
+			apiKey = strings.TrimPrefix(auth, "Bearer ")
+		}
+	}
+	return apiKey
+}
+
+// HandleGetWalletBalance returns the merchant wallet/ledger balances.
+//
+// @Summary      Get wallet balance
+// @Description  Returns merchant available and pending balances across currencies.
+// @Tags         Wallet
+// @Produce      json
+// @Param        X-API-Key  header  string  true  "API Key"
+// @Param        currency   query   string  false "Filter by currency code (e.g. ETB, USD)"
+// @Success      200  {object}  domain.WalletBalanceResponse
+// @Failure      401  {object}  apierrors.APIError
+// @Failure      500  {object}  apierrors.APIError
+// @Router       /wallet/balance [get]
+func (h *PaymentHandler) HandleGetWalletBalance(c *gin.Context) {
+	apiKey := getAPIKey(c)
+	if apiKey == "" {
+		apierrors.Unauthorized(c, apierrors.ErrCodeMissingAPIKey, "X-API-Key or Authorization Bearer header is required")
+		return
+	}
+
+	currency := c.Query("currency")
+
+	balance, err := h.orchestrator.GetWalletBalance(c.Request.Context(), apiKey, currency)
+	if err != nil {
+		if err.Error() == "invalid api key" {
+			apierrors.Unauthorized(c, apierrors.ErrCodeInvalidAPIKey, "The provided API key is invalid or has been revoked")
+			return
+		}
+		log.Printf("[ERROR] GetWalletBalance error: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal_error", "message": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, balance)
+}
+
+// HandleGetWalletTransactions returns paginated ledger journal entries for the merchant wallet.
+//
+// @Summary      Get wallet transactions
+// @Description  Returns paginated financial transactions for the authenticated merchant.
+// @Tags         Wallet
+// @Produce      json
+// @Param        X-API-Key        header  string  true  "API Key"
+// @Param        currency         query   string  false "Filter by currency code"
+// @Param        limit            query   int     false "Limit number of entries (max 100, default 20)"
+// @Param        starting_after   query   string  false "Pagination cursor"
+// @Success      200  {object}  domain.WalletTransactionsResponse
+// @Failure      401  {object}  apierrors.APIError
+// @Failure      500  {object}  apierrors.APIError
+// @Router       /wallet/transactions [get]
+func (h *PaymentHandler) HandleGetWalletTransactions(c *gin.Context) {
+	apiKey := getAPIKey(c)
+	if apiKey == "" {
+		apierrors.Unauthorized(c, apierrors.ErrCodeMissingAPIKey, "X-API-Key or Authorization Bearer header is required")
+		return
+	}
+
+	currency := c.Query("currency")
+	limitStr := c.Query("limit")
+	limit := 20
+	if limitStr != "" {
+		if l, err := strconv.Atoi(limitStr); err == nil && l > 0 {
+			limit = l
+		}
+	}
+
+	cursor := c.Query("starting_after")
+	if cursor == "" {
+		cursor = c.Query("cursor")
+	}
+
+	txns, err := h.orchestrator.GetWalletTransactions(c.Request.Context(), apiKey, currency, limit, cursor)
+	if err != nil {
+		if err.Error() == "invalid api key" {
+			apierrors.Unauthorized(c, apierrors.ErrCodeInvalidAPIKey, "The provided API key is invalid or has been revoked")
+			return
+		}
+		log.Printf("[ERROR] GetWalletTransactions error: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal_error", "message": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, txns)
+}
+
+// HandleFXQuote locks the current exchange rate for an amount, so the payer can
+// see the price before paying. Pass the returned lockId as fxLockId when
+// creating the payment; a quote funds one payment only and expires.
+//
+// GET /api/v1/fx/quote?sourceCurrency=KES&targetCurrency=ETB&amount=100000
+func (h *PaymentHandler) HandleFXQuote(c *gin.Context) {
+	apiKey := getAPIKey(c)
+	if apiKey == "" {
+		apierrors.Unauthorized(c, apierrors.ErrCodeMissingAPIKey, "X-API-Key or Authorization Bearer header is required")
+		return
+	}
+	var q struct {
+		Source string `form:"sourceCurrency" binding:"required,currency"`
+		Target string `form:"targetCurrency" binding:"required,currency"`
+		Amount int64  `form:"amount" binding:"required,gt=0"`
+		// Finds the corridor, whose spread applies.
+		PayerCountry string `form:"payerCountry" binding:"required,len=2,alpha"`
+	}
+	if err := c.ShouldBindQuery(&q); err != nil {
+		apierrors.BadRequest(c, apierrors.ErrCodeValidationFailed, err.Error())
+		return
+	}
+	quote, err := h.orchestrator.QuoteFX(c.Request.Context(), apiKey, q.PayerCountry, q.Source, q.Target, q.Amount)
+	switch {
+	case err == nil:
+		c.JSON(http.StatusOK, quote)
+	case err.Error() == "invalid api key":
+		apierrors.Unauthorized(c, apierrors.ErrCodeInvalidAPIKey, "The provided API key is invalid or has been revoked")
+	case errors.Is(err, domain.ErrCrossBorderUnavailable):
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": "cross_border_unavailable", "message": err.Error()})
+	case errors.Is(err, domain.ErrNoCorridor):
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": "corridor_unavailable", "message": "no corridor is available for this payer country and currencies"})
+	case errors.Is(err, domain.ErrFXQuote):
+		log.Printf("[FX] quote %s->%s failed: %v", q.Source, q.Target, err)
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": "fx_quote_unavailable", "message": "no exchange rate is available for this currency pair"})
+	default:
+		log.Printf("[ERROR] FX quote: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal_error"})
+	}
+}

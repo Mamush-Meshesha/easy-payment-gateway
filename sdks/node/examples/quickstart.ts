@@ -35,7 +35,9 @@ async function main() {
     const fakeSecret = "whsec_supersecret";
     
     const crypto = require('crypto');
-    const signature = crypto.createHmac('sha256', fakeSecret).update(fakePayload, 'utf8').digest('hex');
+    // The gateway sends X-Webhook-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>">
+    const t = Math.floor(Date.now() / 1000);
+    const signature = `t=${t},v1=` + crypto.createHmac('sha256', fakeSecret).update(`${t}.${fakePayload}`, 'utf8').digest('hex');
     
     const isValid = gateway.webhooks.verifySignature(fakePayload, signature, fakeSecret);
     console.log(`✅ Webhook signature valid: ${isValid}`);

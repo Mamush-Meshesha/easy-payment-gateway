@@ -24,11 +24,16 @@ import (
 var mockMerchantID = uuid.New()
 
 type mockMerchant struct {
-	valid bool
+	valid   bool
+	env     string // "" = test
+	country string
 }
 
 func (m *mockMerchant) ValidateApiKey(ctx context.Context, apiKey string) (bool, uuid.UUID, string, error) {
 	if m.valid {
+		if m.env != "" {
+			return true, mockMerchantID, m.env, nil
+		}
 		return true, mockMerchantID, "test", nil
 	}
 	return false, uuid.Nil, "", nil
@@ -45,6 +50,17 @@ func (m *mockMerchant) GetMerchantName(ctx context.Context, merchantID uuid.UUID
 	return "Mock Merchant", nil
 }
 
+func (m *mockMerchant) GetMerchantProfile(ctx context.Context, merchantID uuid.UUID) (*domain.MerchantProfile, error) {
+	return &domain.MerchantProfile{
+		ID:        merchantID,
+		LegalName: "Mock Merchant",
+		Status:    "ACTIVE",
+		Country:   m.country,
+		// Verified, as a LIVE merchant is.
+		LiveEnabled: m.env == "LIVE", KycTier: 1,
+	}, nil
+}
+
 type mockRisk struct {
 	action string
 	err    error
@@ -58,22 +74,45 @@ func (m *mockRisk) CheckRisk(ctx context.Context, req *domain.Payment) (string, 
 }
 
 type mockProvider struct {
-	status string
-	err    error
+	refunds     int
+	status      string
+	redirectURL string
+	externalRef string
+	err         error
+	lastPayer   domain.Payer
+	lastProvID  uuid.UUID // provider the last payment was sent to
+	lastOrigRef string    // original reference sent with the last refund
+	queryStatus string    // answer to status queries
+	queries     int
 }
 
-func (m *mockProvider) InitiatePayment(ctx context.Context, paymentID uuid.UUID, providerID uuid.UUID, amount int64, currency string, environment string) (string, error) {
+func (m *mockProvider) InitiatePayment(ctx context.Context, paymentID uuid.UUID, providerID uuid.UUID, amount int64, currency string, environment string, payer domain.Payer, scheme string) (domain.ProviderResult, error) {
+	m.lastPayer, m.lastProvID = payer, providerID
 	if m.err != nil {
-		return "TIMEOUT", m.err // Provider unavail maps to TIMEOUT
+		return domain.ProviderResult{Status: "UNKNOWN"}, m.err // provider unavailable: outcome unknown
 	}
-	return m.status, nil
+	return domain.ProviderResult{Status: m.status, ExternalRef: m.externalRef, RedirectURL: m.redirectURL}, nil
 }
 
-func (m *mockProvider) InitiateRefund(ctx context.Context, refundID uuid.UUID, providerID uuid.UUID, amount int64, currency string, originalProviderID *string, environment string) (string, error) {
+func (m *mockProvider) InitiateRefund(ctx context.Context, refundID uuid.UUID, providerID uuid.UUID, amount int64, currency string, originalRef string, environment string) (domain.ProviderResult, error) {
+	m.lastOrigRef = originalRef
+	m.refunds++
 	if m.err != nil {
-		return "TIMEOUT", m.err
+		return domain.ProviderResult{Status: "UNKNOWN"}, m.err
 	}
-	return m.status, nil
+	return domain.ProviderResult{Status: m.status}, nil
+}
+
+func (m *mockProvider) QueryRefundStatus(ctx context.Context, refundID, providerID uuid.UUID, externalRef, environment string) (domain.ProviderResult, error) {
+	return domain.ProviderResult{Status: m.queryStatus, ExternalRef: externalRef}, nil
+}
+
+func (m *mockProvider) QueryPaymentStatus(ctx context.Context, paymentID, providerID uuid.UUID, externalRef, environment string) (domain.ProviderResult, error) {
+	m.queries++
+	if externalRef == "" {
+		externalRef = "found-" + paymentID.String()
+	}
+	return domain.ProviderResult{Status: m.queryStatus, ExternalRef: externalRef}, nil
 }
 
 type mockLedger struct {
@@ -81,29 +120,81 @@ type mockLedger struct {
 	err    error
 }
 
-func (m *mockLedger) RecordJournalEntry(ctx context.Context, paymentID uuid.UUID, providerID string, providerTransactionID string, amount int64, merchantCut int64, platformCut int64, currency string, environment string) (string, error) {
+func (m *mockLedger) RecordJournalEntry(_ context.Context, p domain.DomesticPosting) (string, error) {
 	if m.err != nil {
 		return "TIMEOUT", m.err
 	}
 	return m.status, nil
 }
 
-func (m *mockLedger) RecordRefundJournalEntry(ctx context.Context, refundID uuid.UUID, paymentID uuid.UUID, amount int64, currency string, environment string) (string, error) {
+func (m *mockLedger) RecordRefundJournalEntry(ctx context.Context, merchantID uuid.UUID, refundID uuid.UUID, paymentID uuid.UUID, amount int64, currency string, environment string) (string, error) {
 	if m.err != nil {
 		return "TIMEOUT", m.err
 	}
 	return m.status, nil
 }
 
-type mockPricing struct{}
+func (m *mockLedger) HoldRefund(context.Context, *domain.Refund) error   { return m.err }
+func (m *mockLedger) PayRefund(context.Context, *domain.Refund) error    { return m.err }
+func (m *mockLedger) CancelRefund(context.Context, *domain.Refund) error { return m.err }
+func (m *mockLedger) ShareRevenue(context.Context, *domain.Payment, []domain.PartnerShare) error {
+	return nil
+}
+func (m *mockLedger) RecordReturnOwed(context.Context, uuid.UUID) error { return m.err }
+func (m *mockLedger) RecordReturnPaid(context.Context, uuid.UUID) error { return m.err }
 
-func (m *mockPricing) CalculateFee(ctx context.Context, merchantID uuid.UUID, paymentMethod string, amount int64, currency string) (*domain.PricingResponse, error) {
-	platformCut := int64(float64(amount)*0.029) + 30
-	return &domain.PricingResponse{
-		TotalFee:    platformCut,
-		PlatformCut: platformCut,
-		MerchantCut: amount - platformCut,
+func (m *mockLedger) RecordCrossBorderEntry(ctx context.Context, p domain.CrossBorderPosting) (int64, error) {
+	if m.err != nil {
+		return 0, m.err
+	}
+	return p.TargetAmount, nil
+}
+
+func (m *mockLedger) GetBalances(ctx context.Context, merchantID uuid.UUID, env string, currency string) ([]domain.AccountBalance, error) {
+	return []domain.AccountBalance{
+		{AccountGroup: "MERCHANT_PAYABLE", Currency: "ETB", BalanceMinorUnits: 100000},
 	}, nil
+}
+
+func (m *mockLedger) GetTransactions(ctx context.Context, merchantID uuid.UUID, env string, currency string, limit int, afterCursor string) ([]domain.LedgerTransaction, string, bool, error) {
+	return nil, "", false, nil
+}
+
+type mockPricing struct {
+	err        error
+	lastVolume int64 // rolling volume sent with the last request
+	last       domain.FeeRequest
+	tax        int64
+	belowCost  bool
+	costs      map[string]int64 // by leg; none = not configured
+	asked      []domain.LegCost
+	shareBps   int64
+}
+
+func (m *mockPricing) CalculateFee(_ context.Context, r domain.FeeRequest) (*domain.PricingResponse, error) {
+	m.lastVolume, m.last = r.RollingVolume, r
+	if m.err != nil {
+		return nil, m.err
+	}
+	return &domain.PricingResponse{TotalFee: int64(float64(r.Amount)*0.029) + 30 + m.tax, Tax: m.tax, AllowBelowCost: m.belowCost}, nil
+}
+
+func (m *mockPricing) EstimateCosts(_ context.Context, legs []domain.LegCost) ([]*domain.LegCost, error) {
+	m.asked = legs
+	out := make([]*domain.LegCost, len(legs))
+	for i, l := range legs {
+		if amount, ok := m.costs[l.Leg]; ok {
+			out[i] = &domain.LegCost{Leg: l.Leg, Partner: l.Partner, Currency: l.Currency, Amount: amount}
+		}
+	}
+	return out, m.err
+}
+
+func (m *mockPricing) SplitRevenue(_ context.Context, _ string, fee int64) ([]domain.PartnerShare, error) {
+	if m.shareBps == 0 {
+		return nil, m.err
+	}
+	return []domain.PartnerShare{{Party: "LICENSEE", Amount: fee * m.shareBps / 10000}}, m.err
 }
 
 func setupTestApp(t *testing.T, risk *mockRisk, prov *mockProvider, ledg *mockLedger) (*gorm.DB, *gin.Engine) {
@@ -118,11 +209,21 @@ func setupTestApp(t *testing.T, risk *mockRisk, prov *mockProvider, ledg *mockLe
 	merch := &mockMerchant{valid: true}
 	pricing := &mockPricing{}
 
-	orchestrator := service.NewPaymentOrchestrator(repo, merch, nil, risk, prov, ledg, pricing)
-	paymentHandler := handler.NewPaymentHandler(orchestrator)
-	r := router.SetupRouter(paymentHandler)
+	orchestrator := service.NewPaymentOrchestrator(repo, merch, nil, risk, prov, ledg, pricing, cleared())
+	paymentHandler := handler.NewPaymentHandler(orchestrator, testCallbackVerifier(t))
+	r := router.SetupRouter(paymentHandler, nil)
 
 	return db, r
+}
+
+// buildOrchestrator wires an orchestrator over db with permissive mocks.
+func buildOrchestrator(db *gorm.DB) domain.PaymentOrchestrator {
+	return service.NewPaymentOrchestrator(repository.NewPaymentRepository(db), &mockMerchant{valid: true}, nil,
+		&mockRisk{action: "ALLOW"}, &mockProvider{status: "PENDING"}, &mockLedger{status: "COMMITTED"}, &mockPricing{}, cleared())
+}
+
+func routerFor(h *handler.PaymentHandler) *gin.Engine {
+	return router.SetupRouter(h, nil)
 }
 
 func TestPayment_SuccessFlow(t *testing.T) {
@@ -249,7 +350,9 @@ func TestPayment_ProviderTimeout_Is_Unknown(t *testing.T) {
 	}
 }
 
-func TestPayment_LedgerTimeout_Is_Unknown(t *testing.T) {
+// The provider took the money, so a ledger timeout must leave the payment
+// retryable (COMPLETION_PENDING), not UNKNOWN where no worker would pick it up.
+func TestPayment_LedgerTimeout_StaysCompletionPending(t *testing.T) {
 	db, r := setupTestApp(t,
 		&mockRisk{action: "ALLOW"},
 		&mockProvider{status: "SUCCESS"},
@@ -278,8 +381,8 @@ func TestPayment_LedgerTimeout_Is_Unknown(t *testing.T) {
 
 	var p domain.Payment
 	db.First(&p)
-	if p.Status != domain.StateUnknown {
-		t.Errorf("Expected UNKNOWN state due to ledger timeout, got %s", p.Status)
+	if p.Status != domain.StateCompletionPending {
+		t.Errorf("Expected COMPLETION_PENDING after ledger timeout, got %s", p.Status)
 	}
 }
 
@@ -334,14 +437,8 @@ func TestCallbacks_Telebirr_Success(t *testing.T) {
 		paymentIDStr, _ = createResp["paymentId"].(string)
 	}
 
-	// 2. Deliver Telebirr inbound webhook
-	cbPayload := map[string]interface{}{
-		"outTradeNo":  paymentIDStr,
-		"tradeNo":     "TB-TEST-998877",
-		"tradeStatus": "Completed",
-		"totalAmount": "25.00",
-	}
-	cbBytes, _ := json.Marshal(cbPayload)
+	// 2. Deliver the verified callback
+	cbBytes := testCallback{Ref: paymentIDStr, Status: "SUCCESS", Amount: "25.00"}.json()
 
 	cbReq, _ := http.NewRequest("POST", "/api/v1/payments/callbacks/telebirr", bytes.NewBuffer(cbBytes))
 	cbReq.Header.Set("Content-Type", "application/json")
@@ -397,14 +494,7 @@ func TestCallbacks_Cbebirr_Success(t *testing.T) {
 	}
 
 	// 2. Deliver CBE Birr callback
-	cbPayload := map[string]interface{}{
-		"orderId":          paymentIDStr,
-		"cbeTransactionId": "CBE-TX-445566",
-		"status":           "SUCCESS",
-		"amount":           "30.00",
-		"currency":         "ETB",
-	}
-	cbBytes, _ := json.Marshal(cbPayload)
+	cbBytes := testCallback{Ref: paymentIDStr, Status: "SUCCESS", Amount: "30.00", Currency: "ETB"}.json()
 
 	cbReq, _ := http.NewRequest("POST", "/api/v1/payments/callbacks/cbebirr", bytes.NewBuffer(cbBytes))
 	cbReq.Header.Set("Content-Type", "application/json")
@@ -425,6 +515,7 @@ func TestCallbacks_Cbebirr_Success(t *testing.T) {
 }
 
 func TestCallbacks_Simulate_Success(t *testing.T) {
+	t.Setenv("ENABLE_CALLBACK_SIMULATOR", "true")
 	db, r := setupTestApp(t,
 		&mockRisk{action: "ALLOW"},
 		&mockProvider{status: "PENDING"},
@@ -489,7 +580,7 @@ func TestCallbacks_Simulate_Success(t *testing.T) {
 func TestProcessPublicPayment_TelebirrRedirect(t *testing.T) {
 	db, router := setupTestApp(t,
 		&mockRisk{action: "ALLOW"},
-		&mockProvider{status: "REDIRECT:https://app.ethiomobilemoney.et:2121/toPayUrl?prepayId=TB-PREPAY-999"},
+		&mockProvider{status: "PENDING", redirectURL: "https://app.ethiomobilemoney.et:2121/toPayUrl?prepayId=TB-PREPAY-999"},
 		&mockLedger{status: "COMMITTED"},
 	)
 
@@ -566,26 +657,7 @@ func TestMpesaCallback_Success(t *testing.T) {
 	db.Create(p)
 
 	// 2. Safaricom sends successful stkCallback webhook
-	mpesaCallbackJSON := `{
-		"Body": {
-			"stkCallback": {
-				"MerchantRequestID": "29115-34620561-1",
-				"CheckoutRequestID": "ws_CO_191220191020363925",
-				"ResultCode": 0,
-				"ResultDesc": "The service request is processed successfully.",
-				"CallbackMetadata": {
-					"Item": [
-						{"Name": "Amount", "Value": 100.00},
-						{"Name": "MpesaReceiptNumber", "Value": "SAF7RT61SV"},
-						{"Name": "TransactionDate", "Value": 20261017152000},
-						{"Name": "PhoneNumber", "Value": 251712345678}
-					]
-				}
-			}
-		}
-	}`
-
-	req, _ := http.NewRequest("POST", "/api/v1/payments/callbacks/mpesa?payment_id="+paymentID.String(), bytes.NewBufferString(mpesaCallbackJSON))
+	req, _ := http.NewRequest("POST", "/api/v1/payments/callbacks/mpesa", bytes.NewReader(testCallback{Ref: paymentID.String(), Status: "SUCCESS", Amount: "100.00"}.json()))
 	req.Header.Set("Content-Type", "application/json")
 
 	w := httptest.NewRecorder()
@@ -630,18 +702,7 @@ func TestMpesaCallback_UserCancelled(t *testing.T) {
 	db.Create(p)
 
 	// 2. Safaricom sends user cancellation callback
-	mpesaCallbackJSON := `{
-		"Body": {
-			"stkCallback": {
-				"MerchantRequestID": "29115-34620561-1",
-				"CheckoutRequestID": "ws_CO_191220191020363925",
-				"ResultCode": 1032,
-				"ResultDesc": "Request cancelled by user"
-			}
-		}
-	}`
-
-	req, _ := http.NewRequest("POST", "/api/v1/payments/callbacks/mpesa?payment_id="+paymentID.String(), bytes.NewBufferString(mpesaCallbackJSON))
+	req, _ := http.NewRequest("POST", "/api/v1/payments/callbacks/mpesa", bytes.NewReader(testCallback{Ref: paymentID.String(), Status: "FAILED"}.json()))
 	req.Header.Set("Content-Type", "application/json")
 
 	w := httptest.NewRecorder()
@@ -709,4 +770,3 @@ func TestProcessPublicPayment_MpesaPending(t *testing.T) {
 		t.Errorf("Expected DB status %s, got %s", domain.StatePending, updated.Status)
 	}
 }
-

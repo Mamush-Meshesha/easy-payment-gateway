@@ -1,4 +1,4 @@
-import nodemailer from 'nodemailer';
+import nodemailer, { type Transporter } from 'nodemailer';
 import { logger } from '../utils/logger';
 
 export interface EmailPayload {
@@ -23,7 +23,7 @@ export class NonRetryableError extends Error {
 }
 
 export class EmailSender {
-  private transporter?: nodemailer.Transporter;
+  private transporter?: Transporter;
 
   constructor() {
     const host = process.env.SMTP_HOST;

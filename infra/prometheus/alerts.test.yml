@@ -1,0 +1,66 @@
+# promtool test rules alerts.test.yml
+rule_files: [alerts.yml]
+evaluation_interval: 1m
+
+tests:
+  - name: a healthy hour raises nothing, and TEST never does
+    interval: 1m
+    input_series:
+      - {series: 'up{job="easypay"}', values: '1x60'}
+      - {series: 'pg_up', values: '1x60'}
+      - {series: 'easypay_outbox_waiting', values: '3x60'}
+      - {series: 'easypay_outbox_oldest_seconds', values: '4x60'}
+      - {series: 'easypay_leg_p95_seconds{environment="LIVE",leg="COLLECTION",rail="mpesa",corridor="KE-ET"}', values: '90x60'}
+      - {series: 'easypay_leg_completed{environment="LIVE",leg="COLLECTION",rail="mpesa",corridor="KE-ET"}', values: '400x60'}
+      - {series: 'easypay_rail_calls{environment="LIVE",rail="mpesa",direction="COLLECT"}', values: '100x60'}
+      - {series: 'easypay_rail_failures{environment="LIVE",rail="mpesa",direction="COLLECT"}', values: '2x60'}
+      - {series: 'easypay_pool_balance{environment="TEST",country="KE",currency="KES",partner="sandbox_ke"}', values: '1x60'}
+      - {series: 'easypay_pool_minimum{environment="TEST",country="KE",currency="KES",partner="sandbox_ke"}', values: '100x60'}
+      - {series: 'easypay_returns_stuck{environment="TEST"}', values: '5x60'}
+      - {series: 'easypay_fx_rate_age_seconds{pair="USD_KES"}', values: '3600x60'}
+    promql_expr_test:
+      - {expr: 'count(ALERTS) or vector(0)', eval_time: 50m, exp_samples: [{labels: '{}', value: 0}]}
+
+  - name: slow payers page, but not for a handful of payments
+    interval: 1m
+    input_series:
+      - {series: 'easypay_leg_p95_seconds{environment="LIVE",leg="COLLECTION",rail="mpesa",corridor="KE-ET"}', values: '600x30'}
+      - {series: 'easypay_leg_completed{environment="LIVE",leg="COLLECTION",rail="mpesa",corridor="KE-ET"}', values: '50x30'}
+      - {series: 'easypay_leg_p95_seconds{environment="LIVE",leg="COLLECTION",rail="wave",corridor="SN-GH"}', values: '600x30'}
+      - {series: 'easypay_leg_completed{environment="LIVE",leg="COLLECTION",rail="wave",corridor="SN-GH"}', values: '3x30'}
+    alert_rule_test:
+      - {alertname: CollectionSlow, eval_time: 10m, exp_alerts: []}
+      - alertname: CollectionSlow
+        eval_time: 20m
+        exp_alerts:
+          - exp_labels: {severity: page, environment: LIVE, leg: COLLECTION, rail: mpesa, corridor: KE-ET}
+            exp_annotations:
+              summary: 'KE-ET: payers on mpesa wait too long (95% within 10m 0s; the target is 5 minutes)'
+              runbook: docs/operations/runbooks.md#rail-down
+
+  - name: a rail that is down, a pool below its minimum, old rates, an expired list
+    interval: 1m
+    input_series:
+      - {series: 'easypay_rail_calls{environment="LIVE",rail="mpesa",direction="PAYOUT"}', values: '40x30'}
+      - {series: 'easypay_rail_failures{environment="LIVE",rail="mpesa",direction="PAYOUT"}', values: '30x30'}
+      - {series: 'easypay_pool_balance{environment="LIVE",country="KE",currency="KES",partner="bank"}', values: '1x30'}
+      - {series: 'easypay_pool_minimum{environment="LIVE",country="KE",currency="KES",partner="bank"}', values: '100x30'}
+      - {series: 'easypay_fx_rate_age_seconds{pair="USD_KES"}', values: '220000x30'}
+      - {series: 'easypay_compliance_list_age_seconds{list="UN"}', values: '300000x30'}
+      - {series: 'easypay_compliance_list_max_age_seconds{list="UN"}', values: '259200x30'}
+    promql_expr_test:
+      - expr: 'count by (alertname) (ALERTS{alertstate="firing",severity="page"})'
+        eval_time: 10m
+        exp_samples:
+          - {labels: '{alertname="RailDown"}', value: 1}
+          - {labels: '{alertname="PoolLow"}', value: 1}
+          - {labels: '{alertname="RateAboutToStop"}', value: 1}
+          - {labels: '{alertname="ListExpired"}', value: 1}
+          - {labels: '{alertname="NotMeasuring"}', value: 1}
+
+  - name: silence is an alert too
+    interval: 1m
+    input_series:
+      - {series: 'up{job="easypay"}', values: '0x30'}
+    promql_expr_test:
+      - {expr: 'count(ALERTS{alertname="NotMeasuring",alertstate="firing"}) > bool 0', eval_time: 10m, exp_samples: [{labels: '{}', value: 1}]}

@@ -1,0 +1,355 @@
+{
+  "provider": "mpesa",
+  "scheme": "mpesa_et",
+  "country": "ET",
+  "currency": "ETB",
+  "config": {
+    "PROVIDERS_ENABLED": "mpesa",
+    "MPESA_BASE_URL": "{{base}}",
+    "MPESA_CONSUMER_KEY": "kit",
+    "MPESA_CONSUMER_SECRET": "kit",
+    "MPESA_PASS_KEY": "kit",
+    "MPESA_SHORT_CODE": "174379",
+    "MPESA_CALLBACK_URL": "https://gateway.example/api/v1/payments/callbacks/mpesa",
+    "CALLBACK_TOKEN_SECRET": "kit",
+    "MPESA_INITIATOR_NAME": "kit",
+    "MPESA_SECURITY_CREDENTIAL": "kit",
+    "MPESA_RESULT_URL": "https://gateway.example/api/v1/providers/callbacks/mpesa/result",
+    "MPESA_TIMEOUT_URL": "https://gateway.example/api/v1/providers/callbacks/mpesa/timeout"
+  },
+  "common": [
+    {
+      "path": "/oauth/v1/generate",
+      "status": 200,
+      "body": {
+        "access_token": "tok",
+        "expires_in": "3599"
+      }
+    }
+  ],
+  "cases": {
+    "collect_success": {
+      "recordedAt": "",
+      "amount": 10000,
+      "msisdn": "0712345678",
+      "http": [
+        {
+          "path": "/mpesa/stkpush/v1/processrequest",
+          "status": 200,
+          "money": true,
+          "expect": [
+            "\"Amount\":100,",
+            "\"PartyA\":\"251712345678\""
+          ],
+          "body": {
+            "MerchantRequestID": "29115-1",
+            "CheckoutRequestID": "ws_CO_1",
+            "ResponseCode": "0",
+            "ResponseDescription": "Success. Request accepted for processing"
+          }
+        }
+      ],
+      "callback": {
+        "sign": "REQUEST_URL",
+        "urlField": "CallBackURL",
+        "paidAmount": "100.00",
+        "body": {
+          "Body": {
+            "stkCallback": {
+              "MerchantRequestID": "29115-1",
+              "CheckoutRequestID": "ws_CO_1",
+              "ResultCode": 0,
+              "ResultDesc": "The service request is processed successfully.",
+              "CallbackMetadata": {
+                "Item": [
+                  {
+                    "Name": "Amount",
+                    "Value": 100.00
+                  },
+                  {
+                    "Name": "MpesaReceiptNumber",
+                    "Value": "SAF7RT61SV"
+                  },
+                  {
+                    "Name": "PhoneNumber",
+                    "Value": 251712345678
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "collect_declined": {
+      "recordedAt": "",
+      "amount": 10000,
+      "msisdn": "0712345678",
+      "http": [
+        {
+          "path": "/mpesa/stkpush/v1/processrequest",
+          "status": 200,
+          "money": true,
+          "expect": [],
+          "body": {
+            "MerchantRequestID": "29115-1",
+            "CheckoutRequestID": "ws_CO_1",
+            "ResponseCode": "0",
+            "ResponseDescription": "Success. Request accepted for processing"
+          }
+        }
+      ],
+      "callback": {
+        "sign": "REQUEST_URL",
+        "urlField": "CallBackURL",
+        "body": {
+          "Body": {
+            "stkCallback": {
+              "MerchantRequestID": "29115-1",
+              "CheckoutRequestID": "ws_CO_1",
+              "ResultCode": 1032,
+              "ResultDesc": "Request cancelled by user"
+            }
+          }
+        }
+      }
+    },
+    "collect_insufficient_funds": {
+      "recordedAt": "",
+      "amount": 10000,
+      "msisdn": "0712345678",
+      "http": [
+        {
+          "path": "/mpesa/stkpush/v1/processrequest",
+          "status": 200,
+          "money": true,
+          "expect": [],
+          "body": {
+            "MerchantRequestID": "29115-1",
+            "CheckoutRequestID": "ws_CO_1",
+            "ResponseCode": "0",
+            "ResponseDescription": "Success. Request accepted for processing"
+          }
+        }
+      ],
+      "callback": {
+        "sign": "REQUEST_URL",
+        "urlField": "CallBackURL",
+        "body": {
+          "Body": {
+            "stkCallback": {
+              "MerchantRequestID": "29115-1",
+              "CheckoutRequestID": "ws_CO_1",
+              "ResultCode": 1,
+              "ResultDesc": "The balance is insufficient for the transaction."
+            }
+          }
+        }
+      }
+    },
+    "collect_rejected": {
+      "recordedAt": "",
+      "amount": 10000,
+      "msisdn": "0712345678",
+      "http": [
+        {
+          "path": "/mpesa/stkpush/v1/processrequest",
+          "status": 400,
+          "money": true,
+          "expect": [],
+          "body": {
+            "requestId": "1",
+            "errorCode": "400.002.02",
+            "errorMessage": "Bad Request - Invalid PhoneNumber"
+          }
+        }
+      ]
+    },
+    "query_success": {
+      "recordedAt": "",
+      "amount": 10000,
+      "msisdn": "0712345678",
+      "http": [
+        {
+          "path": "/mpesa/stkpushquery/v1/query",
+          "status": 200,
+          "body": {
+            "ResponseCode": "0",
+            "ResultCode": "0",
+            "ResultDesc": "The service request is processed successfully."
+          }
+        }
+      ]
+    },
+    "query_declined": {
+      "recordedAt": "",
+      "amount": 10000,
+      "msisdn": "0712345678",
+      "http": [
+        {
+          "path": "/mpesa/stkpushquery/v1/query",
+          "status": 200,
+          "body": {
+            "ResponseCode": "0",
+            "ResultCode": "1032",
+            "ResultDesc": "Request cancelled by user"
+          }
+        }
+      ]
+    },
+    "payout_success": {
+      "recordedAt": "",
+      "amount": 10000,
+      "msisdn": "0712345678",
+      "http": [
+        {
+          "path": "/mpesa/b2c/v1/paymentrequest",
+          "status": 200,
+          "money": true,
+          "expect": [
+            "\"Amount\":100,",
+            "\"PartyB\":\"251712345678\""
+          ],
+          "body": {
+            "ConversationID": "AG_1",
+            "OriginatorConversationID": "1-1",
+            "ResponseCode": "0",
+            "ResponseDescription": "Accept the service request successfully."
+          }
+        }
+      ],
+      "result": {
+        "Result": {
+          "ResultType": 0,
+          "ResultCode": 0,
+          "ResultDesc": "The service request is processed successfully.",
+          "OriginatorConversationID": "1-1",
+          "ConversationID": "AG_1",
+          "TransactionID": "SAF8AA11BB"
+        }
+      }
+    },
+    "payout_declined": {
+      "recordedAt": "",
+      "amount": 10000,
+      "msisdn": "0712345678",
+      "http": [
+        {
+          "path": "/mpesa/b2c/v1/paymentrequest",
+          "status": 200,
+          "money": true,
+          "expect": [],
+          "body": {
+            "ConversationID": "AG_1",
+            "OriginatorConversationID": "1-1",
+            "ResponseCode": "0",
+            "ResponseDescription": "Accept the service request successfully."
+          }
+        }
+      ],
+      "result": {
+        "Result": {
+          "ResultType": 0,
+          "ResultCode": 2001,
+          "ResultDesc": "The initiator information is invalid.",
+          "OriginatorConversationID": "1-1",
+          "ConversationID": "AG_1",
+          "TransactionID": ""
+        }
+      }
+    },
+    "payout_insufficient_funds": {
+      "recordedAt": "",
+      "amount": 10000,
+      "msisdn": "0712345678",
+      "http": [
+        {
+          "path": "/mpesa/b2c/v1/paymentrequest",
+          "status": 200,
+          "money": true,
+          "expect": [],
+          "body": {
+            "ConversationID": "AG_1",
+            "OriginatorConversationID": "1-1",
+            "ResponseCode": "0",
+            "ResponseDescription": "Accept the service request successfully."
+          }
+        }
+      ],
+      "result": {
+        "Result": {
+          "ResultType": 0,
+          "ResultCode": 1,
+          "ResultDesc": "The balance is insufficient for the transaction.",
+          "OriginatorConversationID": "1-1",
+          "ConversationID": "AG_1",
+          "TransactionID": ""
+        }
+      }
+    },
+    "refund_full": {
+      "recordedAt": "",
+      "amount": 10000,
+      "msisdn": "0712345678",
+      "http": [
+        {
+          "path": "/mpesa/reversal/v1/request",
+          "status": 200,
+          "money": true,
+          "expect": [
+            "\"Amount\":100,",
+            "\"TransactionID\":\"ORIGINAL-1\""
+          ],
+          "body": {
+            "ConversationID": "AG_1",
+            "OriginatorConversationID": "1-1",
+            "ResponseCode": "0",
+            "ResponseDescription": "Accept the service request successfully."
+          }
+        }
+      ],
+      "result": {
+        "Result": {
+          "ResultType": 0,
+          "ResultCode": 0,
+          "ResultDesc": "The service request is processed successfully.",
+          "OriginatorConversationID": "1-1",
+          "ConversationID": "AG_1",
+          "TransactionID": "SAF9CC22DD"
+        }
+      }
+    },
+    "refund_partial": {
+      "recordedAt": "",
+      "amount": 4000,
+      "msisdn": "0712345678",
+      "http": [
+        {
+          "path": "/mpesa/reversal/v1/request",
+          "status": 200,
+          "money": true,
+          "expect": [
+            "\"Amount\":40,",
+            "\"TransactionID\":\"ORIGINAL-1\""
+          ],
+          "body": {
+            "ConversationID": "AG_1",
+            "OriginatorConversationID": "1-1",
+            "ResponseCode": "0",
+            "ResponseDescription": "Accept the service request successfully."
+          }
+        }
+      ],
+      "result": {
+        "Result": {
+          "ResultType": 0,
+          "ResultCode": 0,
+          "ResultDesc": "The service request is processed successfully.",
+          "OriginatorConversationID": "1-1",
+          "ConversationID": "AG_1",
+          "TransactionID": "SAF9CC22EE"
+        }
+      }
+    }
+  }
+}

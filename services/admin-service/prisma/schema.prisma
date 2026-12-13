@@ -18,3 +18,20 @@ model PaymentProvider {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 }
+
+/// A change to money or prices that one administrator asks for and another decides.
+model Approval {
+  id          String    @id @db.Uuid
+  kind        String // FX_TRADE, POSITION_LIMIT, FX_RATE, PAYABLE_PAYMENT or RETURN_PAID
+  environment String? // TEST or LIVE; null when it counts for both
+  payload     Json // the request as it is sent once approved
+  status      String    @default("PENDING") // PENDING, APPLYING, APPROVED, REJECTED or FAILED
+  requestedBy String
+  requestedAt DateTime  @default(now())
+  expiresAt   DateTime
+  decidedBy   String?
+  decidedAt   DateTime?
+  note        String? // why it was rejected, or why it could not be applied
+
+  @@index([status, requestedAt])
+}

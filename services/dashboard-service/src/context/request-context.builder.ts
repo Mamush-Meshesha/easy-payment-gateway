@@ -9,7 +9,8 @@
  *
  * BOUNDARIES:
  *   - MUST NOT query other service databases directly
- *   - MUST NOT trust merchant_id from HTTP headers or query parameters
+ *   - MUST NOT trust merchant_id from HTTP headers or query parameters unless
+ *     the verified JWT grants a role for it (see context/tenant.ts)
  *   - Tenant isolation is a dual responsibility: this service builds the context,
  *     downstream services enforce it via RequireMerchant()
  */
@@ -25,9 +26,9 @@ import { JwtPayload } from '@payment-gateway/shared-auth';
 export function buildRequestContext(
   user: JwtPayload,
   environment: string,
+  merchantId: string,
   callerService: string = 'dashboard-service'
 ): grpc.Metadata {
-  const merchantId = user.roles.find(r => r.merchantId)?.merchantId || '';
 
   const ctx: RequestContext = {
     subjectId: user.userId,

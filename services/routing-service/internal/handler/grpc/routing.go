@@ -13,12 +13,14 @@ import (
 
 type RoutingGrpcServer struct {
 	pb.UnimplementedRoutingServiceServer
-	engine *engine.RoutingEngine
+	engine    *engine.RoutingEngine
+	corridors *engine.CorridorStore // nil: corridor RPCs answer Unavailable
 }
 
-func NewRoutingGrpcServer() *RoutingGrpcServer {
+func NewRoutingGrpcServer(corridors *engine.CorridorStore) *RoutingGrpcServer {
 	return &RoutingGrpcServer{
-		engine: engine.NewRoutingEngine(),
+		engine:    engine.NewRoutingEngine(),
+		corridors: corridors,
 	}
 }
 
@@ -44,4 +46,3 @@ func (s *RoutingGrpcServer) DetermineRoute(ctx context.Context, req *pb.Determin
 		EstimatedFee: route.EstimatedFee,
 	}, nil
 }
-

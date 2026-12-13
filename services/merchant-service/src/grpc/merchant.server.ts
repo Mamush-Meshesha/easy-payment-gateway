@@ -1,25 +1,36 @@
 import * as grpc from '@grpc/grpc-js';
 import path from 'path';
-import fs from 'fs';
 import { MerchantServiceService, MerchantServiceServer } from '@payment-gateway/protobuf/dist/generated/merchant';
 import { logger } from '../utils/logger';
-import { applyAuthInterceptor, createServerCredentials } from 'ts-grpc-auth';
+import { applyAuthInterceptor, createServerCredentials, insecureGrpcAllowed, pemAvailable } from 'ts-grpc-auth';
 import { ValidateApiKeyRequest, ValidateApiKeyResponse, GetMerchantConfigRequest, GetMerchantConfigResponse, GetWebhookConfigRequest, GetWebhookConfigResponse, GetPayoutDestinationRequest, GetPayoutDestinationResponse, ListMerchantsRequest, ListMerchantsResponse, SuspendMerchantRequest, SuspendMerchantResponse, UpdateMerchantLimitRequest, UpdateMerchantLimitResponse } from '@payment-gateway/protobuf/dist/generated/merchant';
 import { prisma } from '../dal/prisma';
+import { PayoutDestinationService } from '../services/payout-destination.service';
+import { enabledMethodCodes } from '../services/payment-methods';
+import { KYC_STATUS, ValidationError, kycTier } from '../services/kyc.service';
+import { countryCode } from '../services/kyc-requirements';
+import { MerchantAdminService } from '../services/merchant-admin.service';
+import { ConflictError, NotFoundError } from '../services/errors';
 
 // The Authorization Matrix Policy
 const S2S_POLICY: Record<string, string[]> = {
-  '/merchant.MerchantService/ValidateApiKey': ['payment-service'],
+  '/merchant.MerchantService/ValidateApiKey': ['payment-service', 'settlement-service'],
   '/merchant.MerchantService/GetMerchantConfig': ['payment-service'],
-  '/merchant.MerchantService/GetMerchant': ['payment-service', 'admin-service'],
+  '/merchant.MerchantService/GetMerchant': ['payment-service', 'admin-service', 'auth-service', 'settlement-service', 'compliance-service'], // auth-service: merchant names for the login workspace list; settlement-service: country for statement VAT
   '/merchant.MerchantService/GetWebhookConfig': ['webhook-service'],
-  '/merchant.MerchantService/GetPayoutDestination': ['settlement-service'],
-  '/merchant.MerchantService/ListMerchants': ['admin-service'],
-  '/merchant.MerchantService/SuspendMerchant': ['admin-service'],
+  '/merchant.MerchantService/GetPayoutDestination': ['settlement-service', 'compliance-service'],
+  '/merchant.MerchantService/ListMerchants': ['admin-service', 'compliance-service'],
+  '/merchant.MerchantService/SuspendMerchant': ['admin-service', 'compliance-service'],
   '/merchant.MerchantService/ApproveMerchant': ['admin-service'],
   '/merchant.MerchantService/UpdateMerchantLimit': ['admin-service'],
   '/merchant.MerchantService/ProvisionMerchant': ['auth-service'],
 };
+
+/** Who stands for the business, for screening. */
+const representative = (p: { representativeName: string | null; representativeDob: string | null } | null) => ({
+  representativeName: p?.representativeName ?? '',
+  representativeBirthDate: p?.representativeDob ?? '',
+});
 
 function authPolicy(identity: { environment: string; serviceName: string }, fullMethod: string): boolean {
   const allowed = S2S_POLICY[fullMethod];
@@ -61,7 +72,8 @@ const merchantServiceHandler: MerchantServiceServer = {
     try {
       const merchantId = call.request.merchantId;
       const merchant = await prisma.merchant.findUnique({
-        where: { id: merchantId }
+        where: { id: merchantId },
+        include: { kycProfile: { select: { status: true, tier: true, taxId: true, representativeName: true, representativeDob: true } } }
       });
       if (!merchant) {
         callback({ code: grpc.status.NOT_FOUND, message: 'Merchant not found' }, null);
@@ -70,7 +82,15 @@ const merchantServiceHandler: MerchantServiceServer = {
       callback(null, { 
         id: merchant.id, 
         legalName: merchant.legalName, 
-        status: merchant.status 
+        status: merchant.status,
+        displayName: merchant.displayName,
+        liveEnabled: merchant.kycProfile?.status === KYC_STATUS.VERIFIED,
+        kycTier: kycTier(merchant.kycProfile),
+        // ISO alpha-2; stored values may be alpha-3. Empty when unknown.
+        country: countryCode(merchant.country) ?? '',
+        taxId: merchant.kycProfile?.taxId ?? '',
+        defaultCurrency: merchant.defaultCurrency,
+        ...representative(merchant.kycProfile),
       });
     } catch (error) {
       callback({ code: grpc.status.INTERNAL, message: 'Internal error' }, null);
@@ -85,10 +105,12 @@ const merchantServiceHandler: MerchantServiceServer = {
 
       const apiKey = await prisma.apiKey.findUnique({
         where: { keyHash },
-        include: { merchant: true }
+        include: { merchant: { include: { kycProfile: { select: { status: true } } } } }
       });
 
-      if (apiKey && apiKey.status === 'ACTIVE' && apiKey.merchant.status === 'ACTIVE') {
+      // A LIVE key only works for a verified business (fail closed).
+      const liveAllowed = apiKey?.environment.toUpperCase() !== 'LIVE' || apiKey.merchant.kycProfile?.status === KYC_STATUS.VERIFIED;
+      if (apiKey && apiKey.status === 'ACTIVE' && apiKey.merchant.status === 'ACTIVE' && liveAllowed) {
         callback(null, { 
           isValid: true, 
           merchantId: apiKey.merchantId, 
@@ -117,9 +139,7 @@ const merchantServiceHandler: MerchantServiceServer = {
       }
 
       const feeRouting = merchant.preferences?.transactionFeePayer || 'MERCHANT';
-      const enabledMethods = merchant.paymentMethods
-        .filter(pm => pm.isEnabled)
-        .map(pm => pm.methodCode);
+      const enabledMethods = enabledMethodCodes(merchant.paymentMethods);
       const version = merchant.preferences?.version || 1;
 
       callback(null, { 
@@ -162,9 +182,14 @@ const merchantServiceHandler: MerchantServiceServer = {
 
   getPayoutDestination: applyAuthInterceptor<GetPayoutDestinationRequest, GetPayoutDestinationResponse>(async (call: any, callback: any) => {
     try {
-      const merchantId = call.request.merchantId;
-      // Simulating DB fetch - ideally this would be added to the prisma schema
-      callback(null, { destinationToken: 'tok_default123', destinationBank: 'BANK_OF_TEST', providerId: 'default' });
+      const dest = await PayoutDestinationService.get(call.request.merchantId, call.request.currency);
+      if (!dest) {
+        return callback({ code: grpc.status.NOT_FOUND, message: 'no payout destination for this currency' }, null);
+      }
+      callback(null, {
+        destinationToken: dest.accountRef, destinationBank: dest.bankCode || '', providerId: dest.providerCode,
+        method: dest.method, country: dest.country, accountName: dest.accountName || '',
+      });
     } catch (error) {
       callback({ code: grpc.status.INTERNAL, message: 'Internal error' }, null);
     }
@@ -177,7 +202,8 @@ const merchantServiceHandler: MerchantServiceServer = {
       const merchants = await prisma.merchant.findMany({
         take: limit,
         skip: offset,
-        orderBy: { createdAt: 'desc' }
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], // pages never overlap
+        include: { kycProfile: { select: { representativeName: true, representativeDob: true } } }
       });
       const total = await prisma.merchant.count();
       
@@ -186,7 +212,10 @@ const merchantServiceHandler: MerchantServiceServer = {
           id: m.id,
           legalName: m.legalName,
           status: m.status,
-          createdAt: m.createdAt.toISOString()
+          createdAt: m.createdAt.toISOString(),
+          displayName: m.displayName,
+          country: countryCode(m.country) ?? '',
+          ...representative(m.kycProfile),
         })),
         total
       };
@@ -196,73 +225,13 @@ const merchantServiceHandler: MerchantServiceServer = {
     }
   }, authPolicy, '/merchant.MerchantService/ListMerchants'),
 
+  // Same path as the admin HTTP routes: reason recorded, event published, transition checked.
   suspendMerchant: applyAuthInterceptor<SuspendMerchantRequest, SuspendMerchantResponse>(async (call: any, callback: any) => {
-    try {
-      const { merchantId, reason } = call.request;
-      const merchant = await prisma.merchant.findUnique({ where: { id: merchantId } });
-      if (!merchant) {
-        callback({ code: grpc.status.NOT_FOUND, message: 'Merchant not found' }, null);
-        return;
-      }
-      
-      await prisma.$transaction(async (tx) => {
-        await tx.merchant.update({
-          where: { id: merchantId },
-          data: { status: 'SUSPENDED' }
-        });
-        
-        const event = {
-          eventId: require('crypto').randomUUID(),
-          eventType: 'merchant.status.changed',
-          eventVersion: 1,
-          occurredAt: new Date().toISOString(),
-          producer: 'merchant-service',
-          correlationId: call.request.correlationId || require('crypto').randomUUID(),
-          payload: {
-            merchantId: merchantId,
-            previousStatus: merchant.status,
-            newStatus: 'SUSPENDED',
-            changedAt: new Date().toISOString(),
-            reason: reason || 'Compliance Suspension'
-          }
-        };
-
-        await tx.outboxEvent.create({
-          data: {
-            aggregateType: 'merchant',
-            aggregateId: merchantId,
-            eventType: 'merchant.status.changed',
-            payload: event
-          }
-        });
-      });
-      
-      logger.info('Merchant suspended', { merchantId, reason });
-      callback(null, { success: true, status: 'SUSPENDED' });
-    } catch (error) {
-      callback({ code: grpc.status.INTERNAL, message: 'Internal error' }, null);
-    }
+    await grpcStatusChange(call, callback, 'SUSPENDED', call.request.reason);
   }, authPolicy, '/merchant.MerchantService/SuspendMerchant'),
 
   approveMerchant: applyAuthInterceptor<any, any>(async (call: any, callback: any) => {
-    try {
-      const { merchantId } = call.request;
-      const merchant = await prisma.merchant.findUnique({ where: { id: merchantId } });
-      if (!merchant) {
-        callback({ code: grpc.status.NOT_FOUND, message: 'Merchant not found' }, null);
-        return;
-      }
-      
-      await prisma.merchant.update({
-        where: { id: merchantId },
-        data: { status: 'ACTIVE' }
-      });
-      
-      logger.info('Merchant approved', { merchantId });
-      callback(null, { success: true, status: 'ACTIVE' });
-    } catch (error) {
-      callback({ code: grpc.status.INTERNAL, message: 'Internal error' }, null);
-    }
+    await grpcStatusChange(call, callback, 'ACTIVE', 'Approved through the admin API');
   }, authPolicy, '/merchant.MerchantService/ApproveMerchant'),
 
   updateMerchantLimit: applyAuthInterceptor<UpdateMerchantLimitRequest, UpdateMerchantLimitResponse>(async (call: any, callback: any) => {
@@ -283,6 +252,19 @@ const merchantServiceHandler: MerchantServiceServer = {
   }, authPolicy, '/merchant.MerchantService/UpdateMerchantLimit')
 };
 
+async function grpcStatusChange(call: any, callback: any, to: string, reason: string) {
+  try {
+    const caller = call.metadata?.get?.('x-caller-service')?.[0] ?? 'grpc';
+    const m = await MerchantAdminService.changeStatus(call.request.merchantId, to, reason, String(caller));
+    callback(null, { success: true, status: m.status });
+  } catch (err: any) {
+    if (err instanceof NotFoundError) return callback({ code: grpc.status.NOT_FOUND, message: err.message }, null);
+    if (err instanceof ConflictError) return callback({ code: grpc.status.FAILED_PRECONDITION, message: err.message }, null);
+    if (err instanceof ValidationError) return callback({ code: grpc.status.INVALID_ARGUMENT, message: err.message }, null);
+    callback({ code: grpc.status.INTERNAL, message: 'Internal error' }, null);
+  }
+}
+
 export function startGrpcServer() {
   const server = new grpc.Server();
 
@@ -294,18 +276,16 @@ export function startGrpcServer() {
   const certPath = process.env.MTLS_SERVER_CERT || path.join(certDir, 'merchant-service.crt');
   const keyPath = process.env.MTLS_SERVER_KEY || path.join(certDir, 'merchant-service.key');
 
+  // mTLS is mandatory; plaintext only with ALLOW_INSECURE_GRPC outside staging/production.
   let credentials;
-  try {
-    if (fs.existsSync(caPath) && fs.existsSync(certPath) && fs.existsSync(keyPath)) {
-      credentials = createServerCredentials(caPath, certPath, keyPath);
-      logger.info('Starting gRPC server with strict mTLS enabled.');
-    } else {
-      logger.warn('mTLS certs not found, starting gRPC server with insecure credentials.');
-      credentials = grpc.ServerCredentials.createInsecure();
-    }
-  } catch (err: any) {
-    logger.warn('Failed to load mTLS certificates, fallback to insecure: ' + err.message);
+  if (pemAvailable(caPath) && pemAvailable(certPath) && pemAvailable(keyPath)) {
+    credentials = createServerCredentials(caPath, certPath, keyPath);
+    logger.info('Starting gRPC server with strict mTLS enabled.');
+  } else if (insecureGrpcAllowed()) {
+    logger.warn('mTLS certs not found; ALLOW_INSECURE_GRPC set, starting plaintext gRPC (development only).');
     credentials = grpc.ServerCredentials.createInsecure();
+  } else {
+    throw new Error('gRPC mTLS certificates not found (MTLS_CA_CERT, MTLS_SERVER_CERT, MTLS_SERVER_KEY or CERT_DIR)');
   }
 
   const port = process.env.GRPC_PORT || '50052';

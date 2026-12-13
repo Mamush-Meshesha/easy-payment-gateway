@@ -20,6 +20,9 @@ const _ = grpc.SupportPackageIsVersion9
 
 const (
 	PaymentWriteService_ExecutePayment_FullMethodName = "/payment_write.PaymentWriteService/ExecutePayment"
+	PaymentWriteService_RefundPayment_FullMethodName  = "/payment_write.PaymentWriteService/RefundPayment"
+	PaymentWriteService_QuoteRefund_FullMethodName    = "/payment_write.PaymentWriteService/QuoteRefund"
+	PaymentWriteService_ResolveReturn_FullMethodName  = "/payment_write.PaymentWriteService/ResolveReturn"
 )
 
 // PaymentWriteServiceClient is the client API for PaymentWriteService service.
@@ -27,6 +30,15 @@ const (
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type PaymentWriteServiceClient interface {
 	ExecutePayment(ctx context.Context, in *ExecutePaymentRequest, opts ...grpc.CallOption) (*ExecutePaymentResponse, error)
+	// Refund for a merchant user signed in to the dashboard. The merchant and
+	// environment come from the verified RequestContext, never from the caller.
+	RefundPayment(ctx context.Context, in *RefundPaymentRequest, opts ...grpc.CallOption) (*RefundPaymentResponse, error)
+	// What a refund would cost the merchant now; nothing moves. Same scope as RefundPayment.
+	QuoteRefund(ctx context.Context, in *QuoteRefundRequest, opts ...grpc.CallOption) (*QuoteRefundResponse, error)
+	// Goes on with a return to the payer that every refund was refused for. Super
+	// admins only; the environment comes from the RequestContext.
+	// FAILED_PRECONDITION: the payment has no failed return.
+	ResolveReturn(ctx context.Context, in *ResolveReturnRequest, opts ...grpc.CallOption) (*ResolveReturnResponse, error)
 }
 
 type paymentWriteServiceClient struct {
@@ -47,11 +59,50 @@ func (c *paymentWriteServiceClient) ExecutePayment(ctx context.Context, in *Exec
 	return out, nil
 }
 
+func (c *paymentWriteServiceClient) RefundPayment(ctx context.Context, in *RefundPaymentRequest, opts ...grpc.CallOption) (*RefundPaymentResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RefundPaymentResponse)
+	err := c.cc.Invoke(ctx, PaymentWriteService_RefundPayment_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *paymentWriteServiceClient) QuoteRefund(ctx context.Context, in *QuoteRefundRequest, opts ...grpc.CallOption) (*QuoteRefundResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(QuoteRefundResponse)
+	err := c.cc.Invoke(ctx, PaymentWriteService_QuoteRefund_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *paymentWriteServiceClient) ResolveReturn(ctx context.Context, in *ResolveReturnRequest, opts ...grpc.CallOption) (*ResolveReturnResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ResolveReturnResponse)
+	err := c.cc.Invoke(ctx, PaymentWriteService_ResolveReturn_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // PaymentWriteServiceServer is the server API for PaymentWriteService service.
 // All implementations must embed UnimplementedPaymentWriteServiceServer
 // for forward compatibility.
 type PaymentWriteServiceServer interface {
 	ExecutePayment(context.Context, *ExecutePaymentRequest) (*ExecutePaymentResponse, error)
+	// Refund for a merchant user signed in to the dashboard. The merchant and
+	// environment come from the verified RequestContext, never from the caller.
+	RefundPayment(context.Context, *RefundPaymentRequest) (*RefundPaymentResponse, error)
+	// What a refund would cost the merchant now; nothing moves. Same scope as RefundPayment.
+	QuoteRefund(context.Context, *QuoteRefundRequest) (*QuoteRefundResponse, error)
+	// Goes on with a return to the payer that every refund was refused for. Super
+	// admins only; the environment comes from the RequestContext.
+	// FAILED_PRECONDITION: the payment has no failed return.
+	ResolveReturn(context.Context, *ResolveReturnRequest) (*ResolveReturnResponse, error)
 	mustEmbedUnimplementedPaymentWriteServiceServer()
 }
 
@@ -64,6 +115,15 @@ type UnimplementedPaymentWriteServiceServer struct{}
 
 func (UnimplementedPaymentWriteServiceServer) ExecutePayment(context.Context, *ExecutePaymentRequest) (*ExecutePaymentResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ExecutePayment not implemented")
+}
+func (UnimplementedPaymentWriteServiceServer) RefundPayment(context.Context, *RefundPaymentRequest) (*RefundPaymentResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method RefundPayment not implemented")
+}
+func (UnimplementedPaymentWriteServiceServer) QuoteRefund(context.Context, *QuoteRefundRequest) (*QuoteRefundResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method QuoteRefund not implemented")
+}
+func (UnimplementedPaymentWriteServiceServer) ResolveReturn(context.Context, *ResolveReturnRequest) (*ResolveReturnResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ResolveReturn not implemented")
 }
 func (UnimplementedPaymentWriteServiceServer) mustEmbedUnimplementedPaymentWriteServiceServer() {}
 func (UnimplementedPaymentWriteServiceServer) testEmbeddedByValue()                             {}
@@ -104,6 +164,60 @@ func _PaymentWriteService_ExecutePayment_Handler(srv interface{}, ctx context.Co
 	return interceptor(ctx, in, info, handler)
 }
 
+func _PaymentWriteService_RefundPayment_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RefundPaymentRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PaymentWriteServiceServer).RefundPayment(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PaymentWriteService_RefundPayment_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PaymentWriteServiceServer).RefundPayment(ctx, req.(*RefundPaymentRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PaymentWriteService_QuoteRefund_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QuoteRefundRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PaymentWriteServiceServer).QuoteRefund(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PaymentWriteService_QuoteRefund_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PaymentWriteServiceServer).QuoteRefund(ctx, req.(*QuoteRefundRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PaymentWriteService_ResolveReturn_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ResolveReturnRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PaymentWriteServiceServer).ResolveReturn(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PaymentWriteService_ResolveReturn_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PaymentWriteServiceServer).ResolveReturn(ctx, req.(*ResolveReturnRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // PaymentWriteService_ServiceDesc is the grpc.ServiceDesc for PaymentWriteService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -114,6 +228,18 @@ var PaymentWriteService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ExecutePayment",
 			Handler:    _PaymentWriteService_ExecutePayment_Handler,
+		},
+		{
+			MethodName: "RefundPayment",
+			Handler:    _PaymentWriteService_RefundPayment_Handler,
+		},
+		{
+			MethodName: "QuoteRefund",
+			Handler:    _PaymentWriteService_QuoteRefund_Handler,
+		},
+		{
+			MethodName: "ResolveReturn",
+			Handler:    _PaymentWriteService_ResolveReturn_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

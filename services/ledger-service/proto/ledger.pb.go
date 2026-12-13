@@ -21,6 +21,55 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type RecordReturnRequest_Step int32
+
+const (
+	RecordReturnRequest_STEP_UNSPECIFIED RecordReturnRequest_Step = 0
+	RecordReturnRequest_OWED             RecordReturnRequest_Step = 1 // take the credit back from the merchant; the platform owes the payer the full amount
+	RecordReturnRequest_PAID             RecordReturnRequest_Step = 2 // the provider returned the money to the payer
+)
+
+// Enum value maps for RecordReturnRequest_Step.
+var (
+	RecordReturnRequest_Step_name = map[int32]string{
+		0: "STEP_UNSPECIFIED",
+		1: "OWED",
+		2: "PAID",
+	}
+	RecordReturnRequest_Step_value = map[string]int32{
+		"STEP_UNSPECIFIED": 0,
+		"OWED":             1,
+		"PAID":             2,
+	}
+)
+
+func (x RecordReturnRequest_Step) Enum() *RecordReturnRequest_Step {
+	p := new(RecordReturnRequest_Step)
+	*p = x
+	return p
+}
+
+func (x RecordReturnRequest_Step) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (RecordReturnRequest_Step) Descriptor() protoreflect.EnumDescriptor {
+	return file_ledger_proto_enumTypes[0].Descriptor()
+}
+
+func (RecordReturnRequest_Step) Type() protoreflect.EnumType {
+	return &file_ledger_proto_enumTypes[0]
+}
+
+func (x RecordReturnRequest_Step) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use RecordReturnRequest_Step.Descriptor instead.
+func (RecordReturnRequest_Step) EnumDescriptor() ([]byte, []int) {
+	return file_ledger_proto_rawDescGZIP(), []int{14, 0}
+}
+
 type RecordJournalEntryRequest struct {
 	state                 protoimpl.MessageState `protogen:"open.v1"`
 	ReferenceType         string                 `protobuf:"bytes,1,opt,name=reference_type,json=referenceType,proto3" json:"reference_type,omitempty"`
@@ -114,10 +163,18 @@ func (x *RecordJournalEntryRequest) GetEnvironment() string {
 }
 
 type JournalLineRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	AccountId     string                 `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
-	Direction     string                 `protobuf:"bytes,2,opt,name=direction,proto3" json:"direction,omitempty"` // "DEBIT" or "CREDIT"
-	Amount        int64                  `protobuf:"varint,3,opt,name=amount,proto3" json:"amount,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	AccountId string                 `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	Direction string                 `protobuf:"bytes,2,opt,name=direction,proto3" json:"direction,omitempty"` // "DEBIT" or "CREDIT"
+	Amount    int64                  `protobuf:"varint,3,opt,name=amount,proto3" json:"amount,omitempty"`
+	// Instead of account_id: a platform account group (PROVIDER_RECEIVABLE,
+	// PLATFORM_REVENUE, DISPUTE_HOLD, FX_POSITION, PAYER_RETURN_PAYABLE), resolved to the system
+	// account for the entry's currency and environment.
+	AccountGroup string `protobuf:"bytes,4,opt,name=account_group,json=accountGroup,proto3" json:"account_group,omitempty"`
+	NoOverdraft  bool   `protobuf:"varint,5,opt,name=no_overdraft,json=noOverdraft,proto3" json:"no_overdraft,omitempty"` // refuse the entry if the account holds less than amount
+	// For REVENUE_SHARE_PAYABLE and TAX_PAYABLE, which have one account per
+	// holder: the party (e.g. LICENSEE) or the country (e.g. ET).
+	Holder        string `protobuf:"bytes,6,opt,name=holder,proto3" json:"holder,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -173,18 +230,886 @@ func (x *JournalLineRequest) GetAmount() int64 {
 	return 0
 }
 
-type RecordJournalEntryResponse struct {
+func (x *JournalLineRequest) GetAccountGroup() string {
+	if x != nil {
+		return x.AccountGroup
+	}
+	return ""
+}
+
+func (x *JournalLineRequest) GetNoOverdraft() bool {
+	if x != nil {
+		return x.NoOverdraft
+	}
+	return false
+}
+
+func (x *JournalLineRequest) GetHolder() string {
+	if x != nil {
+		return x.Holder
+	}
+	return ""
+}
+
+type RecordCrossBorderEntryRequest struct {
+	state                 protoimpl.MessageState `protogen:"open.v1"`
+	PaymentId             string                 `protobuf:"bytes,1,opt,name=payment_id,json=paymentId,proto3" json:"payment_id,omitempty"`
+	MerchantId            string                 `protobuf:"bytes,2,opt,name=merchant_id,json=merchantId,proto3" json:"merchant_id,omitempty"`
+	Environment           string                 `protobuf:"bytes,3,opt,name=environment,proto3" json:"environment,omitempty"`
+	ProviderId            string                 `protobuf:"bytes,4,opt,name=provider_id,json=providerId,proto3" json:"provider_id,omitempty"`
+	ProviderTransactionId string                 `protobuf:"bytes,5,opt,name=provider_transaction_id,json=providerTransactionId,proto3" json:"provider_transaction_id,omitempty"`
+	SourceCurrency        string                 `protobuf:"bytes,6,opt,name=source_currency,json=sourceCurrency,proto3" json:"source_currency,omitempty"` // collected from the payer
+	SourceAmount          int64                  `protobuf:"varint,7,opt,name=source_amount,json=sourceAmount,proto3" json:"source_amount,omitempty"`      // minor units of source_currency
+	PlatformFee           int64                  `protobuf:"varint,8,opt,name=platform_fee,json=platformFee,proto3" json:"platform_fee,omitempty"`         // minor units of source_currency, kept by the platform
+	TargetCurrency        string                 `protobuf:"bytes,9,opt,name=target_currency,json=targetCurrency,proto3" json:"target_currency,omitempty"` // the merchant's settlement currency
+	TargetAmount          int64                  `protobuf:"varint,10,opt,name=target_amount,json=targetAmount,proto3" json:"target_amount,omitempty"`     // source_amount converted at the locked rate (minor units)
+	FxLockId              string                 `protobuf:"bytes,11,opt,name=fx_lock_id,json=fxLockId,proto3" json:"fx_lock_id,omitempty"`
+	TaxAmount             int64                  `protobuf:"varint,12,opt,name=tax_amount,json=taxAmount,proto3" json:"tax_amount,omitempty"`   // the part of platform_fee that is tax
+	TaxCountry            string                 `protobuf:"bytes,13,opt,name=tax_country,json=taxCountry,proto3" json:"tax_country,omitempty"` // whose tax it is; required with tax_amount
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
+}
+
+func (x *RecordCrossBorderEntryRequest) Reset() {
+	*x = RecordCrossBorderEntryRequest{}
+	mi := &file_ledger_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecordCrossBorderEntryRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecordCrossBorderEntryRequest) ProtoMessage() {}
+
+func (x *RecordCrossBorderEntryRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecordCrossBorderEntryRequest.ProtoReflect.Descriptor instead.
+func (*RecordCrossBorderEntryRequest) Descriptor() ([]byte, []int) {
+	return file_ledger_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *RecordCrossBorderEntryRequest) GetPaymentId() string {
+	if x != nil {
+		return x.PaymentId
+	}
+	return ""
+}
+
+func (x *RecordCrossBorderEntryRequest) GetMerchantId() string {
+	if x != nil {
+		return x.MerchantId
+	}
+	return ""
+}
+
+func (x *RecordCrossBorderEntryRequest) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+func (x *RecordCrossBorderEntryRequest) GetProviderId() string {
+	if x != nil {
+		return x.ProviderId
+	}
+	return ""
+}
+
+func (x *RecordCrossBorderEntryRequest) GetProviderTransactionId() string {
+	if x != nil {
+		return x.ProviderTransactionId
+	}
+	return ""
+}
+
+func (x *RecordCrossBorderEntryRequest) GetSourceCurrency() string {
+	if x != nil {
+		return x.SourceCurrency
+	}
+	return ""
+}
+
+func (x *RecordCrossBorderEntryRequest) GetSourceAmount() int64 {
+	if x != nil {
+		return x.SourceAmount
+	}
+	return 0
+}
+
+func (x *RecordCrossBorderEntryRequest) GetPlatformFee() int64 {
+	if x != nil {
+		return x.PlatformFee
+	}
+	return 0
+}
+
+func (x *RecordCrossBorderEntryRequest) GetTargetCurrency() string {
+	if x != nil {
+		return x.TargetCurrency
+	}
+	return ""
+}
+
+func (x *RecordCrossBorderEntryRequest) GetTargetAmount() int64 {
+	if x != nil {
+		return x.TargetAmount
+	}
+	return 0
+}
+
+func (x *RecordCrossBorderEntryRequest) GetFxLockId() string {
+	if x != nil {
+		return x.FxLockId
+	}
+	return ""
+}
+
+func (x *RecordCrossBorderEntryRequest) GetTaxAmount() int64 {
+	if x != nil {
+		return x.TaxAmount
+	}
+	return 0
+}
+
+func (x *RecordCrossBorderEntryRequest) GetTaxCountry() string {
+	if x != nil {
+		return x.TaxCountry
+	}
+	return ""
+}
+
+type RecordCrossBorderEntryResponse struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	Success        bool                   `protobuf:"varint,1,opt,name=success,proto3" json:"success,omitempty"`
 	Error          string                 `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"`
-	JournalEntryId string                 `protobuf:"bytes,3,opt,name=journal_entry_id,json=journalEntryId,proto3" json:"journal_entry_id,omitempty"`
+	MerchantCredit int64                  `protobuf:"varint,3,opt,name=merchant_credit,json=merchantCredit,proto3" json:"merchant_credit,omitempty"` // credited to the merchant, minor units of target_currency
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
 
+func (x *RecordCrossBorderEntryResponse) Reset() {
+	*x = RecordCrossBorderEntryResponse{}
+	mi := &file_ledger_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecordCrossBorderEntryResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecordCrossBorderEntryResponse) ProtoMessage() {}
+
+func (x *RecordCrossBorderEntryResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecordCrossBorderEntryResponse.ProtoReflect.Descriptor instead.
+func (*RecordCrossBorderEntryResponse) Descriptor() ([]byte, []int) {
+	return file_ledger_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *RecordCrossBorderEntryResponse) GetSuccess() bool {
+	if x != nil {
+		return x.Success
+	}
+	return false
+}
+
+func (x *RecordCrossBorderEntryResponse) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *RecordCrossBorderEntryResponse) GetMerchantCredit() int64 {
+	if x != nil {
+		return x.MerchantCredit
+	}
+	return 0
+}
+
+type ListFxPositionsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Environment   string                 `protobuf:"bytes,1,opt,name=environment,proto3" json:"environment,omitempty"` // TEST or LIVE
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListFxPositionsRequest) Reset() {
+	*x = ListFxPositionsRequest{}
+	mi := &file_ledger_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListFxPositionsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListFxPositionsRequest) ProtoMessage() {}
+
+func (x *ListFxPositionsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListFxPositionsRequest.ProtoReflect.Descriptor instead.
+func (*ListFxPositionsRequest) Descriptor() ([]byte, []int) {
+	return file_ledger_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *ListFxPositionsRequest) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+type CurrencyPosition struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Currency      string                 `protobuf:"bytes,1,opt,name=currency,proto3" json:"currency,omitempty"`
+	Balance       int64                  `protobuf:"varint,2,opt,name=balance,proto3" json:"balance,omitempty"` // of the asset account FX_POSITION, minor units: negative = collected and not exchanged yet
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CurrencyPosition) Reset() {
+	*x = CurrencyPosition{}
+	mi := &file_ledger_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CurrencyPosition) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CurrencyPosition) ProtoMessage() {}
+
+func (x *CurrencyPosition) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CurrencyPosition.ProtoReflect.Descriptor instead.
+func (*CurrencyPosition) Descriptor() ([]byte, []int) {
+	return file_ledger_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *CurrencyPosition) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *CurrencyPosition) GetBalance() int64 {
+	if x != nil {
+		return x.Balance
+	}
+	return 0
+}
+
+type ListFxPositionsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Positions     []*CurrencyPosition    `protobuf:"bytes,1,rep,name=positions,proto3" json:"positions,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListFxPositionsResponse) Reset() {
+	*x = ListFxPositionsResponse{}
+	mi := &file_ledger_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListFxPositionsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListFxPositionsResponse) ProtoMessage() {}
+
+func (x *ListFxPositionsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListFxPositionsResponse.ProtoReflect.Descriptor instead.
+func (*ListFxPositionsResponse) Descriptor() ([]byte, []int) {
+	return file_ledger_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *ListFxPositionsResponse) GetPositions() []*CurrencyPosition {
+	if x != nil {
+		return x.Positions
+	}
+	return nil
+}
+
+type RecordFxTradeRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	TradeId        string                 `protobuf:"bytes,1,opt,name=trade_id,json=tradeId,proto3" json:"trade_id,omitempty"` // UUID chosen by the caller
+	Environment    string                 `protobuf:"bytes,2,opt,name=environment,proto3" json:"environment,omitempty"`
+	SoldCurrency   string                 `protobuf:"bytes,3,opt,name=sold_currency,json=soldCurrency,proto3" json:"sold_currency,omitempty"`
+	SoldAmount     int64                  `protobuf:"varint,4,opt,name=sold_amount,json=soldAmount,proto3" json:"sold_amount,omitempty"` // minor units
+	BoughtCurrency string                 `protobuf:"bytes,5,opt,name=bought_currency,json=boughtCurrency,proto3" json:"bought_currency,omitempty"`
+	BoughtAmount   int64                  `protobuf:"varint,6,opt,name=bought_amount,json=boughtAmount,proto3" json:"bought_amount,omitempty"`
+	BankReference  string                 `protobuf:"bytes,7,opt,name=bank_reference,json=bankReference,proto3" json:"bank_reference,omitempty"` // the bank's reference of the deal
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *RecordFxTradeRequest) Reset() {
+	*x = RecordFxTradeRequest{}
+	mi := &file_ledger_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecordFxTradeRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecordFxTradeRequest) ProtoMessage() {}
+
+func (x *RecordFxTradeRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecordFxTradeRequest.ProtoReflect.Descriptor instead.
+func (*RecordFxTradeRequest) Descriptor() ([]byte, []int) {
+	return file_ledger_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *RecordFxTradeRequest) GetTradeId() string {
+	if x != nil {
+		return x.TradeId
+	}
+	return ""
+}
+
+func (x *RecordFxTradeRequest) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+func (x *RecordFxTradeRequest) GetSoldCurrency() string {
+	if x != nil {
+		return x.SoldCurrency
+	}
+	return ""
+}
+
+func (x *RecordFxTradeRequest) GetSoldAmount() int64 {
+	if x != nil {
+		return x.SoldAmount
+	}
+	return 0
+}
+
+func (x *RecordFxTradeRequest) GetBoughtCurrency() string {
+	if x != nil {
+		return x.BoughtCurrency
+	}
+	return ""
+}
+
+func (x *RecordFxTradeRequest) GetBoughtAmount() int64 {
+	if x != nil {
+		return x.BoughtAmount
+	}
+	return 0
+}
+
+func (x *RecordFxTradeRequest) GetBankReference() string {
+	if x != nil {
+		return x.BankReference
+	}
+	return ""
+}
+
+// INVALID_ARGUMENT: amounts, currencies or the reference are missing.
+// ALREADY_EXISTS: the trade_id is booked with other amounts.
+type RecordFxTradeResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RecordFxTradeResponse) Reset() {
+	*x = RecordFxTradeResponse{}
+	mi := &file_ledger_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecordFxTradeResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecordFxTradeResponse) ProtoMessage() {}
+
+func (x *RecordFxTradeResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecordFxTradeResponse.ProtoReflect.Descriptor instead.
+func (*RecordFxTradeResponse) Descriptor() ([]byte, []int) {
+	return file_ledger_proto_rawDescGZIP(), []int{8}
+}
+
+type ListPayablesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Environment   string                 `protobuf:"bytes,1,opt,name=environment,proto3" json:"environment,omitempty"` // TEST or LIVE
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListPayablesRequest) Reset() {
+	*x = ListPayablesRequest{}
+	mi := &file_ledger_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListPayablesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListPayablesRequest) ProtoMessage() {}
+
+func (x *ListPayablesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListPayablesRequest.ProtoReflect.Descriptor instead.
+func (*ListPayablesRequest) Descriptor() ([]byte, []int) {
+	return file_ledger_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *ListPayablesRequest) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+type Payable struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AccountGroup  string                 `protobuf:"bytes,1,opt,name=account_group,json=accountGroup,proto3" json:"account_group,omitempty"` // REVENUE_SHARE_PAYABLE or TAX_PAYABLE
+	Holder        string                 `protobuf:"bytes,2,opt,name=holder,proto3" json:"holder,omitempty"`                                 // the party or the country
+	Currency      string                 `protobuf:"bytes,3,opt,name=currency,proto3" json:"currency,omitempty"`
+	Balance       int64                  `protobuf:"varint,4,opt,name=balance,proto3" json:"balance,omitempty"` // owed, minor units
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Payable) Reset() {
+	*x = Payable{}
+	mi := &file_ledger_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Payable) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Payable) ProtoMessage() {}
+
+func (x *Payable) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Payable.ProtoReflect.Descriptor instead.
+func (*Payable) Descriptor() ([]byte, []int) {
+	return file_ledger_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *Payable) GetAccountGroup() string {
+	if x != nil {
+		return x.AccountGroup
+	}
+	return ""
+}
+
+func (x *Payable) GetHolder() string {
+	if x != nil {
+		return x.Holder
+	}
+	return ""
+}
+
+func (x *Payable) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *Payable) GetBalance() int64 {
+	if x != nil {
+		return x.Balance
+	}
+	return 0
+}
+
+type ListPayablesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Payables      []*Payable             `protobuf:"bytes,1,rep,name=payables,proto3" json:"payables,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListPayablesResponse) Reset() {
+	*x = ListPayablesResponse{}
+	mi := &file_ledger_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListPayablesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListPayablesResponse) ProtoMessage() {}
+
+func (x *ListPayablesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListPayablesResponse.ProtoReflect.Descriptor instead.
+func (*ListPayablesResponse) Descriptor() ([]byte, []int) {
+	return file_ledger_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *ListPayablesResponse) GetPayables() []*Payable {
+	if x != nil {
+		return x.Payables
+	}
+	return nil
+}
+
+type PayPayableRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PaymentId     string                 `protobuf:"bytes,1,opt,name=payment_id,json=paymentId,proto3" json:"payment_id,omitempty"` // UUID chosen by the caller
+	Environment   string                 `protobuf:"bytes,2,opt,name=environment,proto3" json:"environment,omitempty"`
+	AccountGroup  string                 `protobuf:"bytes,3,opt,name=account_group,json=accountGroup,proto3" json:"account_group,omitempty"`
+	Holder        string                 `protobuf:"bytes,4,opt,name=holder,proto3" json:"holder,omitempty"`
+	Currency      string                 `protobuf:"bytes,5,opt,name=currency,proto3" json:"currency,omitempty"`
+	Amount        int64                  `protobuf:"varint,6,opt,name=amount,proto3" json:"amount,omitempty"` // minor units
+	BankReference string                 `protobuf:"bytes,7,opt,name=bank_reference,json=bankReference,proto3" json:"bank_reference,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PayPayableRequest) Reset() {
+	*x = PayPayableRequest{}
+	mi := &file_ledger_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PayPayableRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PayPayableRequest) ProtoMessage() {}
+
+func (x *PayPayableRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PayPayableRequest.ProtoReflect.Descriptor instead.
+func (*PayPayableRequest) Descriptor() ([]byte, []int) {
+	return file_ledger_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *PayPayableRequest) GetPaymentId() string {
+	if x != nil {
+		return x.PaymentId
+	}
+	return ""
+}
+
+func (x *PayPayableRequest) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+func (x *PayPayableRequest) GetAccountGroup() string {
+	if x != nil {
+		return x.AccountGroup
+	}
+	return ""
+}
+
+func (x *PayPayableRequest) GetHolder() string {
+	if x != nil {
+		return x.Holder
+	}
+	return ""
+}
+
+func (x *PayPayableRequest) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *PayPayableRequest) GetAmount() int64 {
+	if x != nil {
+		return x.Amount
+	}
+	return 0
+}
+
+func (x *PayPayableRequest) GetBankReference() string {
+	if x != nil {
+		return x.BankReference
+	}
+	return ""
+}
+
+// INVALID_ARGUMENT: something is missing. FAILED_PRECONDITION: more than is owed.
+// ALREADY_EXISTS: the payment_id is booked with another amount.
+type PayPayableResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PayPayableResponse) Reset() {
+	*x = PayPayableResponse{}
+	mi := &file_ledger_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PayPayableResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PayPayableResponse) ProtoMessage() {}
+
+func (x *PayPayableResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PayPayableResponse.ProtoReflect.Descriptor instead.
+func (*PayPayableResponse) Descriptor() ([]byte, []int) {
+	return file_ledger_proto_rawDescGZIP(), []int{13}
+}
+
+type RecordReturnRequest struct {
+	state         protoimpl.MessageState   `protogen:"open.v1"`
+	PaymentId     string                   `protobuf:"bytes,1,opt,name=payment_id,json=paymentId,proto3" json:"payment_id,omitempty"`
+	Step          RecordReturnRequest_Step `protobuf:"varint,2,opt,name=step,proto3,enum=ledger.RecordReturnRequest_Step" json:"step,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RecordReturnRequest) Reset() {
+	*x = RecordReturnRequest{}
+	mi := &file_ledger_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecordReturnRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecordReturnRequest) ProtoMessage() {}
+
+func (x *RecordReturnRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecordReturnRequest.ProtoReflect.Descriptor instead.
+func (*RecordReturnRequest) Descriptor() ([]byte, []int) {
+	return file_ledger_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *RecordReturnRequest) GetPaymentId() string {
+	if x != nil {
+		return x.PaymentId
+	}
+	return ""
+}
+
+func (x *RecordReturnRequest) GetStep() RecordReturnRequest_Step {
+	if x != nil {
+		return x.Step
+	}
+	return RecordReturnRequest_STEP_UNSPECIFIED
+}
+
+// NOT_FOUND: the payment is not posted as cross-border, or PAID before OWED.
+// FAILED_PRECONDITION: the merchant no longer has the money.
+type RecordReturnResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RecordReturnResponse) Reset() {
+	*x = RecordReturnResponse{}
+	mi := &file_ledger_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecordReturnResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecordReturnResponse) ProtoMessage() {}
+
+func (x *RecordReturnResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecordReturnResponse.ProtoReflect.Descriptor instead.
+func (*RecordReturnResponse) Descriptor() ([]byte, []int) {
+	return file_ledger_proto_rawDescGZIP(), []int{15}
+}
+
+type RecordJournalEntryResponse struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	Success           bool                   `protobuf:"varint,1,opt,name=success,proto3" json:"success,omitempty"`
+	Error             string                 `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"`
+	JournalEntryId    string                 `protobuf:"bytes,3,opt,name=journal_entry_id,json=journalEntryId,proto3" json:"journal_entry_id,omitempty"`
+	InsufficientFunds bool                   `protobuf:"varint,4,opt,name=insufficient_funds,json=insufficientFunds,proto3" json:"insufficient_funds,omitempty"` // a no_overdraft line was not covered; nothing was posted
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
 func (x *RecordJournalEntryResponse) Reset() {
 	*x = RecordJournalEntryResponse{}
-	mi := &file_ledger_proto_msgTypes[2]
+	mi := &file_ledger_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -196,7 +1121,7 @@ func (x *RecordJournalEntryResponse) String() string {
 func (*RecordJournalEntryResponse) ProtoMessage() {}
 
 func (x *RecordJournalEntryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_proto_msgTypes[2]
+	mi := &file_ledger_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -209,7 +1134,7 @@ func (x *RecordJournalEntryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordJournalEntryResponse.ProtoReflect.Descriptor instead.
 func (*RecordJournalEntryResponse) Descriptor() ([]byte, []int) {
-	return file_ledger_proto_rawDescGZIP(), []int{2}
+	return file_ledger_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *RecordJournalEntryResponse) GetSuccess() bool {
@@ -233,6 +1158,13 @@ func (x *RecordJournalEntryResponse) GetJournalEntryId() string {
 	return ""
 }
 
+func (x *RecordJournalEntryResponse) GetInsufficientFunds() bool {
+	if x != nil {
+		return x.InsufficientFunds
+	}
+	return false
+}
+
 type GetLedgerEntriesRequest struct {
 	state                  protoimpl.MessageState `protogen:"open.v1"`
 	ProviderId             string                 `protobuf:"bytes,1,opt,name=provider_id,json=providerId,proto3" json:"provider_id,omitempty"`
@@ -243,7 +1175,7 @@ type GetLedgerEntriesRequest struct {
 
 func (x *GetLedgerEntriesRequest) Reset() {
 	*x = GetLedgerEntriesRequest{}
-	mi := &file_ledger_proto_msgTypes[3]
+	mi := &file_ledger_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -255,7 +1187,7 @@ func (x *GetLedgerEntriesRequest) String() string {
 func (*GetLedgerEntriesRequest) ProtoMessage() {}
 
 func (x *GetLedgerEntriesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_proto_msgTypes[3]
+	mi := &file_ledger_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -268,7 +1200,7 @@ func (x *GetLedgerEntriesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetLedgerEntriesRequest.ProtoReflect.Descriptor instead.
 func (*GetLedgerEntriesRequest) Descriptor() ([]byte, []int) {
-	return file_ledger_proto_rawDescGZIP(), []int{3}
+	return file_ledger_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *GetLedgerEntriesRequest) GetProviderId() string {
@@ -294,7 +1226,7 @@ type GetLedgerEntriesResponse struct {
 
 func (x *GetLedgerEntriesResponse) Reset() {
 	*x = GetLedgerEntriesResponse{}
-	mi := &file_ledger_proto_msgTypes[4]
+	mi := &file_ledger_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -306,7 +1238,7 @@ func (x *GetLedgerEntriesResponse) String() string {
 func (*GetLedgerEntriesResponse) ProtoMessage() {}
 
 func (x *GetLedgerEntriesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_proto_msgTypes[4]
+	mi := &file_ledger_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -319,7 +1251,7 @@ func (x *GetLedgerEntriesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetLedgerEntriesResponse.ProtoReflect.Descriptor instead.
 func (*GetLedgerEntriesResponse) Descriptor() ([]byte, []int) {
-	return file_ledger_proto_rawDescGZIP(), []int{4}
+	return file_ledger_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *GetLedgerEntriesResponse) GetEntries() []*LedgerEntry {
@@ -342,7 +1274,7 @@ type ReserveFundsRequest struct {
 
 func (x *ReserveFundsRequest) Reset() {
 	*x = ReserveFundsRequest{}
-	mi := &file_ledger_proto_msgTypes[5]
+	mi := &file_ledger_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -354,7 +1286,7 @@ func (x *ReserveFundsRequest) String() string {
 func (*ReserveFundsRequest) ProtoMessage() {}
 
 func (x *ReserveFundsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_proto_msgTypes[5]
+	mi := &file_ledger_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -367,7 +1299,7 @@ func (x *ReserveFundsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReserveFundsRequest.ProtoReflect.Descriptor instead.
 func (*ReserveFundsRequest) Descriptor() ([]byte, []int) {
-	return file_ledger_proto_rawDescGZIP(), []int{5}
+	return file_ledger_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ReserveFundsRequest) GetMerchantId() string {
@@ -414,7 +1346,7 @@ type ReserveFundsResponse struct {
 
 func (x *ReserveFundsResponse) Reset() {
 	*x = ReserveFundsResponse{}
-	mi := &file_ledger_proto_msgTypes[6]
+	mi := &file_ledger_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -426,7 +1358,7 @@ func (x *ReserveFundsResponse) String() string {
 func (*ReserveFundsResponse) ProtoMessage() {}
 
 func (x *ReserveFundsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_proto_msgTypes[6]
+	mi := &file_ledger_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -439,7 +1371,7 @@ func (x *ReserveFundsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReserveFundsResponse.ProtoReflect.Descriptor instead.
 func (*ReserveFundsResponse) Descriptor() ([]byte, []int) {
-	return file_ledger_proto_rawDescGZIP(), []int{6}
+	return file_ledger_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ReserveFundsResponse) GetStatus() string {
@@ -462,7 +1394,7 @@ type ReleaseReservedFundsRequest struct {
 
 func (x *ReleaseReservedFundsRequest) Reset() {
 	*x = ReleaseReservedFundsRequest{}
-	mi := &file_ledger_proto_msgTypes[7]
+	mi := &file_ledger_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -474,7 +1406,7 @@ func (x *ReleaseReservedFundsRequest) String() string {
 func (*ReleaseReservedFundsRequest) ProtoMessage() {}
 
 func (x *ReleaseReservedFundsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_proto_msgTypes[7]
+	mi := &file_ledger_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -487,7 +1419,7 @@ func (x *ReleaseReservedFundsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleaseReservedFundsRequest.ProtoReflect.Descriptor instead.
 func (*ReleaseReservedFundsRequest) Descriptor() ([]byte, []int) {
-	return file_ledger_proto_rawDescGZIP(), []int{7}
+	return file_ledger_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ReleaseReservedFundsRequest) GetMerchantId() string {
@@ -534,7 +1466,7 @@ type ReleaseReservedFundsResponse struct {
 
 func (x *ReleaseReservedFundsResponse) Reset() {
 	*x = ReleaseReservedFundsResponse{}
-	mi := &file_ledger_proto_msgTypes[8]
+	mi := &file_ledger_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -546,7 +1478,7 @@ func (x *ReleaseReservedFundsResponse) String() string {
 func (*ReleaseReservedFundsResponse) ProtoMessage() {}
 
 func (x *ReleaseReservedFundsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_proto_msgTypes[8]
+	mi := &file_ledger_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -559,7 +1491,7 @@ func (x *ReleaseReservedFundsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleaseReservedFundsResponse.ProtoReflect.Descriptor instead.
 func (*ReleaseReservedFundsResponse) Descriptor() ([]byte, []int) {
-	return file_ledger_proto_rawDescGZIP(), []int{8}
+	return file_ledger_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *ReleaseReservedFundsResponse) GetStatus() string {
@@ -582,7 +1514,7 @@ type CompleteSettlementRequest struct {
 
 func (x *CompleteSettlementRequest) Reset() {
 	*x = CompleteSettlementRequest{}
-	mi := &file_ledger_proto_msgTypes[9]
+	mi := &file_ledger_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -594,7 +1526,7 @@ func (x *CompleteSettlementRequest) String() string {
 func (*CompleteSettlementRequest) ProtoMessage() {}
 
 func (x *CompleteSettlementRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_proto_msgTypes[9]
+	mi := &file_ledger_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -607,7 +1539,7 @@ func (x *CompleteSettlementRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompleteSettlementRequest.ProtoReflect.Descriptor instead.
 func (*CompleteSettlementRequest) Descriptor() ([]byte, []int) {
-	return file_ledger_proto_rawDescGZIP(), []int{9}
+	return file_ledger_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *CompleteSettlementRequest) GetMerchantId() string {
@@ -654,7 +1586,7 @@ type CompleteSettlementResponse struct {
 
 func (x *CompleteSettlementResponse) Reset() {
 	*x = CompleteSettlementResponse{}
-	mi := &file_ledger_proto_msgTypes[10]
+	mi := &file_ledger_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -666,7 +1598,7 @@ func (x *CompleteSettlementResponse) String() string {
 func (*CompleteSettlementResponse) ProtoMessage() {}
 
 func (x *CompleteSettlementResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_proto_msgTypes[10]
+	mi := &file_ledger_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -679,7 +1611,7 @@ func (x *CompleteSettlementResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompleteSettlementResponse.ProtoReflect.Descriptor instead.
 func (*CompleteSettlementResponse) Descriptor() ([]byte, []int) {
-	return file_ledger_proto_rawDescGZIP(), []int{10}
+	return file_ledger_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *CompleteSettlementResponse) GetStatus() string {
@@ -687,6 +1619,158 @@ func (x *CompleteSettlementResponse) GetStatus() string {
 		return x.Status
 	}
 	return ""
+}
+
+type GetOrCreateMerchantAccountRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	MerchantId    string                 `protobuf:"bytes,1,opt,name=merchant_id,json=merchantId,proto3" json:"merchant_id,omitempty"`
+	Currency      string                 `protobuf:"bytes,2,opt,name=currency,proto3" json:"currency,omitempty"`
+	Environment   string                 `protobuf:"bytes,3,opt,name=environment,proto3" json:"environment,omitempty"`
+	AccountGroup  string                 `protobuf:"bytes,4,opt,name=account_group,json=accountGroup,proto3" json:"account_group,omitempty"` // e.g. "MERCHANT_PAYABLE", "SETTLEMENT_RESERVE", "DISPUTE_HOLD"
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetOrCreateMerchantAccountRequest) Reset() {
+	*x = GetOrCreateMerchantAccountRequest{}
+	mi := &file_ledger_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetOrCreateMerchantAccountRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetOrCreateMerchantAccountRequest) ProtoMessage() {}
+
+func (x *GetOrCreateMerchantAccountRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetOrCreateMerchantAccountRequest.ProtoReflect.Descriptor instead.
+func (*GetOrCreateMerchantAccountRequest) Descriptor() ([]byte, []int) {
+	return file_ledger_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *GetOrCreateMerchantAccountRequest) GetMerchantId() string {
+	if x != nil {
+		return x.MerchantId
+	}
+	return ""
+}
+
+func (x *GetOrCreateMerchantAccountRequest) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *GetOrCreateMerchantAccountRequest) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+func (x *GetOrCreateMerchantAccountRequest) GetAccountGroup() string {
+	if x != nil {
+		return x.AccountGroup
+	}
+	return ""
+}
+
+type GetOrCreateMerchantAccountResponse struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	AccountId         string                 `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	Name              string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	AccountType       string                 `protobuf:"bytes,3,opt,name=account_type,json=accountType,proto3" json:"account_type,omitempty"`
+	AccountGroup      string                 `protobuf:"bytes,4,opt,name=account_group,json=accountGroup,proto3" json:"account_group,omitempty"`
+	Currency          string                 `protobuf:"bytes,5,opt,name=currency,proto3" json:"currency,omitempty"`
+	BalanceMinorUnits int64                  `protobuf:"varint,6,opt,name=balance_minor_units,json=balanceMinorUnits,proto3" json:"balance_minor_units,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *GetOrCreateMerchantAccountResponse) Reset() {
+	*x = GetOrCreateMerchantAccountResponse{}
+	mi := &file_ledger_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetOrCreateMerchantAccountResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetOrCreateMerchantAccountResponse) ProtoMessage() {}
+
+func (x *GetOrCreateMerchantAccountResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetOrCreateMerchantAccountResponse.ProtoReflect.Descriptor instead.
+func (*GetOrCreateMerchantAccountResponse) Descriptor() ([]byte, []int) {
+	return file_ledger_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *GetOrCreateMerchantAccountResponse) GetAccountId() string {
+	if x != nil {
+		return x.AccountId
+	}
+	return ""
+}
+
+func (x *GetOrCreateMerchantAccountResponse) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *GetOrCreateMerchantAccountResponse) GetAccountType() string {
+	if x != nil {
+		return x.AccountType
+	}
+	return ""
+}
+
+func (x *GetOrCreateMerchantAccountResponse) GetAccountGroup() string {
+	if x != nil {
+		return x.AccountGroup
+	}
+	return ""
+}
+
+func (x *GetOrCreateMerchantAccountResponse) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *GetOrCreateMerchantAccountResponse) GetBalanceMinorUnits() int64 {
+	if x != nil {
+		return x.BalanceMinorUnits
+	}
+	return 0
 }
 
 type LedgerEntry struct {
@@ -699,13 +1783,16 @@ type LedgerEntry struct {
 	Amount                int64                  `protobuf:"varint,6,opt,name=amount,proto3" json:"amount,omitempty"`
 	Currency              string                 `protobuf:"bytes,7,opt,name=currency,proto3" json:"currency,omitempty"`
 	EffectiveAt           string                 `protobuf:"bytes,8,opt,name=effective_at,json=effectiveAt,proto3" json:"effective_at,omitempty"`
-	unknownFields         protoimpl.UnknownFields
-	sizeCache             protoimpl.SizeCache
+	// What the entry did to the requesting merchant's balances; empty when the
+	// request names no merchant. amount above is the entry's total size.
+	Changes       []*BalanceChange `protobuf:"bytes,9,rep,name=changes,proto3" json:"changes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *LedgerEntry) Reset() {
 	*x = LedgerEntry{}
-	mi := &file_ledger_proto_msgTypes[11]
+	mi := &file_ledger_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -717,7 +1804,7 @@ func (x *LedgerEntry) String() string {
 func (*LedgerEntry) ProtoMessage() {}
 
 func (x *LedgerEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_proto_msgTypes[11]
+	mi := &file_ledger_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -730,7 +1817,7 @@ func (x *LedgerEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LedgerEntry.ProtoReflect.Descriptor instead.
 func (*LedgerEntry) Descriptor() ([]byte, []int) {
-	return file_ledger_proto_rawDescGZIP(), []int{11}
+	return file_ledger_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *LedgerEntry) GetJournalEntryId() string {
@@ -789,6 +1876,65 @@ func (x *LedgerEntry) GetEffectiveAt() string {
 	return ""
 }
 
+func (x *LedgerEntry) GetChanges() []*BalanceChange {
+	if x != nil {
+		return x.Changes
+	}
+	return nil
+}
+
+type BalanceChange struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AccountGroup  string                 `protobuf:"bytes,1,opt,name=account_group,json=accountGroup,proto3" json:"account_group,omitempty"` // MERCHANT_PAYABLE, SETTLEMENT_RESERVE or SETTLED
+	Amount        int64                  `protobuf:"varint,2,opt,name=amount,proto3" json:"amount,omitempty"`                                // signed change in minor units
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BalanceChange) Reset() {
+	*x = BalanceChange{}
+	mi := &file_ledger_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BalanceChange) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BalanceChange) ProtoMessage() {}
+
+func (x *BalanceChange) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BalanceChange.ProtoReflect.Descriptor instead.
+func (*BalanceChange) Descriptor() ([]byte, []int) {
+	return file_ledger_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *BalanceChange) GetAccountGroup() string {
+	if x != nil {
+		return x.AccountGroup
+	}
+	return ""
+}
+
+func (x *BalanceChange) GetAmount() int64 {
+	if x != nil {
+		return x.Amount
+	}
+	return 0
+}
+
 type GetLedgerBalancesRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	MerchantId    string                 `protobuf:"bytes,1,opt,name=merchant_id,json=merchantId,proto3" json:"merchant_id,omitempty"` // Must match RequestContext.merchant_id
@@ -799,7 +1945,7 @@ type GetLedgerBalancesRequest struct {
 
 func (x *GetLedgerBalancesRequest) Reset() {
 	*x = GetLedgerBalancesRequest{}
-	mi := &file_ledger_proto_msgTypes[12]
+	mi := &file_ledger_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -811,7 +1957,7 @@ func (x *GetLedgerBalancesRequest) String() string {
 func (*GetLedgerBalancesRequest) ProtoMessage() {}
 
 func (x *GetLedgerBalancesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_proto_msgTypes[12]
+	mi := &file_ledger_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -824,7 +1970,7 @@ func (x *GetLedgerBalancesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetLedgerBalancesRequest.ProtoReflect.Descriptor instead.
 func (*GetLedgerBalancesRequest) Descriptor() ([]byte, []int) {
-	return file_ledger_proto_rawDescGZIP(), []int{12}
+	return file_ledger_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *GetLedgerBalancesRequest) GetMerchantId() string {
@@ -854,7 +2000,7 @@ type AccountBalance struct {
 
 func (x *AccountBalance) Reset() {
 	*x = AccountBalance{}
-	mi := &file_ledger_proto_msgTypes[13]
+	mi := &file_ledger_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -866,7 +2012,7 @@ func (x *AccountBalance) String() string {
 func (*AccountBalance) ProtoMessage() {}
 
 func (x *AccountBalance) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_proto_msgTypes[13]
+	mi := &file_ledger_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -879,7 +2025,7 @@ func (x *AccountBalance) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccountBalance.ProtoReflect.Descriptor instead.
 func (*AccountBalance) Descriptor() ([]byte, []int) {
-	return file_ledger_proto_rawDescGZIP(), []int{13}
+	return file_ledger_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *AccountBalance) GetAccountId() string {
@@ -926,7 +2072,7 @@ type GetLedgerBalancesResponse struct {
 
 func (x *GetLedgerBalancesResponse) Reset() {
 	*x = GetLedgerBalancesResponse{}
-	mi := &file_ledger_proto_msgTypes[14]
+	mi := &file_ledger_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -938,7 +2084,7 @@ func (x *GetLedgerBalancesResponse) String() string {
 func (*GetLedgerBalancesResponse) ProtoMessage() {}
 
 func (x *GetLedgerBalancesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_proto_msgTypes[14]
+	mi := &file_ledger_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -951,7 +2097,7 @@ func (x *GetLedgerBalancesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetLedgerBalancesResponse.ProtoReflect.Descriptor instead.
 func (*GetLedgerBalancesResponse) Descriptor() ([]byte, []int) {
-	return file_ledger_proto_rawDescGZIP(), []int{14}
+	return file_ledger_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *GetLedgerBalancesResponse) GetBalances() []*AccountBalance {
@@ -973,7 +2119,7 @@ type GetLedgerEntriesPaginatedRequest struct {
 
 func (x *GetLedgerEntriesPaginatedRequest) Reset() {
 	*x = GetLedgerEntriesPaginatedRequest{}
-	mi := &file_ledger_proto_msgTypes[15]
+	mi := &file_ledger_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -985,7 +2131,7 @@ func (x *GetLedgerEntriesPaginatedRequest) String() string {
 func (*GetLedgerEntriesPaginatedRequest) ProtoMessage() {}
 
 func (x *GetLedgerEntriesPaginatedRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_proto_msgTypes[15]
+	mi := &file_ledger_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -998,7 +2144,7 @@ func (x *GetLedgerEntriesPaginatedRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetLedgerEntriesPaginatedRequest.ProtoReflect.Descriptor instead.
 func (*GetLedgerEntriesPaginatedRequest) Descriptor() ([]byte, []int) {
-	return file_ledger_proto_rawDescGZIP(), []int{15}
+	return file_ledger_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *GetLedgerEntriesPaginatedRequest) GetMerchantId() string {
@@ -1040,7 +2186,7 @@ type GetLedgerEntriesPaginatedResponse struct {
 
 func (x *GetLedgerEntriesPaginatedResponse) Reset() {
 	*x = GetLedgerEntriesPaginatedResponse{}
-	mi := &file_ledger_proto_msgTypes[16]
+	mi := &file_ledger_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1052,7 +2198,7 @@ func (x *GetLedgerEntriesPaginatedResponse) String() string {
 func (*GetLedgerEntriesPaginatedResponse) ProtoMessage() {}
 
 func (x *GetLedgerEntriesPaginatedResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_proto_msgTypes[16]
+	mi := &file_ledger_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1065,7 +2211,7 @@ func (x *GetLedgerEntriesPaginatedResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use GetLedgerEntriesPaginatedResponse.ProtoReflect.Descriptor instead.
 func (*GetLedgerEntriesPaginatedResponse) Descriptor() ([]byte, []int) {
-	return file_ledger_proto_rawDescGZIP(), []int{16}
+	return file_ledger_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *GetLedgerEntriesPaginatedResponse) GetEntries() []*LedgerEntry {
@@ -1089,6 +2235,483 @@ func (x *GetLedgerEntriesPaginatedResponse) GetHasMore() bool {
 	return false
 }
 
+// Statement Messages
+// All amounts are minor units of currency, from journal lines created in
+// [from, to). Available balance = the merchant's MERCHANT_PAYABLE account, and
+// closing_balance = opening_balance + payments_net - refunds - reserved
+//   - released + other, exactly.
+type GetMerchantStatementRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	MerchantId    string                 `protobuf:"bytes,1,opt,name=merchant_id,json=merchantId,proto3" json:"merchant_id,omitempty"`
+	Environment   string                 `protobuf:"bytes,2,opt,name=environment,proto3" json:"environment,omitempty"` // LIVE or TEST
+	Currency      string                 `protobuf:"bytes,3,opt,name=currency,proto3" json:"currency,omitempty"`
+	From          string                 `protobuf:"bytes,4,opt,name=from,proto3" json:"from,omitempty"` // RFC 3339, inclusive
+	To            string                 `protobuf:"bytes,5,opt,name=to,proto3" json:"to,omitempty"`     // RFC 3339, exclusive
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetMerchantStatementRequest) Reset() {
+	*x = GetMerchantStatementRequest{}
+	mi := &file_ledger_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetMerchantStatementRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetMerchantStatementRequest) ProtoMessage() {}
+
+func (x *GetMerchantStatementRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetMerchantStatementRequest.ProtoReflect.Descriptor instead.
+func (*GetMerchantStatementRequest) Descriptor() ([]byte, []int) {
+	return file_ledger_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *GetMerchantStatementRequest) GetMerchantId() string {
+	if x != nil {
+		return x.MerchantId
+	}
+	return ""
+}
+
+func (x *GetMerchantStatementRequest) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+func (x *GetMerchantStatementRequest) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *GetMerchantStatementRequest) GetFrom() string {
+	if x != nil {
+		return x.From
+	}
+	return ""
+}
+
+func (x *GetMerchantStatementRequest) GetTo() string {
+	if x != nil {
+		return x.To
+	}
+	return ""
+}
+
+type GetMerchantStatementResponse struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	OpeningBalance int64                  `protobuf:"varint,1,opt,name=opening_balance,json=openingBalance,proto3" json:"opening_balance,omitempty"` // available balance at from
+	ClosingBalance int64                  `protobuf:"varint,2,opt,name=closing_balance,json=closingBalance,proto3" json:"closing_balance,omitempty"` // available balance at to
+	PaymentsNet    int64                  `protobuf:"varint,3,opt,name=payments_net,json=paymentsNet,proto3" json:"payments_net,omitempty"`          // credited by payments (after fees)
+	PaymentsCount  int64                  `protobuf:"varint,4,opt,name=payments_count,json=paymentsCount,proto3" json:"payments_count,omitempty"`
+	Fees           int64                  `protobuf:"varint,5,opt,name=fees,proto3" json:"fees,omitempty"`                      // platform fees charged in this currency on the merchant's payments
+	Refunds        int64                  `protobuf:"varint,6,opt,name=refunds,proto3" json:"refunds,omitempty"`                // debited by refunds
+	Reserved       int64                  `protobuf:"varint,7,opt,name=reserved,proto3" json:"reserved,omitempty"`              // moved to payouts in progress
+	Released       int64                  `protobuf:"varint,8,opt,name=released,proto3" json:"released,omitempty"`              // returned from failed payouts
+	PaidOut        int64                  `protobuf:"varint,9,opt,name=paid_out,json=paidOut,proto3" json:"paid_out,omitempty"` // payouts completed (from the reserve; informational)
+	Other          int64                  `protobuf:"varint,10,opt,name=other,proto3" json:"other,omitempty"`                   // any other movement of the available balance (signed)
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *GetMerchantStatementResponse) Reset() {
+	*x = GetMerchantStatementResponse{}
+	mi := &file_ledger_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetMerchantStatementResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetMerchantStatementResponse) ProtoMessage() {}
+
+func (x *GetMerchantStatementResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetMerchantStatementResponse.ProtoReflect.Descriptor instead.
+func (*GetMerchantStatementResponse) Descriptor() ([]byte, []int) {
+	return file_ledger_proto_rawDescGZIP(), []int{35}
+}
+
+func (x *GetMerchantStatementResponse) GetOpeningBalance() int64 {
+	if x != nil {
+		return x.OpeningBalance
+	}
+	return 0
+}
+
+func (x *GetMerchantStatementResponse) GetClosingBalance() int64 {
+	if x != nil {
+		return x.ClosingBalance
+	}
+	return 0
+}
+
+func (x *GetMerchantStatementResponse) GetPaymentsNet() int64 {
+	if x != nil {
+		return x.PaymentsNet
+	}
+	return 0
+}
+
+func (x *GetMerchantStatementResponse) GetPaymentsCount() int64 {
+	if x != nil {
+		return x.PaymentsCount
+	}
+	return 0
+}
+
+func (x *GetMerchantStatementResponse) GetFees() int64 {
+	if x != nil {
+		return x.Fees
+	}
+	return 0
+}
+
+func (x *GetMerchantStatementResponse) GetRefunds() int64 {
+	if x != nil {
+		return x.Refunds
+	}
+	return 0
+}
+
+func (x *GetMerchantStatementResponse) GetReserved() int64 {
+	if x != nil {
+		return x.Reserved
+	}
+	return 0
+}
+
+func (x *GetMerchantStatementResponse) GetReleased() int64 {
+	if x != nil {
+		return x.Released
+	}
+	return 0
+}
+
+func (x *GetMerchantStatementResponse) GetPaidOut() int64 {
+	if x != nil {
+		return x.PaidOut
+	}
+	return 0
+}
+
+func (x *GetMerchantStatementResponse) GetOther() int64 {
+	if x != nil {
+		return x.Other
+	}
+	return 0
+}
+
+// One amount moved between two accounts of the platform. PARTNER_BALANCE is the
+// partner's own; the others exist once per currency: PROVIDER_RECEIVABLE,
+// PAYOUTS_CONFIRMED, TREASURY_FLOAT, PARTNER_COST, PARTNER_SUSPENSE, PARTNER_OPENING.
+type PartnerEntry struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ReferenceId   string                 `protobuf:"bytes,1,opt,name=reference_id,json=referenceId,proto3" json:"reference_id,omitempty"` // a repeated one changes nothing
+	Environment   string                 `protobuf:"bytes,2,opt,name=environment,proto3" json:"environment,omitempty"`
+	Partner       string                 `protobuf:"bytes,3,opt,name=partner,proto3" json:"partner,omitempty"`
+	Currency      string                 `protobuf:"bytes,4,opt,name=currency,proto3" json:"currency,omitempty"`
+	Amount        int64                  `protobuf:"varint,5,opt,name=amount,proto3" json:"amount,omitempty"` // minor units, above 0
+	DebitGroup    string                 `protobuf:"bytes,6,opt,name=debit_group,json=debitGroup,proto3" json:"debit_group,omitempty"`
+	CreditGroup   string                 `protobuf:"bytes,7,opt,name=credit_group,json=creditGroup,proto3" json:"credit_group,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PartnerEntry) Reset() {
+	*x = PartnerEntry{}
+	mi := &file_ledger_proto_msgTypes[36]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PartnerEntry) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PartnerEntry) ProtoMessage() {}
+
+func (x *PartnerEntry) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_proto_msgTypes[36]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PartnerEntry.ProtoReflect.Descriptor instead.
+func (*PartnerEntry) Descriptor() ([]byte, []int) {
+	return file_ledger_proto_rawDescGZIP(), []int{36}
+}
+
+func (x *PartnerEntry) GetReferenceId() string {
+	if x != nil {
+		return x.ReferenceId
+	}
+	return ""
+}
+
+func (x *PartnerEntry) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+func (x *PartnerEntry) GetPartner() string {
+	if x != nil {
+		return x.Partner
+	}
+	return ""
+}
+
+func (x *PartnerEntry) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *PartnerEntry) GetAmount() int64 {
+	if x != nil {
+		return x.Amount
+	}
+	return 0
+}
+
+func (x *PartnerEntry) GetDebitGroup() string {
+	if x != nil {
+		return x.DebitGroup
+	}
+	return ""
+}
+
+func (x *PartnerEntry) GetCreditGroup() string {
+	if x != nil {
+		return x.CreditGroup
+	}
+	return ""
+}
+
+type RecordPartnerEntriesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Entries       []*PartnerEntry        `protobuf:"bytes,1,rep,name=entries,proto3" json:"entries,omitempty"` // at most 500
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RecordPartnerEntriesRequest) Reset() {
+	*x = RecordPartnerEntriesRequest{}
+	mi := &file_ledger_proto_msgTypes[37]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecordPartnerEntriesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecordPartnerEntriesRequest) ProtoMessage() {}
+
+func (x *RecordPartnerEntriesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_proto_msgTypes[37]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecordPartnerEntriesRequest.ProtoReflect.Descriptor instead.
+func (*RecordPartnerEntriesRequest) Descriptor() ([]byte, []int) {
+	return file_ledger_proto_rawDescGZIP(), []int{37}
+}
+
+func (x *RecordPartnerEntriesRequest) GetEntries() []*PartnerEntry {
+	if x != nil {
+		return x.Entries
+	}
+	return nil
+}
+
+// INVALID_ARGUMENT: something is missing. ALREADY_EXISTS: booked with other figures.
+type RecordPartnerEntriesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RecordPartnerEntriesResponse) Reset() {
+	*x = RecordPartnerEntriesResponse{}
+	mi := &file_ledger_proto_msgTypes[38]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecordPartnerEntriesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecordPartnerEntriesResponse) ProtoMessage() {}
+
+func (x *RecordPartnerEntriesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_proto_msgTypes[38]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecordPartnerEntriesResponse.ProtoReflect.Descriptor instead.
+func (*RecordPartnerEntriesResponse) Descriptor() ([]byte, []int) {
+	return file_ledger_proto_rawDescGZIP(), []int{38}
+}
+
+type GetPartnerBalanceRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Environment   string                 `protobuf:"bytes,1,opt,name=environment,proto3" json:"environment,omitempty"`
+	Partner       string                 `protobuf:"bytes,2,opt,name=partner,proto3" json:"partner,omitempty"`
+	Currency      string                 `protobuf:"bytes,3,opt,name=currency,proto3" json:"currency,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPartnerBalanceRequest) Reset() {
+	*x = GetPartnerBalanceRequest{}
+	mi := &file_ledger_proto_msgTypes[39]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPartnerBalanceRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPartnerBalanceRequest) ProtoMessage() {}
+
+func (x *GetPartnerBalanceRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_proto_msgTypes[39]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPartnerBalanceRequest.ProtoReflect.Descriptor instead.
+func (*GetPartnerBalanceRequest) Descriptor() ([]byte, []int) {
+	return file_ledger_proto_rawDescGZIP(), []int{39}
+}
+
+func (x *GetPartnerBalanceRequest) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+func (x *GetPartnerBalanceRequest) GetPartner() string {
+	if x != nil {
+		return x.Partner
+	}
+	return ""
+}
+
+func (x *GetPartnerBalanceRequest) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+type GetPartnerBalanceResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Balance       int64                  `protobuf:"varint,1,opt,name=balance,proto3" json:"balance,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPartnerBalanceResponse) Reset() {
+	*x = GetPartnerBalanceResponse{}
+	mi := &file_ledger_proto_msgTypes[40]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPartnerBalanceResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPartnerBalanceResponse) ProtoMessage() {}
+
+func (x *GetPartnerBalanceResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_proto_msgTypes[40]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPartnerBalanceResponse.ProtoReflect.Descriptor instead.
+func (*GetPartnerBalanceResponse) Descriptor() ([]byte, []int) {
+	return file_ledger_proto_rawDescGZIP(), []int{40}
+}
+
+func (x *GetPartnerBalanceResponse) GetBalance() int64 {
+	if x != nil {
+		return x.Balance
+	}
+	return 0
+}
+
 var File_ledger_proto protoreflect.FileDescriptor
 
 const file_ledger_proto_rawDesc = "" +
@@ -1102,16 +2725,90 @@ const file_ledger_proto_rawDesc = "" +
 	"\vprovider_id\x18\x05 \x01(\tR\n" +
 	"providerId\x126\n" +
 	"\x17provider_transaction_id\x18\x06 \x01(\tR\x15providerTransactionId\x12 \n" +
-	"\venvironment\x18\a \x01(\tR\venvironment\"i\n" +
+	"\venvironment\x18\a \x01(\tR\venvironment\"\xc9\x01\n" +
 	"\x12JournalLineRequest\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\tR\taccountId\x12\x1c\n" +
 	"\tdirection\x18\x02 \x01(\tR\tdirection\x12\x16\n" +
-	"\x06amount\x18\x03 \x01(\x03R\x06amount\"v\n" +
+	"\x06amount\x18\x03 \x01(\x03R\x06amount\x12#\n" +
+	"\raccount_group\x18\x04 \x01(\tR\faccountGroup\x12!\n" +
+	"\fno_overdraft\x18\x05 \x01(\bR\vnoOverdraft\x12\x16\n" +
+	"\x06holder\x18\x06 \x01(\tR\x06holder\"\xf7\x03\n" +
+	"\x1dRecordCrossBorderEntryRequest\x12\x1d\n" +
+	"\n" +
+	"payment_id\x18\x01 \x01(\tR\tpaymentId\x12\x1f\n" +
+	"\vmerchant_id\x18\x02 \x01(\tR\n" +
+	"merchantId\x12 \n" +
+	"\venvironment\x18\x03 \x01(\tR\venvironment\x12\x1f\n" +
+	"\vprovider_id\x18\x04 \x01(\tR\n" +
+	"providerId\x126\n" +
+	"\x17provider_transaction_id\x18\x05 \x01(\tR\x15providerTransactionId\x12'\n" +
+	"\x0fsource_currency\x18\x06 \x01(\tR\x0esourceCurrency\x12#\n" +
+	"\rsource_amount\x18\a \x01(\x03R\fsourceAmount\x12!\n" +
+	"\fplatform_fee\x18\b \x01(\x03R\vplatformFee\x12'\n" +
+	"\x0ftarget_currency\x18\t \x01(\tR\x0etargetCurrency\x12#\n" +
+	"\rtarget_amount\x18\n" +
+	" \x01(\x03R\ftargetAmount\x12\x1c\n" +
+	"\n" +
+	"fx_lock_id\x18\v \x01(\tR\bfxLockId\x12\x1d\n" +
+	"\n" +
+	"tax_amount\x18\f \x01(\x03R\ttaxAmount\x12\x1f\n" +
+	"\vtax_country\x18\r \x01(\tR\n" +
+	"taxCountry\"y\n" +
+	"\x1eRecordCrossBorderEntryResponse\x12\x18\n" +
+	"\asuccess\x18\x01 \x01(\bR\asuccess\x12\x14\n" +
+	"\x05error\x18\x02 \x01(\tR\x05error\x12'\n" +
+	"\x0fmerchant_credit\x18\x03 \x01(\x03R\x0emerchantCredit\":\n" +
+	"\x16ListFxPositionsRequest\x12 \n" +
+	"\venvironment\x18\x01 \x01(\tR\venvironment\"H\n" +
+	"\x10CurrencyPosition\x12\x1a\n" +
+	"\bcurrency\x18\x01 \x01(\tR\bcurrency\x12\x18\n" +
+	"\abalance\x18\x02 \x01(\x03R\abalance\"Q\n" +
+	"\x17ListFxPositionsResponse\x126\n" +
+	"\tpositions\x18\x01 \x03(\v2\x18.ledger.CurrencyPositionR\tpositions\"\x8e\x02\n" +
+	"\x14RecordFxTradeRequest\x12\x19\n" +
+	"\btrade_id\x18\x01 \x01(\tR\atradeId\x12 \n" +
+	"\venvironment\x18\x02 \x01(\tR\venvironment\x12#\n" +
+	"\rsold_currency\x18\x03 \x01(\tR\fsoldCurrency\x12\x1f\n" +
+	"\vsold_amount\x18\x04 \x01(\x03R\n" +
+	"soldAmount\x12'\n" +
+	"\x0fbought_currency\x18\x05 \x01(\tR\x0eboughtCurrency\x12#\n" +
+	"\rbought_amount\x18\x06 \x01(\x03R\fboughtAmount\x12%\n" +
+	"\x0ebank_reference\x18\a \x01(\tR\rbankReference\"\x17\n" +
+	"\x15RecordFxTradeResponse\"7\n" +
+	"\x13ListPayablesRequest\x12 \n" +
+	"\venvironment\x18\x01 \x01(\tR\venvironment\"|\n" +
+	"\aPayable\x12#\n" +
+	"\raccount_group\x18\x01 \x01(\tR\faccountGroup\x12\x16\n" +
+	"\x06holder\x18\x02 \x01(\tR\x06holder\x12\x1a\n" +
+	"\bcurrency\x18\x03 \x01(\tR\bcurrency\x12\x18\n" +
+	"\abalance\x18\x04 \x01(\x03R\abalance\"C\n" +
+	"\x14ListPayablesResponse\x12+\n" +
+	"\bpayables\x18\x01 \x03(\v2\x0f.ledger.PayableR\bpayables\"\xec\x01\n" +
+	"\x11PayPayableRequest\x12\x1d\n" +
+	"\n" +
+	"payment_id\x18\x01 \x01(\tR\tpaymentId\x12 \n" +
+	"\venvironment\x18\x02 \x01(\tR\venvironment\x12#\n" +
+	"\raccount_group\x18\x03 \x01(\tR\faccountGroup\x12\x16\n" +
+	"\x06holder\x18\x04 \x01(\tR\x06holder\x12\x1a\n" +
+	"\bcurrency\x18\x05 \x01(\tR\bcurrency\x12\x16\n" +
+	"\x06amount\x18\x06 \x01(\x03R\x06amount\x12%\n" +
+	"\x0ebank_reference\x18\a \x01(\tR\rbankReference\"\x14\n" +
+	"\x12PayPayableResponse\"\x9c\x01\n" +
+	"\x13RecordReturnRequest\x12\x1d\n" +
+	"\n" +
+	"payment_id\x18\x01 \x01(\tR\tpaymentId\x124\n" +
+	"\x04step\x18\x02 \x01(\x0e2 .ledger.RecordReturnRequest.StepR\x04step\"0\n" +
+	"\x04Step\x12\x14\n" +
+	"\x10STEP_UNSPECIFIED\x10\x00\x12\b\n" +
+	"\x04OWED\x10\x01\x12\b\n" +
+	"\x04PAID\x10\x02\"\x16\n" +
+	"\x14RecordReturnResponse\"\xa5\x01\n" +
 	"\x1aRecordJournalEntryResponse\x12\x18\n" +
 	"\asuccess\x18\x01 \x01(\bR\asuccess\x12\x14\n" +
 	"\x05error\x18\x02 \x01(\tR\x05error\x12(\n" +
-	"\x10journal_entry_id\x18\x03 \x01(\tR\x0ejournalEntryId\"t\n" +
+	"\x10journal_entry_id\x18\x03 \x01(\tR\x0ejournalEntryId\x12-\n" +
+	"\x12insufficient_funds\x18\x04 \x01(\bR\x11insufficientFunds\"t\n" +
 	"\x17GetLedgerEntriesRequest\x12\x1f\n" +
 	"\vprovider_id\x18\x01 \x01(\tR\n" +
 	"providerId\x128\n" +
@@ -1144,7 +2841,21 @@ const file_ledger_proto_rawDesc = "" +
 	"\x15original_reference_id\x18\x04 \x01(\tR\x13originalReferenceId\x12 \n" +
 	"\venvironment\x18\x05 \x01(\tR\venvironment\"4\n" +
 	"\x1aCompleteSettlementResponse\x12\x16\n" +
-	"\x06status\x18\x01 \x01(\tR\x06status\"\xb1\x02\n" +
+	"\x06status\x18\x01 \x01(\tR\x06status\"\xa7\x01\n" +
+	"!GetOrCreateMerchantAccountRequest\x12\x1f\n" +
+	"\vmerchant_id\x18\x01 \x01(\tR\n" +
+	"merchantId\x12\x1a\n" +
+	"\bcurrency\x18\x02 \x01(\tR\bcurrency\x12 \n" +
+	"\venvironment\x18\x03 \x01(\tR\venvironment\x12#\n" +
+	"\raccount_group\x18\x04 \x01(\tR\faccountGroup\"\xeb\x01\n" +
+	"\"GetOrCreateMerchantAccountResponse\x12\x1d\n" +
+	"\n" +
+	"account_id\x18\x01 \x01(\tR\taccountId\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12!\n" +
+	"\faccount_type\x18\x03 \x01(\tR\vaccountType\x12#\n" +
+	"\raccount_group\x18\x04 \x01(\tR\faccountGroup\x12\x1a\n" +
+	"\bcurrency\x18\x05 \x01(\tR\bcurrency\x12.\n" +
+	"\x13balance_minor_units\x18\x06 \x01(\x03R\x11balanceMinorUnits\"\xe2\x02\n" +
 	"\vLedgerEntry\x12(\n" +
 	"\x10journal_entry_id\x18\x01 \x01(\tR\x0ejournalEntryId\x12%\n" +
 	"\x0ereference_type\x18\x02 \x01(\tR\rreferenceType\x12!\n" +
@@ -1154,7 +2865,11 @@ const file_ledger_proto_rawDesc = "" +
 	"\x17provider_transaction_id\x18\x05 \x01(\tR\x15providerTransactionId\x12\x16\n" +
 	"\x06amount\x18\x06 \x01(\x03R\x06amount\x12\x1a\n" +
 	"\bcurrency\x18\a \x01(\tR\bcurrency\x12!\n" +
-	"\feffective_at\x18\b \x01(\tR\veffectiveAt\"W\n" +
+	"\feffective_at\x18\b \x01(\tR\veffectiveAt\x12/\n" +
+	"\achanges\x18\t \x03(\v2\x15.ledger.BalanceChangeR\achanges\"L\n" +
+	"\rBalanceChange\x12#\n" +
+	"\raccount_group\x18\x01 \x01(\tR\faccountGroup\x12\x16\n" +
+	"\x06amount\x18\x02 \x01(\x03R\x06amount\"W\n" +
 	"\x18GetLedgerBalancesRequest\x12\x1f\n" +
 	"\vmerchant_id\x18\x01 \x01(\tR\n" +
 	"merchantId\x12\x1a\n" +
@@ -1178,13 +2893,61 @@ const file_ledger_proto_rawDesc = "" +
 	"\aentries\x18\x01 \x03(\v2\x13.ledger.LedgerEntryR\aentries\x12\x1f\n" +
 	"\vnext_cursor\x18\x02 \x01(\tR\n" +
 	"nextCursor\x12\x19\n" +
-	"\bhas_more\x18\x03 \x01(\bR\ahasMore2\xa6\x05\n" +
+	"\bhas_more\x18\x03 \x01(\bR\ahasMore\"\xa0\x01\n" +
+	"\x1bGetMerchantStatementRequest\x12\x1f\n" +
+	"\vmerchant_id\x18\x01 \x01(\tR\n" +
+	"merchantId\x12 \n" +
+	"\venvironment\x18\x02 \x01(\tR\venvironment\x12\x1a\n" +
+	"\bcurrency\x18\x03 \x01(\tR\bcurrency\x12\x12\n" +
+	"\x04from\x18\x04 \x01(\tR\x04from\x12\x0e\n" +
+	"\x02to\x18\x05 \x01(\tR\x02to\"\xd1\x02\n" +
+	"\x1cGetMerchantStatementResponse\x12'\n" +
+	"\x0fopening_balance\x18\x01 \x01(\x03R\x0eopeningBalance\x12'\n" +
+	"\x0fclosing_balance\x18\x02 \x01(\x03R\x0eclosingBalance\x12!\n" +
+	"\fpayments_net\x18\x03 \x01(\x03R\vpaymentsNet\x12%\n" +
+	"\x0epayments_count\x18\x04 \x01(\x03R\rpaymentsCount\x12\x12\n" +
+	"\x04fees\x18\x05 \x01(\x03R\x04fees\x12\x18\n" +
+	"\arefunds\x18\x06 \x01(\x03R\arefunds\x12\x1a\n" +
+	"\breserved\x18\a \x01(\x03R\breserved\x12\x1a\n" +
+	"\breleased\x18\b \x01(\x03R\breleased\x12\x19\n" +
+	"\bpaid_out\x18\t \x01(\x03R\apaidOut\x12\x14\n" +
+	"\x05other\x18\n" +
+	" \x01(\x03R\x05other\"\xe5\x01\n" +
+	"\fPartnerEntry\x12!\n" +
+	"\freference_id\x18\x01 \x01(\tR\vreferenceId\x12 \n" +
+	"\venvironment\x18\x02 \x01(\tR\venvironment\x12\x18\n" +
+	"\apartner\x18\x03 \x01(\tR\apartner\x12\x1a\n" +
+	"\bcurrency\x18\x04 \x01(\tR\bcurrency\x12\x16\n" +
+	"\x06amount\x18\x05 \x01(\x03R\x06amount\x12\x1f\n" +
+	"\vdebit_group\x18\x06 \x01(\tR\n" +
+	"debitGroup\x12!\n" +
+	"\fcredit_group\x18\a \x01(\tR\vcreditGroup\"M\n" +
+	"\x1bRecordPartnerEntriesRequest\x12.\n" +
+	"\aentries\x18\x01 \x03(\v2\x14.ledger.PartnerEntryR\aentries\"\x1e\n" +
+	"\x1cRecordPartnerEntriesResponse\"r\n" +
+	"\x18GetPartnerBalanceRequest\x12 \n" +
+	"\venvironment\x18\x01 \x01(\tR\venvironment\x12\x18\n" +
+	"\apartner\x18\x02 \x01(\tR\apartner\x12\x1a\n" +
+	"\bcurrency\x18\x03 \x01(\tR\bcurrency\"5\n" +
+	"\x19GetPartnerBalanceResponse\x12\x18\n" +
+	"\abalance\x18\x01 \x01(\x03R\abalance2\xa1\f\n" +
 	"\rLedgerService\x12[\n" +
-	"\x12RecordJournalEntry\x12!.ledger.RecordJournalEntryRequest\x1a\".ledger.RecordJournalEntryResponse\x12a\n" +
-	"\x1cGetLedgerEntriesByReferences\x12\x1f.ledger.GetLedgerEntriesRequest\x1a .ledger.GetLedgerEntriesResponse\x12I\n" +
+	"\x12RecordJournalEntry\x12!.ledger.RecordJournalEntryRequest\x1a\".ledger.RecordJournalEntryResponse\x12g\n" +
+	"\x16RecordCrossBorderEntry\x12%.ledger.RecordCrossBorderEntryRequest\x1a&.ledger.RecordCrossBorderEntryResponse\x12I\n" +
+	"\fRecordReturn\x12\x1b.ledger.RecordReturnRequest\x1a\x1c.ledger.RecordReturnResponse\x12R\n" +
+	"\x0fListFxPositions\x12\x1e.ledger.ListFxPositionsRequest\x1a\x1f.ledger.ListFxPositionsResponse\x12L\n" +
+	"\rRecordFxTrade\x12\x1c.ledger.RecordFxTradeRequest\x1a\x1d.ledger.RecordFxTradeResponse\x12I\n" +
+	"\fListPayables\x12\x1b.ledger.ListPayablesRequest\x1a\x1c.ledger.ListPayablesResponse\x12C\n" +
+	"\n" +
+	"PayPayable\x12\x19.ledger.PayPayableRequest\x1a\x1a.ledger.PayPayableResponse\x12a\n" +
+	"\x1cGetLedgerEntriesByReferences\x12\x1f.ledger.GetLedgerEntriesRequest\x1a .ledger.GetLedgerEntriesResponse\x12a\n" +
+	"\x14RecordPartnerEntries\x12#.ledger.RecordPartnerEntriesRequest\x1a$.ledger.RecordPartnerEntriesResponse\x12X\n" +
+	"\x11GetPartnerBalance\x12 .ledger.GetPartnerBalanceRequest\x1a!.ledger.GetPartnerBalanceResponse\x12I\n" +
 	"\fReserveFunds\x12\x1b.ledger.ReserveFundsRequest\x1a\x1c.ledger.ReserveFundsResponse\x12a\n" +
 	"\x14ReleaseReservedFunds\x12#.ledger.ReleaseReservedFundsRequest\x1a$.ledger.ReleaseReservedFundsResponse\x12[\n" +
-	"\x12CompleteSettlement\x12!.ledger.CompleteSettlementRequest\x1a\".ledger.CompleteSettlementResponse\x12X\n" +
+	"\x12CompleteSettlement\x12!.ledger.CompleteSettlementRequest\x1a\".ledger.CompleteSettlementResponse\x12a\n" +
+	"\x14GetMerchantStatement\x12#.ledger.GetMerchantStatementRequest\x1a$.ledger.GetMerchantStatementResponse\x12s\n" +
+	"\x1aGetOrCreateMerchantAccount\x12).ledger.GetOrCreateMerchantAccountRequest\x1a*.ledger.GetOrCreateMerchantAccountResponse\x12X\n" +
 	"\x11GetLedgerBalances\x12 .ledger.GetLedgerBalancesRequest\x1a!.ledger.GetLedgerBalancesResponse\x12p\n" +
 	"\x19GetLedgerEntriesPaginated\x12(.ledger.GetLedgerEntriesPaginatedRequest\x1a).ledger.GetLedgerEntriesPaginatedResponseB&Z$payment-gateway/ledger-service/protob\x06proto3"
 
@@ -1200,50 +2963,101 @@ func file_ledger_proto_rawDescGZIP() []byte {
 	return file_ledger_proto_rawDescData
 }
 
-var file_ledger_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
+var file_ledger_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_ledger_proto_msgTypes = make([]protoimpl.MessageInfo, 41)
 var file_ledger_proto_goTypes = []any{
-	(*RecordJournalEntryRequest)(nil),         // 0: ledger.RecordJournalEntryRequest
-	(*JournalLineRequest)(nil),                // 1: ledger.JournalLineRequest
-	(*RecordJournalEntryResponse)(nil),        // 2: ledger.RecordJournalEntryResponse
-	(*GetLedgerEntriesRequest)(nil),           // 3: ledger.GetLedgerEntriesRequest
-	(*GetLedgerEntriesResponse)(nil),          // 4: ledger.GetLedgerEntriesResponse
-	(*ReserveFundsRequest)(nil),               // 5: ledger.ReserveFundsRequest
-	(*ReserveFundsResponse)(nil),              // 6: ledger.ReserveFundsResponse
-	(*ReleaseReservedFundsRequest)(nil),       // 7: ledger.ReleaseReservedFundsRequest
-	(*ReleaseReservedFundsResponse)(nil),      // 8: ledger.ReleaseReservedFundsResponse
-	(*CompleteSettlementRequest)(nil),         // 9: ledger.CompleteSettlementRequest
-	(*CompleteSettlementResponse)(nil),        // 10: ledger.CompleteSettlementResponse
-	(*LedgerEntry)(nil),                       // 11: ledger.LedgerEntry
-	(*GetLedgerBalancesRequest)(nil),          // 12: ledger.GetLedgerBalancesRequest
-	(*AccountBalance)(nil),                    // 13: ledger.AccountBalance
-	(*GetLedgerBalancesResponse)(nil),         // 14: ledger.GetLedgerBalancesResponse
-	(*GetLedgerEntriesPaginatedRequest)(nil),  // 15: ledger.GetLedgerEntriesPaginatedRequest
-	(*GetLedgerEntriesPaginatedResponse)(nil), // 16: ledger.GetLedgerEntriesPaginatedResponse
+	(RecordReturnRequest_Step)(0),              // 0: ledger.RecordReturnRequest.Step
+	(*RecordJournalEntryRequest)(nil),          // 1: ledger.RecordJournalEntryRequest
+	(*JournalLineRequest)(nil),                 // 2: ledger.JournalLineRequest
+	(*RecordCrossBorderEntryRequest)(nil),      // 3: ledger.RecordCrossBorderEntryRequest
+	(*RecordCrossBorderEntryResponse)(nil),     // 4: ledger.RecordCrossBorderEntryResponse
+	(*ListFxPositionsRequest)(nil),             // 5: ledger.ListFxPositionsRequest
+	(*CurrencyPosition)(nil),                   // 6: ledger.CurrencyPosition
+	(*ListFxPositionsResponse)(nil),            // 7: ledger.ListFxPositionsResponse
+	(*RecordFxTradeRequest)(nil),               // 8: ledger.RecordFxTradeRequest
+	(*RecordFxTradeResponse)(nil),              // 9: ledger.RecordFxTradeResponse
+	(*ListPayablesRequest)(nil),                // 10: ledger.ListPayablesRequest
+	(*Payable)(nil),                            // 11: ledger.Payable
+	(*ListPayablesResponse)(nil),               // 12: ledger.ListPayablesResponse
+	(*PayPayableRequest)(nil),                  // 13: ledger.PayPayableRequest
+	(*PayPayableResponse)(nil),                 // 14: ledger.PayPayableResponse
+	(*RecordReturnRequest)(nil),                // 15: ledger.RecordReturnRequest
+	(*RecordReturnResponse)(nil),               // 16: ledger.RecordReturnResponse
+	(*RecordJournalEntryResponse)(nil),         // 17: ledger.RecordJournalEntryResponse
+	(*GetLedgerEntriesRequest)(nil),            // 18: ledger.GetLedgerEntriesRequest
+	(*GetLedgerEntriesResponse)(nil),           // 19: ledger.GetLedgerEntriesResponse
+	(*ReserveFundsRequest)(nil),                // 20: ledger.ReserveFundsRequest
+	(*ReserveFundsResponse)(nil),               // 21: ledger.ReserveFundsResponse
+	(*ReleaseReservedFundsRequest)(nil),        // 22: ledger.ReleaseReservedFundsRequest
+	(*ReleaseReservedFundsResponse)(nil),       // 23: ledger.ReleaseReservedFundsResponse
+	(*CompleteSettlementRequest)(nil),          // 24: ledger.CompleteSettlementRequest
+	(*CompleteSettlementResponse)(nil),         // 25: ledger.CompleteSettlementResponse
+	(*GetOrCreateMerchantAccountRequest)(nil),  // 26: ledger.GetOrCreateMerchantAccountRequest
+	(*GetOrCreateMerchantAccountResponse)(nil), // 27: ledger.GetOrCreateMerchantAccountResponse
+	(*LedgerEntry)(nil),                        // 28: ledger.LedgerEntry
+	(*BalanceChange)(nil),                      // 29: ledger.BalanceChange
+	(*GetLedgerBalancesRequest)(nil),           // 30: ledger.GetLedgerBalancesRequest
+	(*AccountBalance)(nil),                     // 31: ledger.AccountBalance
+	(*GetLedgerBalancesResponse)(nil),          // 32: ledger.GetLedgerBalancesResponse
+	(*GetLedgerEntriesPaginatedRequest)(nil),   // 33: ledger.GetLedgerEntriesPaginatedRequest
+	(*GetLedgerEntriesPaginatedResponse)(nil),  // 34: ledger.GetLedgerEntriesPaginatedResponse
+	(*GetMerchantStatementRequest)(nil),        // 35: ledger.GetMerchantStatementRequest
+	(*GetMerchantStatementResponse)(nil),       // 36: ledger.GetMerchantStatementResponse
+	(*PartnerEntry)(nil),                       // 37: ledger.PartnerEntry
+	(*RecordPartnerEntriesRequest)(nil),        // 38: ledger.RecordPartnerEntriesRequest
+	(*RecordPartnerEntriesResponse)(nil),       // 39: ledger.RecordPartnerEntriesResponse
+	(*GetPartnerBalanceRequest)(nil),           // 40: ledger.GetPartnerBalanceRequest
+	(*GetPartnerBalanceResponse)(nil),          // 41: ledger.GetPartnerBalanceResponse
 }
 var file_ledger_proto_depIdxs = []int32{
-	1,  // 0: ledger.RecordJournalEntryRequest.lines:type_name -> ledger.JournalLineRequest
-	11, // 1: ledger.GetLedgerEntriesResponse.entries:type_name -> ledger.LedgerEntry
-	13, // 2: ledger.GetLedgerBalancesResponse.balances:type_name -> ledger.AccountBalance
-	11, // 3: ledger.GetLedgerEntriesPaginatedResponse.entries:type_name -> ledger.LedgerEntry
-	0,  // 4: ledger.LedgerService.RecordJournalEntry:input_type -> ledger.RecordJournalEntryRequest
-	3,  // 5: ledger.LedgerService.GetLedgerEntriesByReferences:input_type -> ledger.GetLedgerEntriesRequest
-	5,  // 6: ledger.LedgerService.ReserveFunds:input_type -> ledger.ReserveFundsRequest
-	7,  // 7: ledger.LedgerService.ReleaseReservedFunds:input_type -> ledger.ReleaseReservedFundsRequest
-	9,  // 8: ledger.LedgerService.CompleteSettlement:input_type -> ledger.CompleteSettlementRequest
-	12, // 9: ledger.LedgerService.GetLedgerBalances:input_type -> ledger.GetLedgerBalancesRequest
-	15, // 10: ledger.LedgerService.GetLedgerEntriesPaginated:input_type -> ledger.GetLedgerEntriesPaginatedRequest
-	2,  // 11: ledger.LedgerService.RecordJournalEntry:output_type -> ledger.RecordJournalEntryResponse
-	4,  // 12: ledger.LedgerService.GetLedgerEntriesByReferences:output_type -> ledger.GetLedgerEntriesResponse
-	6,  // 13: ledger.LedgerService.ReserveFunds:output_type -> ledger.ReserveFundsResponse
-	8,  // 14: ledger.LedgerService.ReleaseReservedFunds:output_type -> ledger.ReleaseReservedFundsResponse
-	10, // 15: ledger.LedgerService.CompleteSettlement:output_type -> ledger.CompleteSettlementResponse
-	14, // 16: ledger.LedgerService.GetLedgerBalances:output_type -> ledger.GetLedgerBalancesResponse
-	16, // 17: ledger.LedgerService.GetLedgerEntriesPaginated:output_type -> ledger.GetLedgerEntriesPaginatedResponse
-	11, // [11:18] is the sub-list for method output_type
-	4,  // [4:11] is the sub-list for method input_type
-	4,  // [4:4] is the sub-list for extension type_name
-	4,  // [4:4] is the sub-list for extension extendee
-	0,  // [0:4] is the sub-list for field type_name
+	2,  // 0: ledger.RecordJournalEntryRequest.lines:type_name -> ledger.JournalLineRequest
+	6,  // 1: ledger.ListFxPositionsResponse.positions:type_name -> ledger.CurrencyPosition
+	11, // 2: ledger.ListPayablesResponse.payables:type_name -> ledger.Payable
+	0,  // 3: ledger.RecordReturnRequest.step:type_name -> ledger.RecordReturnRequest.Step
+	28, // 4: ledger.GetLedgerEntriesResponse.entries:type_name -> ledger.LedgerEntry
+	29, // 5: ledger.LedgerEntry.changes:type_name -> ledger.BalanceChange
+	31, // 6: ledger.GetLedgerBalancesResponse.balances:type_name -> ledger.AccountBalance
+	28, // 7: ledger.GetLedgerEntriesPaginatedResponse.entries:type_name -> ledger.LedgerEntry
+	37, // 8: ledger.RecordPartnerEntriesRequest.entries:type_name -> ledger.PartnerEntry
+	1,  // 9: ledger.LedgerService.RecordJournalEntry:input_type -> ledger.RecordJournalEntryRequest
+	3,  // 10: ledger.LedgerService.RecordCrossBorderEntry:input_type -> ledger.RecordCrossBorderEntryRequest
+	15, // 11: ledger.LedgerService.RecordReturn:input_type -> ledger.RecordReturnRequest
+	5,  // 12: ledger.LedgerService.ListFxPositions:input_type -> ledger.ListFxPositionsRequest
+	8,  // 13: ledger.LedgerService.RecordFxTrade:input_type -> ledger.RecordFxTradeRequest
+	10, // 14: ledger.LedgerService.ListPayables:input_type -> ledger.ListPayablesRequest
+	13, // 15: ledger.LedgerService.PayPayable:input_type -> ledger.PayPayableRequest
+	18, // 16: ledger.LedgerService.GetLedgerEntriesByReferences:input_type -> ledger.GetLedgerEntriesRequest
+	38, // 17: ledger.LedgerService.RecordPartnerEntries:input_type -> ledger.RecordPartnerEntriesRequest
+	40, // 18: ledger.LedgerService.GetPartnerBalance:input_type -> ledger.GetPartnerBalanceRequest
+	20, // 19: ledger.LedgerService.ReserveFunds:input_type -> ledger.ReserveFundsRequest
+	22, // 20: ledger.LedgerService.ReleaseReservedFunds:input_type -> ledger.ReleaseReservedFundsRequest
+	24, // 21: ledger.LedgerService.CompleteSettlement:input_type -> ledger.CompleteSettlementRequest
+	35, // 22: ledger.LedgerService.GetMerchantStatement:input_type -> ledger.GetMerchantStatementRequest
+	26, // 23: ledger.LedgerService.GetOrCreateMerchantAccount:input_type -> ledger.GetOrCreateMerchantAccountRequest
+	30, // 24: ledger.LedgerService.GetLedgerBalances:input_type -> ledger.GetLedgerBalancesRequest
+	33, // 25: ledger.LedgerService.GetLedgerEntriesPaginated:input_type -> ledger.GetLedgerEntriesPaginatedRequest
+	17, // 26: ledger.LedgerService.RecordJournalEntry:output_type -> ledger.RecordJournalEntryResponse
+	4,  // 27: ledger.LedgerService.RecordCrossBorderEntry:output_type -> ledger.RecordCrossBorderEntryResponse
+	16, // 28: ledger.LedgerService.RecordReturn:output_type -> ledger.RecordReturnResponse
+	7,  // 29: ledger.LedgerService.ListFxPositions:output_type -> ledger.ListFxPositionsResponse
+	9,  // 30: ledger.LedgerService.RecordFxTrade:output_type -> ledger.RecordFxTradeResponse
+	12, // 31: ledger.LedgerService.ListPayables:output_type -> ledger.ListPayablesResponse
+	14, // 32: ledger.LedgerService.PayPayable:output_type -> ledger.PayPayableResponse
+	19, // 33: ledger.LedgerService.GetLedgerEntriesByReferences:output_type -> ledger.GetLedgerEntriesResponse
+	39, // 34: ledger.LedgerService.RecordPartnerEntries:output_type -> ledger.RecordPartnerEntriesResponse
+	41, // 35: ledger.LedgerService.GetPartnerBalance:output_type -> ledger.GetPartnerBalanceResponse
+	21, // 36: ledger.LedgerService.ReserveFunds:output_type -> ledger.ReserveFundsResponse
+	23, // 37: ledger.LedgerService.ReleaseReservedFunds:output_type -> ledger.ReleaseReservedFundsResponse
+	25, // 38: ledger.LedgerService.CompleteSettlement:output_type -> ledger.CompleteSettlementResponse
+	36, // 39: ledger.LedgerService.GetMerchantStatement:output_type -> ledger.GetMerchantStatementResponse
+	27, // 40: ledger.LedgerService.GetOrCreateMerchantAccount:output_type -> ledger.GetOrCreateMerchantAccountResponse
+	32, // 41: ledger.LedgerService.GetLedgerBalances:output_type -> ledger.GetLedgerBalancesResponse
+	34, // 42: ledger.LedgerService.GetLedgerEntriesPaginated:output_type -> ledger.GetLedgerEntriesPaginatedResponse
+	26, // [26:43] is the sub-list for method output_type
+	9,  // [9:26] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_ledger_proto_init() }
@@ -1256,13 +3070,14 @@ func file_ledger_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ledger_proto_rawDesc), len(file_ledger_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   17,
+			NumEnums:      1,
+			NumMessages:   41,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_ledger_proto_goTypes,
 		DependencyIndexes: file_ledger_proto_depIdxs,
+		EnumInfos:         file_ledger_proto_enumTypes,
 		MessageInfos:      file_ledger_proto_msgTypes,
 	}.Build()
 	File_ledger_proto = out.File
