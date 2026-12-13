@@ -25,6 +25,10 @@ const (
 	PricingService_UpdatePrice_FullMethodName      = "/pricing.v1.PricingService/UpdatePrice"
 	PricingService_DeletePrice_FullMethodName      = "/pricing.v1.PricingService/DeletePrice"
 	PricingService_ListPriceChanges_FullMethodName = "/pricing.v1.PricingService/ListPriceChanges"
+	PricingService_EstimateCosts_FullMethodName    = "/pricing.v1.PricingService/EstimateCosts"
+	PricingService_SplitRevenue_FullMethodName     = "/pricing.v1.PricingService/SplitRevenue"
+	PricingService_ListSettings_FullMethodName     = "/pricing.v1.PricingService/ListSettings"
+	PricingService_SaveSetting_FullMethodName      = "/pricing.v1.PricingService/SaveSetting"
 )
 
 // PricingServiceClient is the client API for PricingService service.
@@ -39,6 +43,14 @@ type PricingServiceClient interface {
 	UpdatePrice(ctx context.Context, in *UpdatePriceRequest, opts ...grpc.CallOption) (*Price, error)
 	DeletePrice(ctx context.Context, in *DeletePriceRequest, opts ...grpc.CallOption) (*DeletePriceResponse, error)
 	ListPriceChanges(ctx context.Context, in *ListPriceChangesRequest, opts ...grpc.CallOption) (*ListPriceChangesResponse, error)
+	// What a payment will cost us: each item priced from the partner costs.
+	EstimateCosts(ctx context.Context, in *EstimateCostsRequest, opts ...grpc.CallOption) (*EstimateCostsResponse, error)
+	// How a fee is shared with the partners of a corridor.
+	SplitRevenue(ctx context.Context, in *SplitRevenueRequest, opts ...grpc.CallOption) (*SplitRevenueResponse, error)
+	// Partner costs, revenue shares and taxes (admin-service only). A change adds
+	// a version; earlier ones are kept as the history.
+	ListSettings(ctx context.Context, in *ListSettingsRequest, opts ...grpc.CallOption) (*ListSettingsResponse, error)
+	SaveSetting(ctx context.Context, in *SaveSettingRequest, opts ...grpc.CallOption) (*Setting, error)
 }
 
 type pricingServiceClient struct {
@@ -109,6 +121,46 @@ func (c *pricingServiceClient) ListPriceChanges(ctx context.Context, in *ListPri
 	return out, nil
 }
 
+func (c *pricingServiceClient) EstimateCosts(ctx context.Context, in *EstimateCostsRequest, opts ...grpc.CallOption) (*EstimateCostsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(EstimateCostsResponse)
+	err := c.cc.Invoke(ctx, PricingService_EstimateCosts_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pricingServiceClient) SplitRevenue(ctx context.Context, in *SplitRevenueRequest, opts ...grpc.CallOption) (*SplitRevenueResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SplitRevenueResponse)
+	err := c.cc.Invoke(ctx, PricingService_SplitRevenue_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pricingServiceClient) ListSettings(ctx context.Context, in *ListSettingsRequest, opts ...grpc.CallOption) (*ListSettingsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListSettingsResponse)
+	err := c.cc.Invoke(ctx, PricingService_ListSettings_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pricingServiceClient) SaveSetting(ctx context.Context, in *SaveSettingRequest, opts ...grpc.CallOption) (*Setting, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Setting)
+	err := c.cc.Invoke(ctx, PricingService_SaveSetting_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // PricingServiceServer is the server API for PricingService service.
 // All implementations must embed UnimplementedPricingServiceServer
 // for forward compatibility.
@@ -121,6 +173,14 @@ type PricingServiceServer interface {
 	UpdatePrice(context.Context, *UpdatePriceRequest) (*Price, error)
 	DeletePrice(context.Context, *DeletePriceRequest) (*DeletePriceResponse, error)
 	ListPriceChanges(context.Context, *ListPriceChangesRequest) (*ListPriceChangesResponse, error)
+	// What a payment will cost us: each item priced from the partner costs.
+	EstimateCosts(context.Context, *EstimateCostsRequest) (*EstimateCostsResponse, error)
+	// How a fee is shared with the partners of a corridor.
+	SplitRevenue(context.Context, *SplitRevenueRequest) (*SplitRevenueResponse, error)
+	// Partner costs, revenue shares and taxes (admin-service only). A change adds
+	// a version; earlier ones are kept as the history.
+	ListSettings(context.Context, *ListSettingsRequest) (*ListSettingsResponse, error)
+	SaveSetting(context.Context, *SaveSettingRequest) (*Setting, error)
 	mustEmbedUnimplementedPricingServiceServer()
 }
 
@@ -148,6 +208,18 @@ func (UnimplementedPricingServiceServer) DeletePrice(context.Context, *DeletePri
 }
 func (UnimplementedPricingServiceServer) ListPriceChanges(context.Context, *ListPriceChangesRequest) (*ListPriceChangesResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListPriceChanges not implemented")
+}
+func (UnimplementedPricingServiceServer) EstimateCosts(context.Context, *EstimateCostsRequest) (*EstimateCostsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method EstimateCosts not implemented")
+}
+func (UnimplementedPricingServiceServer) SplitRevenue(context.Context, *SplitRevenueRequest) (*SplitRevenueResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SplitRevenue not implemented")
+}
+func (UnimplementedPricingServiceServer) ListSettings(context.Context, *ListSettingsRequest) (*ListSettingsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListSettings not implemented")
+}
+func (UnimplementedPricingServiceServer) SaveSetting(context.Context, *SaveSettingRequest) (*Setting, error) {
+	return nil, status.Error(codes.Unimplemented, "method SaveSetting not implemented")
 }
 func (UnimplementedPricingServiceServer) mustEmbedUnimplementedPricingServiceServer() {}
 func (UnimplementedPricingServiceServer) testEmbeddedByValue()                        {}
@@ -278,6 +350,78 @@ func _PricingService_ListPriceChanges_Handler(srv interface{}, ctx context.Conte
 	return interceptor(ctx, in, info, handler)
 }
 
+func _PricingService_EstimateCosts_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(EstimateCostsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PricingServiceServer).EstimateCosts(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PricingService_EstimateCosts_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PricingServiceServer).EstimateCosts(ctx, req.(*EstimateCostsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PricingService_SplitRevenue_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SplitRevenueRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PricingServiceServer).SplitRevenue(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PricingService_SplitRevenue_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PricingServiceServer).SplitRevenue(ctx, req.(*SplitRevenueRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PricingService_ListSettings_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListSettingsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PricingServiceServer).ListSettings(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PricingService_ListSettings_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PricingServiceServer).ListSettings(ctx, req.(*ListSettingsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PricingService_SaveSetting_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SaveSettingRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PricingServiceServer).SaveSetting(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PricingService_SaveSetting_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PricingServiceServer).SaveSetting(ctx, req.(*SaveSettingRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // PricingService_ServiceDesc is the grpc.ServiceDesc for PricingService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -308,6 +452,22 @@ var PricingService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListPriceChanges",
 			Handler:    _PricingService_ListPriceChanges_Handler,
+		},
+		{
+			MethodName: "EstimateCosts",
+			Handler:    _PricingService_EstimateCosts_Handler,
+		},
+		{
+			MethodName: "SplitRevenue",
+			Handler:    _PricingService_SplitRevenue_Handler,
+		},
+		{
+			MethodName: "ListSettings",
+			Handler:    _PricingService_ListSettings_Handler,
+		},
+		{
+			MethodName: "SaveSetting",
+			Handler:    _PricingService_SaveSetting_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

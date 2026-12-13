@@ -20,7 +20,16 @@ type recordingLedger struct {
 	posts        int
 	lastProvTxID string
 	lastFee      int64
+	shared       []domain.PartnerShare
 	crossBorder  []domain.CrossBorderPosting
+}
+
+func (l *recordingLedger) ShareRevenue(_ context.Context, p *domain.Payment, parts []domain.PartnerShare) error {
+	if l.err != nil {
+		return l.err
+	}
+	l.shared = append(l.shared, parts...)
+	return nil
 }
 
 func (l *recordingLedger) RecordCrossBorderEntry(ctx context.Context, p domain.CrossBorderPosting) (int64, error) {
@@ -31,13 +40,13 @@ func (l *recordingLedger) RecordCrossBorderEntry(ctx context.Context, p domain.C
 	return p.TargetAmount, nil
 }
 
-func (l *recordingLedger) RecordJournalEntry(ctx context.Context, merchantID uuid.UUID, paymentID uuid.UUID, providerID string, providerTransactionID string, amount int64, merchantCut int64, platformCut int64, currency string, environment string) (string, error) {
+func (l *recordingLedger) RecordJournalEntry(_ context.Context, p domain.DomesticPosting) (string, error) {
 	if l.err != nil {
 		return "TIMEOUT", l.err
 	}
 	l.posts++
-	l.lastProvTxID = providerTransactionID
-	l.lastFee = platformCut
+	l.lastProvTxID = p.ProviderTxID
+	l.lastFee = p.PlatformFee
 	return "COMMITTED", nil
 }
 
@@ -51,7 +60,7 @@ func completionFixture(t *testing.T) (*gorm.DB, *recordingLedger, *mockPricing, 
 	led := &recordingLedger{}
 	pricing := &mockPricing{}
 	orch := service.NewPaymentOrchestrator(repository.NewPaymentRepository(db), &mockMerchant{valid: true}, nil,
-		&mockRisk{action: "ALLOW"}, &mockProvider{status: "PENDING"}, led, pricing)
+		&mockRisk{action: "ALLOW"}, &mockProvider{status: "PENDING"}, led, pricing, cleared())
 
 	provID := uuid.New()
 	id := uuid.New()

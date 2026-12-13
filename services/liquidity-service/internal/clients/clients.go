@@ -69,6 +69,13 @@ func (c *Payments) CompleteSettlement(ctx context.Context, paymentID uuid.UUID, 
 	return err
 }
 
+func (c *Payments) ExpectSettlement(ctx context.Context, paymentID uuid.UUID, at time.Time) error {
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	_, err := c.client.ExpectSettlement(ctx, &pbPayment.ExpectSettlementRequest{PaymentId: paymentID.String(), ExpectedAt: at.UTC().Format(time.RFC3339)})
+	return err
+}
+
 func (c *Payments) Outcomes(ctx context.Context, ids []uuid.UUID) ([]engine.Outcome, error) {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
@@ -128,16 +135,34 @@ func (c *Network) Corridors(ctx context.Context) (map[string]engine.Corridor, er
 	return out, nil
 }
 
-func (c *Network) PapssLive(ctx context.Context) (map[string]bool, error) {
+var weekdays = map[string]time.Weekday{
+	"MON": time.Monday, "TUE": time.Tuesday, "WED": time.Wednesday, "THU": time.Thursday, "FRI": time.Friday, "SAT": time.Saturday, "SUN": time.Sunday,
+}
+
+func (c *Network) Countries(ctx context.Context) (map[string]engine.Country, error) {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
 	res, err := c.client.ListCountries(ctx, &pbRouting.ListCountriesRequest{})
 	if err != nil {
 		return nil, fmt.Errorf("routing-service ListCountries: %w", err)
 	}
-	out := map[string]bool{}
+	out := make(map[string]engine.Country, len(res.Countries))
 	for _, r := range res.Countries {
-		out[r.Iso2] = r.PapssStatus == "LIVE"
+		v := engine.Country{PapssLive: r.PapssStatus == "LIVE", Days: map[time.Weekday]bool{}, Holidays: map[string]bool{}}
+		if v.Zone, err = time.LoadLocation(r.Timezone); err != nil || r.Timezone == "" {
+			return nil, fmt.Errorf("routing-service ListCountries: time zone %q of %s", r.Timezone, r.Iso2)
+		}
+		for _, d := range r.BusinessDays {
+			day, ok := weekdays[d]
+			if !ok {
+				return nil, fmt.Errorf("routing-service ListCountries: business day %q of %s", d, r.Iso2)
+			}
+			v.Days[day] = true
+		}
+		for _, h := range r.Holidays {
+			v.Holidays[h.Date] = true
+		}
+		out[r.Iso2] = v
 	}
 	return out, nil
 }

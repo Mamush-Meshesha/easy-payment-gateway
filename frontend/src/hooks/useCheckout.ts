@@ -29,7 +29,7 @@ export function useCheckout(paymentId: string) {
   }, [paymentId, tick]);
 
   const current = state.forId === paymentId ? state : null;
-  const waiting = current?.session?.phase === 'waiting';
+  const waiting = current?.session?.phase === 'waiting' || current?.session?.phase === 'review';
 
   useEffect(() => {
     if (!waiting) return;

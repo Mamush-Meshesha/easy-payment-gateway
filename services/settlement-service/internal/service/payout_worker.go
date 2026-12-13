@@ -5,6 +5,9 @@ import (
 	"log"
 	"time"
 
+	"github.com/google/uuid"
+	"golang.org/x/sync/errgroup"
+
 	"payment-gateway/settlement-service/internal/domain"
 )
 
@@ -21,6 +24,7 @@ type PayoutStatusWorker struct {
 	Interval    time.Duration
 	QueryAfter  time.Duration
 	GiveUpAfter time.Duration
+	AtOnce      int // see eachPayout
 	now         func() time.Time
 }
 
@@ -28,7 +32,7 @@ func NewPayoutStatusWorker(repo domain.PayoutRepository, svc SettlementService) 
 	return &PayoutStatusWorker{
 		repo: repo, svc: svc,
 		Interval: time.Minute, QueryAfter: 2 * time.Minute, GiveUpAfter: 24 * time.Hour,
-		now: time.Now,
+		AtOnce: 1, now: time.Now,
 	}
 }
 
@@ -46,19 +50,39 @@ func (w *PayoutStatusWorker) Start(ctx context.Context) {
 	}
 }
 
-// RunOnce resolves one batch of waiting payouts.
+// RunOnce asks about every waiting payout once. It goes through all of them: the
+// oldest can be ones that do not end yet, and must not hold up the others.
 func (w *PayoutStatusWorker) RunOnce(ctx context.Context) {
-	now := w.now()
-	payouts, err := w.repo.ListPayoutsToResolve(ctx,
-		[]domain.PayoutState{domain.StateReserving, domain.StateReserveUnknown, domain.StateFundsReserved, domain.StateProcessing, domain.StateUnknown, domain.StateSubmitting, domain.StateReleasing},
-		now.Add(-w.GiveUpAfter), now.Add(-w.QueryAfter), 50)
-	if err != nil {
-		log.Printf("[PAYOUT STATUS] fetch failed: %v", err)
-		return
-	}
-	for _, p := range payouts {
-		if err := w.svc.ResolvePayout(ctx, p.ID); err != nil {
-			log.Printf("[PAYOUT STATUS] %v", err)
+	now, after := w.now(), uuid.Nil
+	for {
+		payouts, err := w.repo.ListPayoutsToResolve(ctx,
+			[]domain.PayoutState{domain.StateReserving, domain.StateReserveUnknown, domain.StateFundsReserved, domain.StateProcessing, domain.StateUnknown, domain.StateSubmitting, domain.StateReleasing},
+			now.Add(-w.GiveUpAfter), now.Add(-w.QueryAfter), after, payoutsPerPage)
+		if err != nil {
+			log.Printf("[PAYOUT STATUS] fetch failed: %v", err)
+			return
 		}
+		eachPayout(w.AtOnce, payouts, func(p *domain.Payout) {
+			if err := w.svc.ResolvePayout(ctx, p.ID); err != nil {
+				log.Printf("[PAYOUT STATUS] %v", err)
+			}
+		})
+		if len(payouts) < payoutsPerPage || payouts[len(payouts)-1].ID == after {
+			return // the last page, or the same page again
+		}
+		after = payouts[len(payouts)-1].ID
 	}
+}
+
+const payoutsPerPage = 50
+
+// eachPayout does up to atOnce payouts at the same time, so that a partner that
+// does not answer does not hold up the payouts of every other country.
+func eachPayout(atOnce int, payouts []*domain.Payout, do func(*domain.Payout)) {
+	var page errgroup.Group
+	page.SetLimit(atOnce)
+	for _, p := range payouts {
+		page.Go(func() error { do(p); return nil })
+	}
+	_ = page.Wait() // do never returns an error
 }

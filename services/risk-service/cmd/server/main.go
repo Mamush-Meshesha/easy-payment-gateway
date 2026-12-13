@@ -45,6 +45,9 @@ func main() {
 	if err != nil {
 		log.Fatalf("failed to connect to database: %v", err)
 	}
+	if err := observability.LimitDB(db); err != nil {
+		log.Fatalf("database connections: %v", err)
+	}
 	db.AutoMigrate(&domain.RiskRule{}, &domain.RiskDecision{})
 
 	// Redis Setup

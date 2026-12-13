@@ -1,0 +1,5 @@
+# Findings we accept, each with a reason and an end date. Same rule as
+# scripts/ci/npm-audit-exceptions.json: nothing is accepted for ever.
+misconfigurations: []
+vulnerabilities: []
+secrets: []

@@ -27,11 +27,16 @@ func countryStatus(err error) error {
 }
 
 func toPBCountry(c *engine.Country) *pb.Country {
+	var holidays []*pb.Holiday
+	for _, h := range c.Holidays {
+		holidays = append(holidays, &pb.Holiday{Date: h.Date, Name: h.Name})
+	}
 	return &pb.Country{
 		Iso2: c.ISO2, Iso3: c.ISO3, Name: c.Name, PhoneCode: c.PhoneCode, Timezone: c.Timezone,
 		Status: c.Status, Currencies: c.Currencies, Languages: c.Languages, Regulator: c.Regulator,
 		PapssStatus: c.PapssStatus, FxRegime: c.FxRegime, OfficialRateSource: c.OfficialRateSource, FxNotes: c.FxNotes, RepatriationRules: c.RepatriationRules,
 		LicenceRoute: c.LicenceRoute, Licensee: c.Licensee, DataResidency: c.DataResidency,
+		BusinessDays: c.BusinessDays, Holidays: holidays,
 		Version: c.Version, UpdatedBy: c.UpdatedBy, UpdatedAt: c.UpdatedAt.UTC().Format(time.RFC3339),
 	}
 }
@@ -58,11 +63,16 @@ func (s *RoutingGrpcServer) UpdateCountry(ctx context.Context, req *pb.UpdateCou
 		return nil, err
 	}
 	in := req.GetCountry()
+	var holidays []engine.Holiday
+	for _, h := range in.GetHolidays() {
+		holidays = append(holidays, engine.Holiday{Date: h.GetDate(), Name: h.GetName()})
+	}
 	c, err := st.UpdateCountry(engine.Country{
 		ISO2: in.GetIso2(), Status: in.GetStatus(), Currencies: in.GetCurrencies(), Languages: in.GetLanguages(),
 		Regulator: in.GetRegulator(), PapssStatus: in.GetPapssStatus(), FxRegime: in.GetFxRegime(), OfficialRateSource: in.GetOfficialRateSource(),
 		FxNotes: in.GetFxNotes(), RepatriationRules: in.GetRepatriationRules(),
 		LicenceRoute: in.GetLicenceRoute(), Licensee: in.GetLicensee(), DataResidency: in.GetDataResidency(),
+		BusinessDays: in.GetBusinessDays(), Holidays: holidays,
 		Version: in.GetVersion(),
 	}, req.ActorId, req.Reason)
 	if err != nil {

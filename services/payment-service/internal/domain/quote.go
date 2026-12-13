@@ -21,16 +21,25 @@ type Quote struct {
 	PaymentMethod    string `gorm:"type:varchar(100);not null"`
 	MerchantAmount   int64  `gorm:"not null"` // credited to the merchant, after the fee
 	MerchantCurrency string `gorm:"type:varchar(3);not null"`
-	FeeAmount        int64  `gorm:"not null"` // in PayerCurrency
+	FeeAmount        int64  `gorm:"not null"` // in PayerCurrency, with TaxAmount
+	TaxAmount        int64  `gorm:"not null;default:0"`
+	TaxCountry       string `gorm:"type:varchar(2);not null;default:''"`
+	Economics        `gorm:"embedded"`
 
 	// Cross-border only.
 	CorridorID string `gorm:"type:varchar(36);not null"`
-	FxRate     string `gorm:"type:varchar(40);not null"`
-	FxPivot    string `gorm:"type:varchar(3);not null;default:''"` // the currency it was priced through, if any
-	FxMargin   int64  `gorm:"not null"`                            // in MerchantCurrency, already taken out of MerchantAmount
-	FxLockID   string `gorm:"type:varchar(64);not null"`
+	// PayerDetails are what the payment must say about its payer.
+	PayerDetails []string `gorm:"type:text;serializer:json"`
+	FxRate       string   `gorm:"type:varchar(40);not null"`
+	FxPivot      string   `gorm:"type:varchar(3);not null;default:''"` // the currency it was priced through, if any
+	FxMargin     int64    `gorm:"not null"`                            // in MerchantCurrency, already taken out of MerchantAmount
+	FxLockID     string   `gorm:"type:varchar(64);not null"`
 	// OfficialRates are shown where the law wants them; they do not change the price.
 	OfficialRates []OfficialRate `gorm:"type:text;serializer:json"`
+
+	// Made for a hosted checkout; only its payer can use it.
+	CheckoutSessionID *uuid.UUID `gorm:"type:uuid"`
+	Scheme            string     `gorm:"type:varchar(50);not null;default:''"`
 
 	ExpiresAt time.Time  `gorm:"not null;index"`
 	PaymentID *uuid.UUID `gorm:"type:uuid"` // the payment it funds; set once
@@ -55,6 +64,17 @@ func (q *Quote) ExpiredEvent() *OutboxEvent {
 	return e
 }
 
+// Status of the quote for its merchant.
+func (q *Quote) Status(now time.Time) string {
+	switch {
+	case q.PaymentID != nil:
+		return "USED"
+	case now.Before(q.ExpiresAt):
+		return "OPEN"
+	}
+	return "EXPIRED"
+}
+
 func (q *Quote) CrossBorder() bool { return q.CorridorID != "" }
 
 type QuoteRequest struct {
@@ -64,15 +84,22 @@ type QuoteRequest struct {
 	PaymentMethod      string // domestic
 	PayerCountry       string // required for cross-border
 	SettlementCurrency string // cross-border
+	// From a hosted checkout. Receive, instead of Amount, is what the merchant
+	// asks for in SettlementCurrency, before the fee.
+	SessionID *uuid.UUID
+	Scheme    string
+	Receive   int64
 }
 
 type QuoteRepository interface {
 	CreateQuote(ctx context.Context, q *Quote) error
 	// GetQuote returns nil when the merchant has no such quote in the environment.
 	GetQuote(ctx context.Context, id, merchantID uuid.UUID, environment string) (*Quote, error)
+	// ListQuotes returns a merchant's quotes, newest first, and how many there are.
+	ListQuotes(ctx context.Context, merchantID uuid.UUID, environment string, limit, offset int) ([]Quote, int64, error)
 	// UseQuote binds an unexpired, unused quote to one payment; ErrQuoteInvalid otherwise.
 	UseQuote(ctx context.Context, id, paymentID uuid.UUID, now time.Time) error
-	// AnnounceExpired writes the event of up to limit unused quotes that expired in
+	// AnnounceExpired writes the event of up to limit unused quotes of the API that expired in
 	// [since, now), once each, and returns how many.
 	AnnounceExpired(ctx context.Context, since, now time.Time, limit int) (int, error)
 	// PruneQuotes deletes unused quotes that expired before the given time.

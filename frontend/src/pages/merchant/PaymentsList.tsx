@@ -12,7 +12,7 @@ import { rangeFor, RANGE_OPTIONS } from '@/lib/dates';
 import { downloadFile } from '@/lib/download';
 import { describeError } from '@/lib/errors';
 import { SUPPORTED_CURRENCIES } from '@/lib/format';
-import { PAYMENT_STATUSES } from '@/lib/payments';
+import { PAYMENT_STATUSES, SETTLEMENT_FILTERS } from '@/lib/payments';
 import { humanizeStatus } from '@/lib/status';
 import { useGetPaymentsQuery, type Payment, type PaymentFilters } from '@/services/api/paymentApi';
 
@@ -39,7 +39,7 @@ const columns: ColumnDef<Payment>[] = [
                 {p.settlementCurrency}
               </TooltipTrigger>
               <TooltipContent>
-                Cross-border: settles as <Money amount={p.settlementAmount} currency={p.settlementCurrency} /> at {p.fxRate}
+                Cross-border{p.settlementStatus ? ` (${humanizeStatus(p.settlementStatus).toLowerCase()})` : ''}: settles as <Money amount={p.settlementAmount} currency={p.settlementCurrency} /> at {p.fxRate}
               </TooltipContent>
             </Tooltip>
           )}
@@ -70,6 +70,7 @@ function filtersFrom(params: URLSearchParams): PaymentFilters & { range: string 
     status: params.get('status') ?? undefined,
     currency: params.get('currency') ?? undefined,
     reference: params.get('reference') ?? undefined,
+    settlement: params.get('settlement') ?? undefined,
     range: params.get('range') ?? ANY,
   };
 }
@@ -116,7 +117,7 @@ export default function PaymentsList() {
     setFilter('reference', value.trim() || undefined);
   };
 
-  const active = Boolean(filters.status || filters.currency || filters.reference || filters.range !== ANY);
+  const active = Boolean(filters.status || filters.currency || filters.settlement || filters.reference || filters.range !== ANY);
   const [exporting, setExporting] = useState(false);
 
   const exportCsv = async () => {
@@ -170,6 +171,7 @@ export default function PaymentsList() {
           onChange={(v) => setFilter('currency', v)}
           options={SUPPORTED_CURRENCIES.map((c) => ({ value: c, label: c }))}
         />
+        <FilterSelect label="Cross-border" value={filters.settlement ?? ANY} onChange={(v) => setFilter('settlement', v)} options={SETTLEMENT_FILTERS} />
         <FilterSelect
           label="Date"
           value={filters.range}

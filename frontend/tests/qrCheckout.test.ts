@@ -11,6 +11,7 @@ test('parses official Vercel checkout URL', () => {
   assert.deepEqual(res, {
     kind: 'checkout',
     paymentId: SAMPLE_UUID,
+    session: false,
     checkoutPath: `/checkout/${SAMPLE_UUID}`,
   });
 });
@@ -50,6 +51,7 @@ test('parses bare UUID and relative checkout path', () => {
   assert.deepEqual(fromUuid, {
     kind: 'checkout',
     paymentId: SAMPLE_UUID,
+    session: false,
     checkoutPath: `/checkout/${SAMPLE_UUID}`,
   });
 
@@ -57,7 +59,17 @@ test('parses bare UUID and relative checkout path', () => {
   assert.deepEqual(fromRelative, {
     kind: 'checkout',
     paymentId: SAMPLE_UUID,
+    session: false,
     checkoutPath: `/checkout/${SAMPLE_UUID}`,
+  });
+});
+
+test('tells a checkout session from a payment', () => {
+  assert.deepEqual(parseQrCheckoutTarget(`/checkout/s/${SAMPLE_UUID}`), {
+    kind: 'checkout',
+    paymentId: SAMPLE_UUID,
+    session: true,
+    checkoutPath: `/checkout/s/${SAMPLE_UUID}`,
   });
 });
 

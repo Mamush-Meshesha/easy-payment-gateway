@@ -30,6 +30,31 @@ TEST mode, where no real money moves. A `sk_live_` key moves real money.
 3. **Configure a webhook endpoint.** A cross-border payment usually finishes after the
    customer approves it on their phone, so you learn the final result by webhook.
 
+## The quick way: send the customer to the hosted checkout
+
+Say what you want to be paid, in your currency. The customer picks their country and
+wallet on our page, sees the price in their currency, and pays on their phone. The page
+asks for the payer details a country's law wants, so you do not have to.
+
+```http
+POST /api/v1/checkout/sessions
+X-API-Key: sk_test_...
+Idempotency-Key: ticket-302
+Content-Type: application/json
+
+{ "amount": 1250000, "currency": "ETB", "merchantReference": "TICKET-302",
+  "returnUrl": "https://shop.example.com/thanks", "cancelUrl": "https://shop.example.com/cart" }
+```
+
+```json
+{ "id": "01a2…", "url": "https://pay.example.com/checkout/s/01a2…", "expiresAt": "2026-12-13T10:30:00Z" }
+```
+
+Redirect the customer to `url`, then wait for the webhook (step 3 below). A declined
+payment can be tried again on the same page until `expiresAt`; a checkout is paid once.
+
+The rest of this page builds your own payment page instead.
+
 ## 1. Quote the payment (optional)
 
 ```http
@@ -98,9 +123,12 @@ Content-Type: application/json
 | HTTP | Body `status` | Meaning |
 |---|---|---|
 | `202` | `PENDING`, `PROCESSING` or `UNKNOWN` | The customer is approving on their phone. Wait for the webhook. |
+| `202` | `IN_REVIEW` | Held for a compliance check. Nothing is collected yet. Wait for the webhook. |
 | `200` | `SUCCEEDED` | Collected. You are credited `settlementAmount` of `settlementCurrency`. |
 | `422` | `FAILED` | Declined or not allowed. `reason` says why. |
 | `422` | (none; has `error: quote_invalid` or `quote_mismatch`) | The quote expired, was used, or differs from the payment. Quote again. Nothing was created. |
+| `422` | `FAILED`, with `code: payer_details_required` | The law asks who pays. Ask the customer for the fields in `missing` (e.g. `payer.name`) and pay again with a new `Idempotency-Key` and `"payer": { "name": "...", "birthDate": "1990-04-21" }`. Nothing was charged. |
+| `422` | `FAILED`, with `code: limit_exceeded` | More than the country's rules allow. Nothing was charged. |
 | `422` | (none; has `error: cross_border_unavailable`) | Cross-border is not available right now. Nothing was created. |
 | `400` | (none; has `error: validation_failed`) | Fix the request, e.g. a missing `payerCountry`. |
 
@@ -166,6 +194,9 @@ The other events follow the money on its way to you. Their `status` is always
 `quote.expired` says that a quote ended without a payment. It has a `quoteId` and no
 `paymentId` or `status`.
 
+If a webhook is late, ask: `GET /api/v1/payments/{id}` with your API key returns the payment
+with its `status` and `settlementStatus`.
+
 Events can arrive out of order: `occurredAt` says when each one happened. Ignore event
 types you do not know; more may be added.
 
@@ -210,9 +241,9 @@ and the money is back in your balance. `PROCESSING` and `UNKNOWN` resolve on the
 ## With the Node.js SDK
 
 ```typescript
-import { PaymentGateway, PaymentFailedError } from '@payment-gateway/node';
+import { PaymentGateway, PaymentFailedError } from 'easypay-node-sdk-uni';
 
-const gateway = new PaymentGateway(process.env.GATEWAY_API_KEY!);
+const gateway = new PaymentGateway(process.env.GATEWAY_API_KEY!, { baseUrl: 'https://pay.example.com/api/v1' });
 
 const quote = await gateway.quotes.create({ amount: 100000, currency: 'KES', payerCountry: 'KE', settlementCurrency: 'ETB' });
 
@@ -251,6 +282,24 @@ It is paid for from your balance in the settlement currency, at the rate of the 
 the response says how much (`merchantAmount`, `merchantCurrency`, `fxRate`). Send
 `maxMerchantAmount` to refuse a refund that costs more than you expect. A refund your
 balance does not cover is refused (`422`), and so is one before the payout.
+
+## Test every country
+
+With an `sk_test_` key every wallet in the country list is simulated. The last digit of
+`payerPhone` picks the outcome of a cross-border payment (a payment inside your own country always succeeds):
+
+| Last digit | What happens |
+|---|---|
+| `0` | Declined |
+| `7` | Declined: not enough money |
+| `9` | Never answers; the payment ends as failed when its time is up |
+| `6` | Pays after a minute |
+| `5` | The answer is lost (`UNKNOWN`), but the payment goes through |
+| `4` | Pays, but refuses a later refund |
+| any other | Pays |
+
+The number must be valid in the payer's country. The result is not in the first answer: it
+comes by webhook, within a few minutes, as it does in LIVE.
 
 ## Not available yet
 

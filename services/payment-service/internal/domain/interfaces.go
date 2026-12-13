@@ -25,12 +25,16 @@ type PaymentRequest struct {
 	CancelURL         string
 	PayerPhone        string
 	PayerCountry      string
+	Payer             PayerDetails
 	// Cross-border: the merchant is paid in SettlementCurrency. FxLockID is a
 	// quote from GET /fx/quote; without one the current rate is locked.
 	SettlementCurrency string
 	FxLockID           string
 	// QuoteID: a quote from POST /quotes; the payment must have exactly its terms.
 	QuoteID uuid.UUID
+	// SessionID: the hosted checkout the payer is on; Scheme what they picked there.
+	SessionID *uuid.UUID
+	Scheme    string
 }
 
 type PaymentResponse struct {
@@ -38,6 +42,9 @@ type PaymentResponse struct {
 	Status      PaymentState `json:"status"`
 	Reason      string       `json:"reason,omitempty"`
 	CheckoutURL string       `json:"checkout_url,omitempty"`
+	// When compliance refuses it: why, and which payer details to add.
+	Code    string   `json:"code,omitempty"`
+	Missing []string `json:"missing,omitempty"`
 	// Cross-border only
 	SettlementCurrency string `json:"settlementCurrency,omitempty"`
 	SettlementAmount   int64  `json:"settlementAmount,omitempty"`
@@ -68,6 +75,9 @@ type PaymentRepository interface {
 	GetPaymentLegs(ctx context.Context, paymentID uuid.UUID) ([]PaymentLeg, error)
 	CreatePaymentWithIdempotency(ctx context.Context, p *Payment, history *PaymentStateHistory, idem *IdempotencyKey, payloadHash string) (*Payment, error)
 	GetPaymentByID(ctx context.Context, id uuid.UUID, environment string) (*Payment, error)
+	GetPaymentStatuses(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]PaymentState, error)
+	// ForgetMsisdns deletes the phone numbers of payments made before then.
+	ForgetMsisdns(ctx context.Context, before time.Time) (int64, error)
 	// ListPayments returns up to q.Limit payments, newest first, after q.After.
 	ListPayments(ctx context.Context, q PaymentQuery) ([]*Payment, error)
 	GetPaymentStateHistory(ctx context.Context, paymentID uuid.UUID) ([]PaymentStateHistory, error)
@@ -115,6 +125,11 @@ type MerchantProfile struct {
 	LiveEnabled bool
 	// KycTier: how deeply it was verified, 1 to 3; 0 = not verified.
 	KycTier int32
+	// Country of the business, ISO 3166-1 alpha-2; its taxes are on the fees.
+	Country string
+	TaxID   string // as given for its verification; may be empty
+
+	DefaultCurrency string
 }
 
 type MerchantClient interface {
@@ -138,7 +153,7 @@ type RiskClient interface {
 }
 
 // ProviderResult is provider-service's answer: Status is SUCCESS, PENDING,
-// FAILED or UNKNOWN.
+// FAILED or UNKNOWN. A status query can also say NOT_FOUND (see IfNeverArrived).
 type ProviderResult struct {
 	Status      string
 	ExternalRef string // provider's reference for this operation
@@ -146,6 +161,20 @@ type ProviderResult struct {
 	RedirectURL string // hosted page the payer must open (redirect schemes)
 	// TryAnotherRail: FAILED before the payer could be debited; another rail may succeed.
 	TryAnotherRail bool
+}
+
+// IfNeverArrived reads the answer to a status query about a request sent at sentAt.
+// NOT_FOUND means the provider is certain that our reference never reached it.
+// Once no request can be on its way any more, that is a failure: nothing happened
+// there. Not if the provider gave us a reference (known) before.
+func (r ProviderResult) IfNeverArrived(sentAt time.Time, known string) ProviderResult {
+	if r.Status != "NOT_FOUND" {
+		return r
+	}
+	if known != "" || time.Since(sentAt) < StartWithin {
+		return ProviderResult{Status: "UNKNOWN"}
+	}
+	return ProviderResult{Status: "FAILED"}
 }
 
 // FXQuote is a locked exchange rate for one amount.
@@ -156,6 +185,7 @@ type FXRequest struct {
 	Source      string
 	Target      string
 	Amount      int64          // minor units of Source
+	Receive     int64          // instead of Amount: what it must bring, in minor units of Target
 	Official    []OfficialRate // Currency and Source of each one needed
 }
 
@@ -204,13 +234,15 @@ type CorridorRequest struct {
 	Amount             int64
 	Environment        string // LIVE needs both countries live
 	KycTier            int32  // the merchant's; corridors can ask for a minimum on LIVE
-	CheckOnly          bool   // a quote: check everything, reserve nothing
+	CheckOnly          bool   // a quote: check everything, reserve nothing; without an amount, no limits
 }
 
 // RoutingClient talks to routing-service. ResolveCorridor also reserves the
 // amount against the corridor's daily limit (idempotent per payment).
 type RoutingClient interface {
 	ResolveCorridor(ctx context.Context, req CorridorRequest) (*Corridor, error)
+	// PayerOptions returns where payers of a merchant can pay from, and how.
+	PayerOptions(ctx context.Context, req PayerOptionsRequest) ([]PayerOption, error)
 	// ResolveRails returns the rails that can collect an amount, at least one.
 	// ErrRailRefused means the payment must not be made.
 	ResolveRails(ctx context.Context, req RailRequest) (*Rails, error)
@@ -290,14 +322,33 @@ type CrossBorderPosting struct {
 	ProviderTxID   string
 	SourceCurrency string
 	SourceAmount   int64
-	PlatformFee    int64 // minor units of SourceCurrency
+	PlatformFee    int64 // minor units of SourceCurrency, with tax
+	TaxAmount      int64
+	TaxCountry     string
 	TargetCurrency string
 	TargetAmount   int64 // SourceAmount at the locked rate
 	FxLockID       string
 }
 
+// DomesticPosting is a collected domestic payment for the ledger.
+type DomesticPosting struct {
+	PaymentID    uuid.UUID
+	MerchantID   uuid.UUID
+	Environment  string
+	ProviderID   string
+	ProviderTxID string
+	Currency     string
+	Amount       int64
+	PlatformFee  int64 // with tax
+	TaxAmount    int64
+	TaxCountry   string
+}
+
 type LedgerClient interface {
-	RecordJournalEntry(ctx context.Context, merchantID uuid.UUID, paymentID uuid.UUID, providerID string, providerTransactionID string, amount int64, merchantCut int64, platformCut int64, currency string, environment string) (status string, err error) // Status COMMITTED, TIMEOUT
+	// RecordJournalEntry answers COMMITTED or TIMEOUT.
+	RecordJournalEntry(ctx context.Context, p DomesticPosting) (status string, err error)
+	// ShareRevenue books the partners' parts of a payment's fee, once per payment.
+	ShareRevenue(ctx context.Context, p *Payment, parts []PartnerShare) error
 	RecordRefundJournalEntry(ctx context.Context, merchantID uuid.UUID, refundID uuid.UUID, paymentID uuid.UUID, amount int64, currency string, environment string) (status string, err error)
 	// RecordCrossBorderEntry posts both currencies of a cross-border payment in
 	// one ledger transaction and returns what the merchant was credited.
@@ -337,24 +388,12 @@ type WalletTransactionsResponse struct {
 	NextCursor string              `json:"next_cursor,omitempty"`
 }
 
-type PricingResponse struct {
-	TotalFee     int64
-	PlatformCut  int64
-	MerchantCut  int64
-	AppliedRules []string
-}
-
-type PricingClient interface {
-	// rollingVolume selects the merchant's volume tier (see SucceededVolume).
-	// ErrNoPrice when no fee is configured.
-	CalculateFee(ctx context.Context, merchantID uuid.UUID, paymentMethod string, amount int64, currency string, rollingVolume int64) (*PricingResponse, error)
-}
-
 type PublicPaymentRequest struct {
 	PaymentID     uuid.UUID
 	PaymentMethod string
 	PhoneNumber   string
 	PayerCountry  string
+	Payer         PayerDetails
 	IPAddress     string
 }
 
@@ -432,6 +471,8 @@ type ProviderCallback struct {
 type PaymentOrchestrator interface {
 	ProcessPayment(ctx context.Context, req *PaymentRequest, payloadHash string) (*PaymentResponse, error)
 	ProcessPublicPayment(ctx context.Context, req *PublicPaymentRequest) (*PublicPaymentResponse, error)
+	// ResolveReview collects a payment held for a compliance check (release) or refuses it.
+	ResolveReview(ctx context.Context, paymentID uuid.UUID, release bool) (PaymentState, error)
 	GetPublicMerchantProfile(ctx context.Context, merchantID uuid.UUID) (*PublicMerchantProfile, error)
 	CreatePublicMerchantPayment(ctx context.Context, req *PublicMerchantPaymentRequest, payloadHash string) (*PublicMerchantPaymentResponse, error)
 	ResolvePaymentStatus(ctx context.Context, paymentID uuid.UUID, providerStatus string, providerID string, providerTransactionID string) error
@@ -441,12 +482,25 @@ type PaymentOrchestrator interface {
 	// RetryCompletion posts the ledger entry for a COMPLETION_PENDING payment
 	// (provider confirmed, ledger not yet posted). Safe to call repeatedly.
 	RetryCompletion(ctx context.Context, paymentID uuid.UUID) error
+	// FailUnstarted ends a payment that is still CREATED after StartWithin.
+	FailUnstarted(ctx context.Context, paymentID uuid.UUID) error
 	// QueryPendingPayment asks the provider about a payment still waiting for
 	// its callback, and resolves it if the provider gives a final answer.
 	QueryPendingPayment(ctx context.Context, paymentID uuid.UUID) error
 	// ReturnToPayer takes the next step in returning a payment whose payout
 	// failed for good. Call it until the payment is RETURNED. Safe to repeat.
 	ReturnToPayer(ctx context.Context, paymentID uuid.UUID) error
+	// ResolveReturn goes on with a RETURN_FAILED payment: "" as bankReference asks
+	// the provider once more, else the payer was paid back at a bank.
+	ResolveReturn(ctx context.Context, paymentID uuid.UUID, environment, bankReference string) (*Payment, error)
+	// Hosted checkout: the merchant sets a price, the payer picks the country to pay from.
+	CreateCheckoutSession(ctx context.Context, req *CheckoutSessionRequest) (*CheckoutSession, error)
+	GetCheckout(ctx context.Context, sessionID uuid.UUID) (*CheckoutView, error)
+	// PayerCountries are where payers of the merchant can pay from now, and the
+	// currency it is paid in.
+	PayerCountries(ctx context.Context, merchantID uuid.UUID, environment string) (string, []PayerOption, error)
+	QuoteCheckout(ctx context.Context, sessionID uuid.UUID, choice PayerChoice) (*Quote, error)
+	PayCheckout(ctx context.Context, sessionID uuid.UUID, req *CheckoutPayment) (*Payment, error)
 	// CreateQuote prices a payment without making it.
 	CreateQuote(ctx context.Context, req *QuoteRequest) (*Quote, error)
 	// QuoteFX locks a rate for an amount (cross-border price shown before paying).

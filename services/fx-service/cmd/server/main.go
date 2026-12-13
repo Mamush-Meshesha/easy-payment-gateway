@@ -20,6 +20,7 @@ import (
 	"payment-gateway/fx-service/internal/ledger"
 	pb "payment-gateway/fx-service/proto"
 	grpc_auth "payment-gateway/go-grpc-auth"
+	"payment-gateway/go-observability"
 )
 
 func main() {
@@ -49,6 +50,9 @@ func main() {
 	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
 	if err != nil {
 		log.Fatalf("failed to connect to database: %v", err)
+	}
+	if err := observability.LimitDB(db); err != nil {
+		log.Fatalf("database connections: %v", err)
 	}
 	if err := engine.Migrate(db); err != nil {
 		log.Fatalf("failed to migrate fx tables: %v", err)

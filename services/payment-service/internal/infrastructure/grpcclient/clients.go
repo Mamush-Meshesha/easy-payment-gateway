@@ -104,6 +104,10 @@ func (c *MerchantClientImpl) GetMerchantProfile(ctx context.Context, merchantID 
 		DisplayName: res.DisplayName,
 		LiveEnabled: res.LiveEnabled,
 		KycTier:     res.KycTier,
+		Country:     res.Country,
+		TaxID:       res.TaxId,
+
+		DefaultCurrency: res.DefaultCurrency,
 	}, nil
 }
 
@@ -300,39 +304,29 @@ func (c *LedgerClientImpl) merchantPayableAccount(ctx context.Context, merchantI
 	return res.AccountId, nil
 }
 
-func (c *LedgerClientImpl) RecordJournalEntry(ctx context.Context, merchantID uuid.UUID, paymentID uuid.UUID, providerID string, providerTransactionID string, amount int64, merchantCut int64, platformCut int64, currency string, environment string) (string, error) {
+func (c *LedgerClientImpl) RecordJournalEntry(ctx context.Context, p domain.DomesticPosting) (string, error) {
 	ctxWithTimeout, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
-	merchantAccountID, err := c.merchantPayableAccount(ctxWithTimeout, merchantID, currency, environment)
+	merchantAccountID, err := c.merchantPayableAccount(ctxWithTimeout, p.MerchantID, p.Currency, p.Environment)
 	if err != nil {
 		return "TIMEOUT", err // never post to a placeholder account; the caller retries
 	}
 
 	req := &pbLedger.RecordJournalEntryRequest{
-		ReferenceType:         "PAYMENT",
-		ReferenceId:           paymentID.String(),
-		ProviderId:            providerID,
-		ProviderTransactionId: providerTransactionID,
-		Currency:              currency,
-		Environment:           environment,
-		Lines: []*pbLedger.JournalLineRequest{
-			{
-				AccountGroup: "PROVIDER_RECEIVABLE", // system account in this currency
-				Amount:       amount,
-				Direction:    "DEBIT",
-			},
-			{
-				AccountId: merchantAccountID, // Tenant-Scoped Merchant Payable
-				Amount:    merchantCut,
-				Direction: "CREDIT",
-			},
-			{
-				AccountGroup: "PLATFORM_REVENUE",
-				Amount:       platformCut,
-				Direction:    "CREDIT",
-			},
-		},
+		ReferenceType: "PAYMENT", ReferenceId: p.PaymentID.String(),
+		ProviderId: p.ProviderID, ProviderTransactionId: p.ProviderTxID,
+		Currency: p.Currency, Environment: p.Environment,
+	}
+	for _, l := range []*pbLedger.JournalLineRequest{
+		{AccountGroup: "PROVIDER_RECEIVABLE", Amount: p.Amount, Direction: "DEBIT"}, // system account in this currency
+		{AccountId: merchantAccountID, Amount: p.Amount - p.PlatformFee, Direction: "CREDIT"},
+		{AccountGroup: groupRevenue, Amount: p.PlatformFee - p.TaxAmount, Direction: "CREDIT"},
+		{AccountGroup: "TAX_PAYABLE", Holder: p.TaxCountry, Amount: p.TaxAmount, Direction: "CREDIT"},
+	} {
+		if l.Amount != 0 { // no fee or no tax
+			req.Lines = append(req.Lines, l)
+		}
 	}
 
 	res, err := c.client.RecordJournalEntry(ctxWithTimeout, req)
@@ -392,6 +386,7 @@ func (c *LedgerClientImpl) RecordCrossBorderEntry(ctx context.Context, p domain.
 		PaymentId: p.PaymentID.String(), MerchantId: p.MerchantID.String(), Environment: p.Environment,
 		ProviderId: p.ProviderID, ProviderTransactionId: p.ProviderTxID,
 		SourceCurrency: p.SourceCurrency, SourceAmount: p.SourceAmount, PlatformFee: p.PlatformFee,
+		TaxAmount: p.TaxAmount, TaxCountry: p.TaxCountry,
 		TargetCurrency: p.TargetCurrency, TargetAmount: p.TargetAmount, FxLockId: p.FxLockID,
 	})
 	if err != nil {
@@ -407,6 +402,7 @@ func (c *LedgerClientImpl) RecordCrossBorderEntry(ctx context.Context, p domain.
 // merchant's currency and the payer's meet in FX_POSITION, as for the payment.
 const (
 	groupFX       = "FX_POSITION"
+	groupRevenue  = "PLATFORM_REVENUE"
 	groupPayer    = "PAYER_RETURN_PAYABLE"
 	groupProvider = "PROVIDER_RECEIVABLE"
 )
@@ -464,6 +460,26 @@ func (c *LedgerClientImpl) CancelRefund(ctx context.Context, r *domain.Refund) e
 		return err
 	}
 	return c.move(ctx, "REFUND_CANCEL_FX", r, r.MerchantCurrency, r.MerchantAmount, group(groupFX), &pbLedger.JournalLineRequest{AccountId: merchant})
+}
+
+// ShareRevenue: DR PLATFORM_REVENUE / CR REVENUE_SHARE_PAYABLE of each partner.
+func (c *LedgerClientImpl) ShareRevenue(ctx context.Context, p *domain.Payment, parts []domain.PartnerShare) error {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	req := &pbLedger.RecordJournalEntryRequest{
+		ReferenceType: "REVENUE_SHARE", ReferenceId: p.ID.String(), Currency: p.Currency, Environment: p.Environment,
+	}
+	var total int64
+	for _, part := range parts {
+		total += part.Amount
+		req.Lines = append(req.Lines, &pbLedger.JournalLineRequest{AccountGroup: "REVENUE_SHARE_PAYABLE", Holder: part.Party, Amount: part.Amount, Direction: "CREDIT"})
+	}
+	req.Lines = append(req.Lines, &pbLedger.JournalLineRequest{AccountGroup: groupRevenue, Amount: total, Direction: "DEBIT"})
+	res, err := c.client.RecordJournalEntry(ctx, req)
+	if err == nil && !res.Success {
+		err = fmt.Errorf("ledger error: %s", res.Error)
+	}
+	return err
 }
 
 func (c *LedgerClientImpl) RecordReturnOwed(ctx context.Context, paymentID uuid.UUID) error {

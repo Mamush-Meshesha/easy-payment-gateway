@@ -1,8 +1,9 @@
-import { Router } from 'express';
+import { Router, raw, text } from 'express';
 import { AdminController } from '../controller/admin.controller';
 import { requireRole } from '@payment-gateway/shared-auth';
 import { NetworkController } from '../controller/network.controller';
 import { ReconciliationController } from '../controller/reconciliation.controller';
+import { ApprovalsController } from '../controller/approvals.controller';
 import { KpiController } from '../controller/kpi.controller';
 import { RiskController } from '../controller/risk.controller';
 import { PricingController } from '../controller/pricing.controller';
@@ -10,6 +11,8 @@ import { CountriesController } from '../controller/countries.controller';
 import { SchemesController } from '../controller/schemes.controller';
 import { LiquidityController } from '../controller/liquidity.controller';
 import { TreasuryController } from '../controller/treasury.controller';
+import { ComplianceController } from '../controller/compliance.controller';
+import { MAX_LIST_BYTES, MAX_STATEMENT_BYTES } from '../services/network.clients';
 
 const router = Router();
 const controller = new AdminController();
@@ -67,16 +70,24 @@ router.get('/prices/history', requireRole(['SUPER_ADMIN']) as any, (req, res) =>
 router.post('/prices', requireRole(['SUPER_ADMIN']) as any, (req, res) => pricing.create(req, res));
 router.put('/prices/:id', requireRole(['SUPER_ADMIN']) as any, (req, res) => pricing.update(req, res));
 router.delete('/prices/:id', requireRole(['SUPER_ADMIN']) as any, (req, res) => pricing.remove(req, res));
+router.get('/pricing/settings', requireRole(['SUPER_ADMIN']) as any, (req, res) => pricing.settings(req, res));
+router.put('/pricing/settings', requireRole(['SUPER_ADMIN']) as any, (req, res) => pricing.saveSetting(req, res));
+router.get('/payables', requireRole(['SUPER_ADMIN']) as any, (req, res) => treasury.payables(req, res));
+router.post('/payables/payments', requireRole(['SUPER_ADMIN']) as any, (req, res) => treasury.payPayable(req, res));
 
 // Statement reconciliation (reconciliation-service).
 const recon = new ReconciliationController();
-router.get('/reconciliation/jobs', requireRole(['SUPER_ADMIN']) as any, (req, res) => recon.listJobs(req, res));
-router.get('/reconciliation/jobs/:id', requireRole(['SUPER_ADMIN']) as any, (req, res) => recon.getJob(req, res));
-router.get('/reconciliation/jobs/:id/exceptions', requireRole(['SUPER_ADMIN']) as any, (req, res) => recon.listExceptions(req, res));
-router.post('/reconciliation/statements', requireRole(['SUPER_ADMIN']) as any, (req, res) => recon.uploadStatement(req, res));
-router.post('/reconciliation/exceptions/:id/resolve', requireRole(['SUPER_ADMIN']) as any, (req, res) =>
-  recon.resolveException(req, res)
-);
+router.get('/reconciliation/accounts', requireRole(['SUPER_ADMIN']) as any, (req, res) => recon.listAccounts(req, res));
+router.put('/reconciliation/accounts', requireRole(['SUPER_ADMIN']) as any, (req, res) => recon.saveAccount(req, res));
+router.get('/reconciliation/statements', requireRole(['SUPER_ADMIN']) as any, (req, res) => recon.listStatements(req, res));
+router.post('/reconciliation/statements', requireRole(['SUPER_ADMIN']) as any, raw({ type: 'application/octet-stream', limit: MAX_STATEMENT_BYTES }) as any, (req, res) => recon.uploadStatement(req, res));
+router.post('/reconciliation/statements/fetch', requireRole(['SUPER_ADMIN']) as any, (req, res) => recon.fetchStatement(req, res));
+router.get('/reconciliation/breaks', requireRole(['SUPER_ADMIN']) as any, (req, res) => recon.listBreaks(req, res));
+router.get('/reconciliation/breaks/:id', requireRole(['SUPER_ADMIN']) as any, (req, res) => recon.getBreak(req, res));
+router.put('/reconciliation/breaks/:id/assignee', requireRole(['SUPER_ADMIN']) as any, (req, res) => recon.assignBreak(req, res));
+router.post('/reconciliation/breaks/:id/notes', requireRole(['SUPER_ADMIN']) as any, (req, res) => recon.addNote(req, res));
+router.post('/reconciliation/breaks/:id/decision', requireRole(['SUPER_ADMIN']) as any, (req, res) => recon.decide(req, res));
+router.get('/reconciliation/proof', requireRole(['SUPER_ADMIN']) as any, (req, res) => recon.proof(req, res));
 
 // Corridor KPIs against the current-route baselines.
 const kpi = new KpiController();
@@ -85,11 +96,35 @@ router.post('/kpis/baselines', requireRole(['SUPER_ADMIN']) as any, (req, res) =
 router.put('/kpis/baselines/:id', requireRole(['SUPER_ADMIN']) as any, (req, res) => kpi.upsertBaseline(req, res));
 router.delete('/kpis/baselines/:id', requireRole(['SUPER_ADMIN']) as any, (req, res) => kpi.deleteBaseline(req, res));
 
+// Changes that wait for a second administrator, and returns that need a person.
+const approvals = new ApprovalsController();
+router.get('/approvals', requireRole(['SUPER_ADMIN']) as any, (req, res) => approvals.list(req, res));
+router.post('/approvals/:id/decision', requireRole(['SUPER_ADMIN']) as any, (req, res) => approvals.decide(req, res));
+router.post('/returns/:paymentId', requireRole(['SUPER_ADMIN']) as any, (req, res) => approvals.resolveReturn(req, res));
+
 // Platform-wide risk rules (risk-service).
 const risk = new RiskController();
 router.get('/risk/rules', requireRole(['SUPER_ADMIN']) as any, (req, res) => risk.listRules(req, res));
 router.post('/risk/rules', requireRole(['SUPER_ADMIN']) as any, (req, res) => risk.createRule(req, res));
 router.patch('/risk/rules/:id/active', requireRole(['SUPER_ADMIN']) as any, (req, res) => risk.setRuleActive(req, res));
+
+// Screening, cases, rules and reports (compliance-service).
+const compliance = new ComplianceController();
+router.get('/compliance/lists', requireRole(['SUPER_ADMIN']) as any, (req, res) => compliance.listLists(req, res));
+router.put('/compliance/lists/:code', requireRole(['SUPER_ADMIN']) as any, (req, res) => compliance.saveList(req, res));
+router.post('/compliance/search', requireRole(['SUPER_ADMIN']) as any, (req, res) => compliance.search(req, res));
+router.get('/compliance/cases', requireRole(['SUPER_ADMIN']) as any, (req, res) => compliance.listCases(req, res));
+router.get('/compliance/cases/:id', requireRole(['SUPER_ADMIN']) as any, (req, res) => compliance.getCase(req, res));
+router.put('/compliance/cases/:id/assignee', requireRole(['SUPER_ADMIN']) as any, (req, res) => compliance.assignCase(req, res));
+router.post('/compliance/cases/:id/notes', requireRole(['SUPER_ADMIN']) as any, (req, res) => compliance.addNote(req, res));
+router.post('/compliance/cases/:id/decision', requireRole(['SUPER_ADMIN']) as any, (req, res) => compliance.decide(req, res));
+router.get('/compliance/policy', requireRole(['SUPER_ADMIN']) as any, (req, res) => compliance.policy(req, res));
+router.put('/compliance/rules/:kind', requireRole(['SUPER_ADMIN']) as any, (req, res) => compliance.saveRule(req, res));
+router.put('/compliance/countries/:country', requireRole(['SUPER_ADMIN']) as any, (req, res) => compliance.saveCountry(req, res));
+router.put('/compliance/limits', requireRole(['SUPER_ADMIN']) as any, (req, res) => compliance.saveLimit(req, res));
+router.put('/compliance/formats', requireRole(['SUPER_ADMIN']) as any, (req, res) => compliance.saveFormat(req, res));
+router.post('/compliance/reports', requireRole(['SUPER_ADMIN']) as any, (req, res) => compliance.exportReport(req, res));
+router.post('/compliance/lists/:code/refresh', requireRole(['SUPER_ADMIN']) as any, text({ type: 'text/plain', limit: MAX_LIST_BYTES }) as any, (req, res) => compliance.refreshList(req, res));
 
 export default router;
 

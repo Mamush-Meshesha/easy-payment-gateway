@@ -1,0 +1,171 @@
+# Service targets and alerts. Only LIVE raises them; what TEST shares with it (rates, lists) does too.
+# Change a target here and in docs/operations/slo.md. Test: make test-alerts
+
+groups:
+  # Targets: a page when money or payers are waiting now, a ticket when it can wait for working hours
+  - name: Payment legs
+    rules:
+      - alert: CollectionSlow
+        expr: 'easypay_leg_p95_seconds{environment="LIVE",leg="COLLECTION"} > 300 and on (environment, leg, rail, corridor) easypay_leg_completed >= 20'
+        for: 15m
+        labels: {severity: page}
+        annotations:
+          summary: '{{ $labels.corridor }}: payers on {{ $labels.rail }} wait too long (95% within {{ $value | humanizeDuration }}; the target is 5 minutes)'
+          runbook: docs/operations/runbooks.md#rail-down
+      - alert: PayoutSlow
+        expr: 'easypay_leg_p95_seconds{environment="LIVE",leg="PAYOUT"} > 900 and on (environment, leg, rail, corridor) easypay_leg_completed >= 20'
+        for: 15m
+        labels: {severity: ticket}
+        annotations:
+          summary: '{{ $labels.corridor }}: payouts on {{ $labels.rail }} take {{ $value | humanizeDuration }} (the target is 15 minutes)'
+          runbook: docs/operations/runbooks.md#rail-down
+      - alert: LegStuck
+        expr: 'easypay_leg_open_oldest_seconds{environment="LIVE",leg=~"COLLECTION|SETTLEMENT|PAYOUT|RETURN"} > 7200'
+        for: 5m
+        labels: {severity: page}
+        annotations:
+          summary: '{{ $labels.corridor }}: a {{ $labels.leg }} has been open for {{ $value | humanizeDuration }}'
+          runbook: docs/operations/runbooks.md#payment-stuck
+      - alert: NettingLate
+        expr: 'easypay_netting_oldest_seconds{environment="LIVE"} > 2 * 3600'
+        for: 5m
+        labels: {severity: page}
+        annotations:
+          summary: 'Payments have waited {{ $value | humanizeDuration }} for a netting cycle (it runs every hour)'
+          runbook: docs/operations/runbooks.md#netting-or-papss-late
+  - name: Rails
+    rules:
+      - alert: RailDown
+        expr: 'easypay_rail_failures{environment="LIVE"} / easypay_rail_calls > 0.5 and easypay_rail_calls >= 10'
+        for: 5m
+        labels: {severity: page}
+        annotations:
+          summary: '{{ $labels.rail }} fails {{ $value | humanizePercentage }} of {{ $labels.direction }} calls'
+          runbook: docs/operations/runbooks.md#rail-down
+      - alert: RailFailing
+        expr: 'easypay_rail_failures{environment="LIVE"} / easypay_rail_calls > 0.1 and easypay_rail_calls >= 20'
+        for: 15m
+        labels: {severity: ticket}
+        annotations:
+          summary: '{{ $labels.rail }} fails {{ $value | humanizePercentage }} of {{ $labels.direction }} calls'
+          runbook: docs/operations/runbooks.md#rail-down
+      - alert: ReturnRefused
+        expr: 'easypay_returns_stuck{environment="LIVE"} > 0'
+        for: 5m
+        labels: {severity: page}
+        annotations:
+          summary: '{{ $value }} payers have not got their money back: the provider refuses the refund'
+          runbook: docs/operations/runbooks.md#return-refused
+  - name: Settlement and treasury
+    rules:
+      - alert: InstructionUnanswered
+        expr: 'easypay_instruction_oldest_seconds{environment="LIVE",status=~"OPEN|SENT"} > 4 * 3600'
+        for: 5m
+        labels: {severity: page}
+        annotations:
+          summary: 'A {{ $labels.route }} instruction has been {{ $labels.status }} for {{ $value | humanizeDuration }}'
+          runbook: docs/operations/runbooks.md#netting-or-papss-late
+      - alert: InstructionRejected
+        expr: 'easypay_instruction_count{environment="LIVE",status="REJECTED"} > 0'
+        for: 0m
+        labels: {severity: page}
+        annotations:
+          summary: 'The bank rejected {{ $value }} {{ $labels.route }} instructions in the last day'
+          runbook: docs/operations/runbooks.md#netting-or-papss-late
+      - alert: PoolLow
+        expr: 'easypay_pool_balance{environment="LIVE"} < easypay_pool_minimum'
+        for: 5m
+        labels: {severity: page}
+        annotations:
+          summary: 'The {{ $labels.currency }} pool at {{ $labels.partner }} is below its minimum'
+          runbook: docs/operations/runbooks.md#pool-low
+      - alert: PoolBalanceUnknown
+        expr: 'easypay_pool_balance_age_seconds{environment="LIVE"} > 2 * 3600'
+        for: 5m
+        labels: {severity: page}
+        annotations:
+          summary: 'The balance of the {{ $labels.currency }} pool at {{ $labels.partner }} is {{ $value | humanizeDuration }} old. At 24 hours it pays nothing'
+          runbook: docs/operations/runbooks.md#pool-low
+      - alert: RateOld
+        expr: 'easypay_fx_rate_age_seconds > 24 * 3600'
+        for: 10m
+        labels: {severity: ticket}
+        annotations:
+          summary: 'No new rate for {{ $labels.pair }} in {{ $value | humanizeDuration }}'
+          runbook: docs/operations/runbooks.md#rate-old
+      - alert: RateAboutToStop
+        expr: 'easypay_fx_rate_age_seconds > 60 * 3600'
+        for: 5m
+        labels: {severity: page}
+        annotations:
+          summary: 'The rate of {{ $labels.pair }} is {{ $value | humanizeDuration }} old. Payments stop at 72 hours'
+          runbook: docs/operations/runbooks.md#rate-old
+  - name: Compliance
+    rules:
+      - alert: ListOld
+        expr: 'easypay_compliance_list_age_seconds > 0.5 * easypay_compliance_list_max_age_seconds'
+        for: 10m
+        labels: {severity: ticket}
+        annotations:
+          summary: 'The {{ $labels.list }} list was last read {{ $value | humanizeDuration }} ago'
+          runbook: docs/operations/runbooks.md#list-old
+      - alert: ListExpired
+        expr: 'easypay_compliance_list_age_seconds > easypay_compliance_list_max_age_seconds'
+        for: 0m
+        labels: {severity: page}
+        annotations:
+          summary: 'The {{ $labels.list }} list is too old: payments are refused'
+          runbook: docs/operations/runbooks.md#list-old
+      - alert: CaseWaiting
+        expr: 'easypay_compliance_case_oldest_seconds{environment="LIVE"} > 4 * 3600'
+        for: 5m
+        labels: {severity: ticket}
+        annotations:
+          summary: 'A held payment has waited {{ $value | humanizeDuration }} for a decision'
+          runbook: docs/operations/runbooks.md#case-waiting
+  - name: Reconciliation
+    rules:
+      - alert: StatementLate
+        expr: 'easypay_recon_account_age_seconds{environment="LIVE"} > 86400 + easypay_recon_account_late_after_seconds'
+        for: 30m
+        labels: {severity: ticket}
+        annotations:
+          summary: 'No statement from {{ $labels.partner }} ({{ $labels.currency }}) for {{ $value | humanizeDuration }}'
+          runbook: docs/operations/runbooks.md#breaks
+      - alert: BreakSpike
+        expr: 'sum by (environment, partner) (easypay_recon_break_new{environment="LIVE"}) > 20'
+        for: 5m
+        labels: {severity: page}
+        annotations:
+          summary: '{{ $value }} new differences with {{ $labels.partner }} in a day'
+          runbook: docs/operations/runbooks.md#breaks
+      - alert: BreakOld
+        expr: 'easypay_recon_break_oldest_seconds{environment="LIVE"} > 3 * 86400'
+        for: 30m
+        labels: {severity: ticket}
+        annotations:
+          summary: 'A {{ $labels.kind }} with {{ $labels.partner }} is open for {{ $value | humanizeDuration }}'
+          runbook: docs/operations/runbooks.md#breaks
+  - name: The platform itself
+    rules:
+      - alert: NotMeasuring
+        expr: 'up{job="easypay"} == 0 or pg_up == 0 or absent(easypay_outbox_waiting)'
+        for: 5m
+        labels: {severity: page}
+        annotations:
+          summary: 'Nothing is measured: no other alert can fire'
+          runbook: docs/operations/runbooks.md#not-measuring
+      - alert: EventsNotPublished
+        expr: 'easypay_outbox_oldest_seconds > 300'
+        for: 5m
+        labels: {severity: page}
+        annotations:
+          summary: 'Payment events wait {{ $value | humanizeDuration }} to be published: webhooks, liquidity and reconciliation do not hear of payments'
+          runbook: docs/operations/runbooks.md#events-not-published
+      - alert: WebhooksGivenUp
+        expr: 'easypay_webhook_dead{environment="LIVE"} > 50'
+        for: 10m
+        labels: {severity: ticket}
+        annotations:
+          summary: '{{ $value }} webhooks were given up on in the last hour'
+          runbook: docs/operations/runbooks.md#webhooks-given-up

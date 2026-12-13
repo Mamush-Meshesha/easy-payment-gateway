@@ -71,8 +71,9 @@ func (r *LedgerRepositoryImpl) RecordJournalEntries(ctx context.Context, entries
 
 // resolveSystemAccount returns the system account for a group in one currency
 // and environment, creating it on first use. Accounts created before system
-// accounts were per currency (the fixed IDs) are found here too.
-func resolveSystemAccount(tx *gorm.DB, group, currency, environment string) (uuid.UUID, error) {
+// accounts were per currency (the fixed IDs) are found here too. A group with
+// holders has one account for each of them.
+func resolveSystemAccount(tx *gorm.DB, group, holder, currency, environment string) (uuid.UUID, error) {
 	accType, ok := domain.SystemAccountType(group)
 	if !ok {
 		return uuid.Nil, fmt.Errorf("%w: %s", domain.ErrUnknownGroup, group)
@@ -80,7 +81,13 @@ func resolveSystemAccount(tx *gorm.DB, group, currency, environment string) (uui
 	if currency == "" || environment == "" {
 		return uuid.Nil, fmt.Errorf("%w: currency and environment are required for system account %s", domain.ErrInvalidEntry, group)
 	}
+	if domain.HasHolders(group) != (holder != "") {
+		return uuid.Nil, fmt.Errorf("%w: account group %s with holder %q", domain.ErrInvalidEntry, group, holder)
+	}
 	var acc domain.Account
+	if holder != "" {
+		return resolveHolderAccount(tx, group, holder, currency, environment, accType)
+	}
 	err := tx.Where("owner_id IS NULL AND account_group = ? AND currency = ? AND environment = ?", group, currency, environment).
 		Order("created_at").Take(&acc).Error
 	if err == nil {
@@ -102,6 +109,20 @@ func resolveSystemAccount(tx *gorm.DB, group, currency, environment string) (uui
 		return uuid.Nil, fmt.Errorf("create system account %s %s: %w", group, currency, err)
 	}
 	return acc.ID, nil
+}
+
+func resolveHolderAccount(tx *gorm.DB, group, holder, currency, environment string, accType domain.AccountType) (uuid.UUID, error) {
+	owner := domain.HolderID(group, holder)
+	acc := domain.Account{
+		ID: uuid.New(), OwnerID: &owner, Name: holder, Type: accType, AccountGroup: group,
+		Currency: currency, Environment: environment, Status: domain.AccountStatusActive,
+	}
+	if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&acc).Error; err != nil {
+		return uuid.Nil, fmt.Errorf("create account %s %s %s: %w", group, holder, currency, err)
+	}
+	var found domain.Account // an earlier one, when it was there already
+	err := tx.Where("owner_id = ? AND account_group = ? AND currency = ? AND environment = ?", owner, group, currency, environment).Take(&found).Error
+	return found.ID, err
 }
 
 // recordEntry posts one balanced entry inside tx: idempotent on its reference,
@@ -127,7 +148,7 @@ func recordEntry(tx *gorm.DB, entry *domain.JournalEntry, outboxEvent *domain.Ou
 		if group == "" {
 			continue
 		}
-		id, err := resolveSystemAccount(tx, group, entry.Currency, entry.Environment)
+		id, err := resolveSystemAccount(tx, group, l.Holder, entry.Currency, entry.Environment)
 		if err != nil {
 			return err
 		}
@@ -339,6 +360,25 @@ func (r *LedgerRepositoryImpl) GetSystemAccounts(ctx context.Context, group, env
 	return accounts, err
 }
 
+func (r *LedgerRepositoryImpl) GetPayables(ctx context.Context, environment string) ([]domain.Account, error) {
+	var accounts []domain.Account
+	err := r.db.WithContext(ctx).
+		Where("account_group IN ? AND environment = ?", []string{domain.GroupRevenueShare, domain.GroupTax}, environment).
+		Order("account_group, name, currency").Find(&accounts).Error
+	return accounts, err
+}
+
+func (r *LedgerRepositoryImpl) GetHolderBalance(ctx context.Context, group, holder, currency, environment string) (int64, error) {
+	var balances []int64
+	err := r.db.WithContext(ctx).Model(&domain.Account{}).
+		Where("owner_id = ? AND account_group = ? AND currency = ? AND environment = ?", domain.HolderID(group, holder), group, currency, environment).
+		Pluck("balance", &balances).Error
+	if err != nil || len(balances) == 0 {
+		return 0, err
+	}
+	return balances[0], nil
+}
+
 func (r *LedgerRepositoryImpl) GetAccountsByMerchant(ctx context.Context, merchantID uuid.UUID, environment string, currency *string) ([]domain.Account, error) {
 	var accounts []domain.Account
 	query := r.db.WithContext(ctx)
@@ -520,14 +560,14 @@ func (r *LedgerRepositoryImpl) GetMerchantStatement(ctx context.Context, merchan
 		}
 	}
 
-	// Fees: platform revenue in this currency on entries that touch any of the
+	// Fees, with the tax on them: platform revenue and tax in this currency on entries that touch any of the
 	// merchant's accounts (for cross-border payments the fee is in the payer's
 	// currency, so it appears on that currency's statement).
 	if err := db.Raw(`SELECT COALESCE(SUM(l.amount), 0)
 		FROM journal_lines l
 		JOIN accounts a ON a.id = l.account_id
 		JOIN journal_entries e ON e.id = l.journal_entry_id
-		WHERE a.account_group = 'PLATFORM_REVENUE' AND a.owner_id IS NULL
+		WHERE a.account_group IN ('PLATFORM_REVENUE', 'TAX_PAYABLE')
 		  AND a.currency = @cur AND a.environment = @env AND l.direction = 'CREDIT'
 		  AND e.reference_type IN ('PAYMENT', 'PAYMENT_FX')
 		  AND l.created_at >= @from AND l.created_at < @to

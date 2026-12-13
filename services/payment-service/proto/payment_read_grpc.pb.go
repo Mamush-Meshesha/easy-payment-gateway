@@ -25,6 +25,9 @@ const (
 	PaymentReadService_GetRefunds_FullMethodName              = "/payment_read.PaymentReadService/GetRefunds"
 	PaymentReadService_GetPaymentStats_FullMethodName         = "/payment_read.PaymentReadService/GetPaymentStats"
 	PaymentReadService_GetCorridorPayments_FullMethodName     = "/payment_read.PaymentReadService/GetCorridorPayments"
+	PaymentReadService_ListInvoices_FullMethodName            = "/payment_read.PaymentReadService/ListInvoices"
+	PaymentReadService_ListQuotes_FullMethodName              = "/payment_read.PaymentReadService/ListQuotes"
+	PaymentReadService_ListPayerCountries_FullMethodName      = "/payment_read.PaymentReadService/ListPayerCountries"
 )
 
 // PaymentReadServiceClient is the client API for PaymentReadService service.
@@ -43,6 +46,12 @@ type PaymentReadServiceClient interface {
 	// Cross-border payments collected in a range, measured for the corridor KPIs.
 	// Platform-wide: super admins only.
 	GetCorridorPayments(ctx context.Context, in *GetCorridorPaymentsRequest, opts ...grpc.CallOption) (*GetCorridorPaymentsResponse, error)
+	// The merchant's monthly invoices for our fees, newest first.
+	ListInvoices(ctx context.Context, in *ListInvoicesRequest, opts ...grpc.CallOption) (*ListInvoicesResponse, error)
+	// The merchant's prices given to payers, newest first. Unused ones are deleted some time after they end.
+	ListQuotes(ctx context.Context, in *ListQuotesRequest, opts ...grpc.CallOption) (*ListQuotesResponse, error)
+	// Where the merchant's customers can pay from now, and how.
+	ListPayerCountries(ctx context.Context, in *ListPayerCountriesRequest, opts ...grpc.CallOption) (*ListPayerCountriesResponse, error)
 }
 
 type paymentReadServiceClient struct {
@@ -113,6 +122,36 @@ func (c *paymentReadServiceClient) GetCorridorPayments(ctx context.Context, in *
 	return out, nil
 }
 
+func (c *paymentReadServiceClient) ListInvoices(ctx context.Context, in *ListInvoicesRequest, opts ...grpc.CallOption) (*ListInvoicesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListInvoicesResponse)
+	err := c.cc.Invoke(ctx, PaymentReadService_ListInvoices_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *paymentReadServiceClient) ListQuotes(ctx context.Context, in *ListQuotesRequest, opts ...grpc.CallOption) (*ListQuotesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListQuotesResponse)
+	err := c.cc.Invoke(ctx, PaymentReadService_ListQuotes_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *paymentReadServiceClient) ListPayerCountries(ctx context.Context, in *ListPayerCountriesRequest, opts ...grpc.CallOption) (*ListPayerCountriesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListPayerCountriesResponse)
+	err := c.cc.Invoke(ctx, PaymentReadService_ListPayerCountries_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // PaymentReadServiceServer is the server API for PaymentReadService service.
 // All implementations must embed UnimplementedPaymentReadServiceServer
 // for forward compatibility.
@@ -129,6 +168,12 @@ type PaymentReadServiceServer interface {
 	// Cross-border payments collected in a range, measured for the corridor KPIs.
 	// Platform-wide: super admins only.
 	GetCorridorPayments(context.Context, *GetCorridorPaymentsRequest) (*GetCorridorPaymentsResponse, error)
+	// The merchant's monthly invoices for our fees, newest first.
+	ListInvoices(context.Context, *ListInvoicesRequest) (*ListInvoicesResponse, error)
+	// The merchant's prices given to payers, newest first. Unused ones are deleted some time after they end.
+	ListQuotes(context.Context, *ListQuotesRequest) (*ListQuotesResponse, error)
+	// Where the merchant's customers can pay from now, and how.
+	ListPayerCountries(context.Context, *ListPayerCountriesRequest) (*ListPayerCountriesResponse, error)
 	mustEmbedUnimplementedPaymentReadServiceServer()
 }
 
@@ -156,6 +201,15 @@ func (UnimplementedPaymentReadServiceServer) GetPaymentStats(context.Context, *G
 }
 func (UnimplementedPaymentReadServiceServer) GetCorridorPayments(context.Context, *GetCorridorPaymentsRequest) (*GetCorridorPaymentsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetCorridorPayments not implemented")
+}
+func (UnimplementedPaymentReadServiceServer) ListInvoices(context.Context, *ListInvoicesRequest) (*ListInvoicesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListInvoices not implemented")
+}
+func (UnimplementedPaymentReadServiceServer) ListQuotes(context.Context, *ListQuotesRequest) (*ListQuotesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListQuotes not implemented")
+}
+func (UnimplementedPaymentReadServiceServer) ListPayerCountries(context.Context, *ListPayerCountriesRequest) (*ListPayerCountriesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListPayerCountries not implemented")
 }
 func (UnimplementedPaymentReadServiceServer) mustEmbedUnimplementedPaymentReadServiceServer() {}
 func (UnimplementedPaymentReadServiceServer) testEmbeddedByValue()                            {}
@@ -286,6 +340,60 @@ func _PaymentReadService_GetCorridorPayments_Handler(srv interface{}, ctx contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _PaymentReadService_ListInvoices_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListInvoicesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PaymentReadServiceServer).ListInvoices(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PaymentReadService_ListInvoices_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PaymentReadServiceServer).ListInvoices(ctx, req.(*ListInvoicesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PaymentReadService_ListQuotes_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListQuotesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PaymentReadServiceServer).ListQuotes(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PaymentReadService_ListQuotes_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PaymentReadServiceServer).ListQuotes(ctx, req.(*ListQuotesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PaymentReadService_ListPayerCountries_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListPayerCountriesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PaymentReadServiceServer).ListPayerCountries(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PaymentReadService_ListPayerCountries_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PaymentReadServiceServer).ListPayerCountries(ctx, req.(*ListPayerCountriesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // PaymentReadService_ServiceDesc is the grpc.ServiceDesc for PaymentReadService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -316,6 +424,18 @@ var PaymentReadService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetCorridorPayments",
 			Handler:    _PaymentReadService_GetCorridorPayments_Handler,
+		},
+		{
+			MethodName: "ListInvoices",
+			Handler:    _PaymentReadService_ListInvoices_Handler,
+		},
+		{
+			MethodName: "ListQuotes",
+			Handler:    _PaymentReadService_ListQuotes_Handler,
+		},
+		{
+			MethodName: "ListPayerCountries",
+			Handler:    _PaymentReadService_ListPayerCountries_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

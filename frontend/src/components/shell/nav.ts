@@ -6,8 +6,10 @@ import {
   Bell,
   BookOpen,
   Building2,
+  CheckCheck,
   CreditCard,
   FileCheck,
+  FileText,
   Flag,
   Gauge,
   Globe,
@@ -20,8 +22,12 @@ import {
   Server,
   Settings,
   ShieldAlert,
+  Smartphone,
   Target,
+  Undo2,
   Webhook,
+  UserSearch,
+  Users,
 } from 'lucide-react';
 import type { Action } from '@/lib/permissions';
 
@@ -49,6 +55,7 @@ export const MERCHANT_NAV: NavSection[] = [
     items: [
       { to: '/dashboard/payments', label: 'Payments', icon: CreditCard, action: 'payments.read', keywords: 'charges' },
       { to: '/dashboard/transactions', label: 'Transactions', icon: Activity, action: 'payments.read' },
+      { to: '/dashboard/cross-border', label: 'Cross-border', icon: Globe, action: 'payments.read', keywords: 'countries corridors quotes rates africa returns' },
       { to: '/dashboard/refunds', label: 'Refunds', icon: ArrowLeftRight, action: 'payments.read' },
       { to: '/dashboard/disputes', label: 'Disputes', icon: AlertTriangle, action: 'payments.read', keywords: 'chargebacks' },
       { to: '/dashboard/qr-terminal', label: 'QR terminal', icon: QrCode, action: 'payments.read', keywords: 'in person pos' },
@@ -56,7 +63,10 @@ export const MERCHANT_NAV: NavSection[] = [
   },
   {
     label: 'Balances',
-    items: [{ to: '/dashboard/settlements', label: 'Balances & payouts', icon: Landmark, action: 'balances.read', keywords: 'settlements payouts balance destination' }],
+    items: [
+      { to: '/dashboard/settlements', label: 'Balances & payouts', icon: Landmark, action: 'balances.read', keywords: 'settlements payouts balance destination' },
+      { to: '/dashboard/invoices', label: 'Invoices', icon: FileText, action: 'balances.read', keywords: 'bills fees tax vat month' },
+    ],
   },
   {
     label: 'Risk',
@@ -83,7 +93,12 @@ export const MERCHANT_NAV: NavSection[] = [
 ];
 
 export const ADMIN_NAV: NavSection[] = [
-  { items: [{ to: '/admin', label: 'Overview', icon: Gauge, end: true }] },
+  {
+    items: [
+      { to: '/admin', label: 'Overview', icon: Gauge, end: true },
+      { to: '/admin/approvals', label: 'Approvals', icon: CheckCheck, keywords: 'second person four eyes trades limits rates' },
+    ],
+  },
   {
     label: 'Platform',
     items: [
@@ -92,11 +107,14 @@ export const ADMIN_NAV: NavSection[] = [
       { to: '/admin/providers', label: 'Providers', icon: Server, keywords: 'acquirers telebirr' },
       { to: '/admin/corridors', label: 'Corridors & FX', icon: Globe, keywords: 'cross-border exchange rates fx' },
       { to: '/admin/liquidity', label: 'Liquidity', icon: Landmark, keywords: 'pools float prefunding netting settlement instructions papss bank' },
+      { to: '/admin/schemes', label: 'Schemes & rails', icon: Smartphone, keywords: 'wallets banks cards certification conformance partner methods limits' },
       { to: '/admin/countries', label: 'Countries', icon: Flag, keywords: 'africa registry regulator licence papss currency' },
-      { to: '/admin/pricing', label: 'Pricing', icon: Percent, keywords: 'fees price list rates tiers mdr' },
+      { to: '/admin/pricing', label: 'Pricing', icon: Percent, keywords: 'fees price list rates tiers mdr costs margin revenue share tax vat payable' },
       { to: '/admin/kpis', label: 'Corridor KPIs', icon: Target, keywords: 'baseline settlement time cost pilot' },
+      { to: '/admin/compliance', label: 'Compliance', icon: UserSearch, keywords: 'sanctions pep screening cases aml travel rule limits report suspicious' },
       { to: '/admin/risk', label: 'Risk rules', icon: ShieldAlert, keywords: 'fraud radar block review' },
-      { to: '/admin/reconciliation', label: 'Reconciliation', icon: Scale, keywords: 'statements' },
+      { to: '/admin/reconciliation', label: 'Reconciliation', icon: Scale, keywords: 'statements breaks partners accounts proof mt940 camt csv upload' },
+      { to: '/admin/team', label: 'Administrators', icon: Users, keywords: 'team invite super admin second person' },
       { to: '/admin/health', label: 'System health', icon: Activity, keywords: 'status uptime' },
     ],
   },
@@ -106,6 +124,7 @@ export const ADMIN_NAV: NavSection[] = [
       { to: '/admin/payments', label: 'Payments', icon: CreditCard },
       { to: '/admin/transactions', label: 'Transactions', icon: Activity },
       { to: '/admin/refunds', label: 'Refunds', icon: ArrowLeftRight },
+      { to: '/admin/returns', label: 'Returns', icon: Undo2, keywords: 'failed return payer owed cross-border' },
       { to: '/admin/disputes', label: 'Disputes', icon: AlertTriangle },
       { to: '/admin/settlements', label: 'Settlements', icon: Landmark },
     ],

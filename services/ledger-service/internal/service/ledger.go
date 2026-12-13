@@ -39,6 +39,7 @@ func (s *LedgerServiceImpl) RecordTransaction(ctx context.Context, req *domain.R
 			JournalEntryID: entryID,
 			AccountID:      lineReq.AccountID,
 			SystemGroup:    lineReq.AccountGroup,
+			Holder:         lineReq.Holder,
 			Direction:      lineReq.Direction,
 			Amount:         lineReq.Amount,
 			NoOverdraft:    lineReq.NoOverdraft,
@@ -154,7 +155,7 @@ const (
 // RecordCrossBorder posts a collected cross-border payment as two entries in
 // one transaction, each balanced in its own currency:
 //
-//	source: DR PROVIDER_RECEIVABLE amount / CR PLATFORM_REVENUE fee / CR FX_POSITION amount-fee
+//	source: DR PROVIDER_RECEIVABLE amount / CR PLATFORM_REVENUE fee-tax / CR TAX_PAYABLE tax / CR FX_POSITION amount-fee
 //	target: DR FX_POSITION credit / CR merchant MERCHANT_PAYABLE credit
 //
 // The merchant is credited the locked conversion of what remains after the fee,
@@ -179,9 +180,12 @@ func (s *LedgerServiceImpl) RecordCrossBorder(ctx context.Context, req *domain.C
 		return nil, fmt.Errorf("merchant account: %w", err)
 	}
 
+	tax := groupLine(domain.GroupTax, domain.DirectionCredit, req.TaxAmount)
+	tax.Holder = req.TaxCountry
 	source := newEntry(RefPayment, req.PaymentID, req.SourceCurrency, req.Environment, req.ProviderID, req.ProviderTransactionID,
 		groupLine(domain.GroupProviderReceivable, domain.DirectionDebit, req.SourceAmount),
-		groupLine(domain.GroupPlatformRevenue, domain.DirectionCredit, req.PlatformFee),
+		groupLine(domain.GroupPlatformRevenue, domain.DirectionCredit, req.PlatformFee-req.TaxAmount),
+		tax,
 		groupLine(domain.GroupFXPosition, domain.DirectionCredit, req.SourceAmount-req.PlatformFee),
 	)
 	target := newEntry(RefPaymentFX, req.PaymentID, req.TargetCurrency, req.Environment, nil, nil,
@@ -219,6 +223,8 @@ func validateCrossBorder(req *domain.CrossBorderRequest) error {
 		return fmt.Errorf("%w: amounts must be positive", domain.ErrInvalidAmount)
 	case req.PlatformFee < 0 || req.PlatformFee >= req.SourceAmount:
 		return fmt.Errorf("%w: fee must be at least zero and below the amount", domain.ErrInvalidEntry)
+	case req.TaxAmount < 0 || req.TaxAmount > req.PlatformFee || (req.TaxAmount > 0 && req.TaxCountry == ""):
+		return fmt.Errorf("%w: tax must be part of the fee and have a country", domain.ErrInvalidEntry)
 	}
 	return nil
 }

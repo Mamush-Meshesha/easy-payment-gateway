@@ -21,6 +21,7 @@ func (e *Engine) SaveAccount(ctx context.Context, a BankAccount) (*BankAccount, 
 	up := func(s string) string { return strings.ToUpper(strings.TrimSpace(s)) }
 	a.Country, a.Currency, a.BIC = up(a.Country), up(a.Currency), up(a.BIC)
 	a.Name, a.Account = strings.TrimSpace(a.Name), strings.TrimSpace(a.Account)
+	a.OpensAt, a.CutOff = strings.TrimSpace(a.OpensAt), strings.TrimSpace(a.CutOff)
 	if err := validEnvironment(a.Environment); err != nil {
 		return nil, err
 	}
@@ -33,6 +34,10 @@ func (e *Engine) SaveAccount(ctx context.Context, a BankAccount) (*BankAccount, 
 		return nil, fmt.Errorf("%w: the BIC has 8 or 11 characters, e.g. CBETETAA", ErrInvalid)
 	case !iso20022.ValidAccount(a.Account):
 		return nil, fmt.Errorf("%w: the account is an IBAN or account number of at most 34 characters", ErrInvalid)
+	case !validHours(a.OpensAt, a.CutOff):
+		return nil, fmt.Errorf("%w: the bank's opening time and cut-off are times like 08:00 and 15:00, the cut-off later", ErrInvalid)
+	case a.Environment == Live && a.CutOff == "":
+		return nil, fmt.Errorf("%w: a LIVE account needs the bank's opening time and cut-off", ErrInvalid)
 	}
 	a.UpdatedAt = e.now().UTC()
 	if err := e.db.WithContext(ctx).Clauses(clause.OnConflict{UpdateAll: true}).Create(&a).Error; err != nil {

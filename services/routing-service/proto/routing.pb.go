@@ -805,7 +805,9 @@ type Country struct {
 	UpdatedAt         string                 `protobuf:"bytes,19,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`             // output only, RFC 3339
 	// Where the law wants the official rate on a quote: the name of the fx-service
 	// source that publishes it, e.g. nbe. Empty = not required.
-	OfficialRateSource string `protobuf:"bytes,20,opt,name=official_rate_source,json=officialRateSource,proto3" json:"official_rate_source,omitempty"`
+	OfficialRateSource string     `protobuf:"bytes,20,opt,name=official_rate_source,json=officialRateSource,proto3" json:"official_rate_source,omitempty"`
+	BusinessDays       []string   `protobuf:"bytes,21,rep,name=business_days,json=businessDays,proto3" json:"business_days,omitempty"` // the days banks work: MON, TUE, …
+	Holidays           []*Holiday `protobuf:"bytes,22,rep,name=holidays,proto3" json:"holidays,omitempty"`                             // by date
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
 }
@@ -980,6 +982,73 @@ func (x *Country) GetOfficialRateSource() string {
 	return ""
 }
 
+func (x *Country) GetBusinessDays() []string {
+	if x != nil {
+		return x.BusinessDays
+	}
+	return nil
+}
+
+func (x *Country) GetHolidays() []*Holiday {
+	if x != nil {
+		return x.Holidays
+	}
+	return nil
+}
+
+// A day on which a country's banks are closed.
+type Holiday struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Date          string                 `protobuf:"bytes,1,opt,name=date,proto3" json:"date,omitempty"` // YYYY-MM-DD, in the country
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Holiday) Reset() {
+	*x = Holiday{}
+	mi := &file_routing_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Holiday) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Holiday) ProtoMessage() {}
+
+func (x *Holiday) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Holiday.ProtoReflect.Descriptor instead.
+func (*Holiday) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *Holiday) GetDate() string {
+	if x != nil {
+		return x.Date
+	}
+	return ""
+}
+
+func (x *Holiday) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
 type ListCountriesRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -988,7 +1057,7 @@ type ListCountriesRequest struct {
 
 func (x *ListCountriesRequest) Reset() {
 	*x = ListCountriesRequest{}
-	mi := &file_routing_proto_msgTypes[12]
+	mi := &file_routing_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1000,7 +1069,7 @@ func (x *ListCountriesRequest) String() string {
 func (*ListCountriesRequest) ProtoMessage() {}
 
 func (x *ListCountriesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_routing_proto_msgTypes[12]
+	mi := &file_routing_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1013,7 +1082,7 @@ func (x *ListCountriesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCountriesRequest.ProtoReflect.Descriptor instead.
 func (*ListCountriesRequest) Descriptor() ([]byte, []int) {
-	return file_routing_proto_rawDescGZIP(), []int{12}
+	return file_routing_proto_rawDescGZIP(), []int{13}
 }
 
 type ListCountriesResponse struct {
@@ -1025,7 +1094,7 @@ type ListCountriesResponse struct {
 
 func (x *ListCountriesResponse) Reset() {
 	*x = ListCountriesResponse{}
-	mi := &file_routing_proto_msgTypes[13]
+	mi := &file_routing_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1037,7 +1106,7 @@ func (x *ListCountriesResponse) String() string {
 func (*ListCountriesResponse) ProtoMessage() {}
 
 func (x *ListCountriesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_routing_proto_msgTypes[13]
+	mi := &file_routing_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1050,7 +1119,7 @@ func (x *ListCountriesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCountriesResponse.ProtoReflect.Descriptor instead.
 func (*ListCountriesResponse) Descriptor() ([]byte, []int) {
-	return file_routing_proto_rawDescGZIP(), []int{13}
+	return file_routing_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ListCountriesResponse) GetCountries() []*Country {
@@ -1072,7 +1141,7 @@ type UpdateCountryRequest struct {
 
 func (x *UpdateCountryRequest) Reset() {
 	*x = UpdateCountryRequest{}
-	mi := &file_routing_proto_msgTypes[14]
+	mi := &file_routing_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1084,7 +1153,7 @@ func (x *UpdateCountryRequest) String() string {
 func (*UpdateCountryRequest) ProtoMessage() {}
 
 func (x *UpdateCountryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_routing_proto_msgTypes[14]
+	mi := &file_routing_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1097,7 +1166,7 @@ func (x *UpdateCountryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateCountryRequest.ProtoReflect.Descriptor instead.
 func (*UpdateCountryRequest) Descriptor() ([]byte, []int) {
-	return file_routing_proto_rawDescGZIP(), []int{14}
+	return file_routing_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *UpdateCountryRequest) GetCountry() *Country {
@@ -1131,7 +1200,7 @@ type ListCountryChangesRequest struct {
 
 func (x *ListCountryChangesRequest) Reset() {
 	*x = ListCountryChangesRequest{}
-	mi := &file_routing_proto_msgTypes[15]
+	mi := &file_routing_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1143,7 +1212,7 @@ func (x *ListCountryChangesRequest) String() string {
 func (*ListCountryChangesRequest) ProtoMessage() {}
 
 func (x *ListCountryChangesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_routing_proto_msgTypes[15]
+	mi := &file_routing_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1156,7 +1225,7 @@ func (x *ListCountryChangesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCountryChangesRequest.ProtoReflect.Descriptor instead.
 func (*ListCountryChangesRequest) Descriptor() ([]byte, []int) {
-	return file_routing_proto_rawDescGZIP(), []int{15}
+	return file_routing_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ListCountryChangesRequest) GetIso2() string {
@@ -1188,7 +1257,7 @@ type CountryChange struct {
 
 func (x *CountryChange) Reset() {
 	*x = CountryChange{}
-	mi := &file_routing_proto_msgTypes[16]
+	mi := &file_routing_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1200,7 +1269,7 @@ func (x *CountryChange) String() string {
 func (*CountryChange) ProtoMessage() {}
 
 func (x *CountryChange) ProtoReflect() protoreflect.Message {
-	mi := &file_routing_proto_msgTypes[16]
+	mi := &file_routing_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1213,7 +1282,7 @@ func (x *CountryChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CountryChange.ProtoReflect.Descriptor instead.
 func (*CountryChange) Descriptor() ([]byte, []int) {
-	return file_routing_proto_rawDescGZIP(), []int{16}
+	return file_routing_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *CountryChange) GetId() string {
@@ -1274,7 +1343,7 @@ type ListCountryChangesResponse struct {
 
 func (x *ListCountryChangesResponse) Reset() {
 	*x = ListCountryChangesResponse{}
-	mi := &file_routing_proto_msgTypes[17]
+	mi := &file_routing_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1286,7 +1355,7 @@ func (x *ListCountryChangesResponse) String() string {
 func (*ListCountryChangesResponse) ProtoMessage() {}
 
 func (x *ListCountryChangesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_routing_proto_msgTypes[17]
+	mi := &file_routing_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1299,7 +1368,7 @@ func (x *ListCountryChangesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCountryChangesResponse.ProtoReflect.Descriptor instead.
 func (*ListCountryChangesResponse) Descriptor() ([]byte, []int) {
-	return file_routing_proto_rawDescGZIP(), []int{17}
+	return file_routing_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ListCountryChangesResponse) GetChanges() []*CountryChange {
@@ -1328,7 +1397,7 @@ type KpiBaseline struct {
 
 func (x *KpiBaseline) Reset() {
 	*x = KpiBaseline{}
-	mi := &file_routing_proto_msgTypes[18]
+	mi := &file_routing_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1340,7 +1409,7 @@ func (x *KpiBaseline) String() string {
 func (*KpiBaseline) ProtoMessage() {}
 
 func (x *KpiBaseline) ProtoReflect() protoreflect.Message {
-	mi := &file_routing_proto_msgTypes[18]
+	mi := &file_routing_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1353,7 +1422,7 @@ func (x *KpiBaseline) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KpiBaseline.ProtoReflect.Descriptor instead.
 func (*KpiBaseline) Descriptor() ([]byte, []int) {
-	return file_routing_proto_rawDescGZIP(), []int{18}
+	return file_routing_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *KpiBaseline) GetId() string {
@@ -1441,7 +1510,7 @@ type ListKpiBaselinesRequest struct {
 
 func (x *ListKpiBaselinesRequest) Reset() {
 	*x = ListKpiBaselinesRequest{}
-	mi := &file_routing_proto_msgTypes[19]
+	mi := &file_routing_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1453,7 +1522,7 @@ func (x *ListKpiBaselinesRequest) String() string {
 func (*ListKpiBaselinesRequest) ProtoMessage() {}
 
 func (x *ListKpiBaselinesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_routing_proto_msgTypes[19]
+	mi := &file_routing_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1466,7 +1535,7 @@ func (x *ListKpiBaselinesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListKpiBaselinesRequest.ProtoReflect.Descriptor instead.
 func (*ListKpiBaselinesRequest) Descriptor() ([]byte, []int) {
-	return file_routing_proto_rawDescGZIP(), []int{19}
+	return file_routing_proto_rawDescGZIP(), []int{20}
 }
 
 type ListKpiBaselinesResponse struct {
@@ -1478,7 +1547,7 @@ type ListKpiBaselinesResponse struct {
 
 func (x *ListKpiBaselinesResponse) Reset() {
 	*x = ListKpiBaselinesResponse{}
-	mi := &file_routing_proto_msgTypes[20]
+	mi := &file_routing_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1490,7 +1559,7 @@ func (x *ListKpiBaselinesResponse) String() string {
 func (*ListKpiBaselinesResponse) ProtoMessage() {}
 
 func (x *ListKpiBaselinesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_routing_proto_msgTypes[20]
+	mi := &file_routing_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1503,7 +1572,7 @@ func (x *ListKpiBaselinesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListKpiBaselinesResponse.ProtoReflect.Descriptor instead.
 func (*ListKpiBaselinesResponse) Descriptor() ([]byte, []int) {
-	return file_routing_proto_rawDescGZIP(), []int{20}
+	return file_routing_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ListKpiBaselinesResponse) GetBaselines() []*KpiBaseline {
@@ -1522,7 +1591,7 @@ type DeleteKpiBaselineRequest struct {
 
 func (x *DeleteKpiBaselineRequest) Reset() {
 	*x = DeleteKpiBaselineRequest{}
-	mi := &file_routing_proto_msgTypes[21]
+	mi := &file_routing_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1534,7 +1603,7 @@ func (x *DeleteKpiBaselineRequest) String() string {
 func (*DeleteKpiBaselineRequest) ProtoMessage() {}
 
 func (x *DeleteKpiBaselineRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_routing_proto_msgTypes[21]
+	mi := &file_routing_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1547,7 +1616,7 @@ func (x *DeleteKpiBaselineRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteKpiBaselineRequest.ProtoReflect.Descriptor instead.
 func (*DeleteKpiBaselineRequest) Descriptor() ([]byte, []int) {
-	return file_routing_proto_rawDescGZIP(), []int{21}
+	return file_routing_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *DeleteKpiBaselineRequest) GetId() string {
@@ -1565,7 +1634,7 @@ type DeleteKpiBaselineResponse struct {
 
 func (x *DeleteKpiBaselineResponse) Reset() {
 	*x = DeleteKpiBaselineResponse{}
-	mi := &file_routing_proto_msgTypes[22]
+	mi := &file_routing_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1577,7 +1646,7 @@ func (x *DeleteKpiBaselineResponse) String() string {
 func (*DeleteKpiBaselineResponse) ProtoMessage() {}
 
 func (x *DeleteKpiBaselineResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_routing_proto_msgTypes[22]
+	mi := &file_routing_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1590,7 +1659,7 @@ func (x *DeleteKpiBaselineResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteKpiBaselineResponse.ProtoReflect.Descriptor instead.
 func (*DeleteKpiBaselineResponse) Descriptor() ([]byte, []int) {
-	return file_routing_proto_rawDescGZIP(), []int{22}
+	return file_routing_proto_rawDescGZIP(), []int{23}
 }
 
 type Corridor struct {
@@ -1623,7 +1692,7 @@ type Corridor struct {
 
 func (x *Corridor) Reset() {
 	*x = Corridor{}
-	mi := &file_routing_proto_msgTypes[23]
+	mi := &file_routing_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1635,7 +1704,7 @@ func (x *Corridor) String() string {
 func (*Corridor) ProtoMessage() {}
 
 func (x *Corridor) ProtoReflect() protoreflect.Message {
-	mi := &file_routing_proto_msgTypes[23]
+	mi := &file_routing_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1648,7 +1717,7 @@ func (x *Corridor) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Corridor.ProtoReflect.Descriptor instead.
 func (*Corridor) Descriptor() ([]byte, []int) {
-	return file_routing_proto_rawDescGZIP(), []int{23}
+	return file_routing_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *Corridor) GetId() string {
@@ -1797,7 +1866,7 @@ type ResolveCorridorRequest struct {
 	PayerCountry       string                 `protobuf:"bytes,2,opt,name=payer_country,json=payerCountry,proto3" json:"payer_country,omitempty"`
 	SourceCurrency     string                 `protobuf:"bytes,3,opt,name=source_currency,json=sourceCurrency,proto3" json:"source_currency,omitempty"`
 	SettlementCurrency string                 `protobuf:"bytes,4,opt,name=settlement_currency,json=settlementCurrency,proto3" json:"settlement_currency,omitempty"`
-	Amount             int64                  `protobuf:"varint,5,opt,name=amount,proto3" json:"amount,omitempty"`
+	Amount             int64                  `protobuf:"varint,5,opt,name=amount,proto3" json:"amount,omitempty"`                        // 0 with check_only: it is not known yet, so no limit is checked
 	PaymentId          string                 `protobuf:"bytes,6,opt,name=payment_id,json=paymentId,proto3" json:"payment_id,omitempty"`  // the reservation is idempotent per payment
 	Environment        string                 `protobuf:"bytes,7,opt,name=environment,proto3" json:"environment,omitempty"`               // TEST or LIVE; anything else is treated as LIVE
 	KycTier            int32                  `protobuf:"varint,8,opt,name=kyc_tier,json=kycTier,proto3" json:"kyc_tier,omitempty"`       // the merchant's KYC tier; not needed for TEST
@@ -1808,7 +1877,7 @@ type ResolveCorridorRequest struct {
 
 func (x *ResolveCorridorRequest) Reset() {
 	*x = ResolveCorridorRequest{}
-	mi := &file_routing_proto_msgTypes[24]
+	mi := &file_routing_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1820,7 +1889,7 @@ func (x *ResolveCorridorRequest) String() string {
 func (*ResolveCorridorRequest) ProtoMessage() {}
 
 func (x *ResolveCorridorRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_routing_proto_msgTypes[24]
+	mi := &file_routing_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1833,7 +1902,7 @@ func (x *ResolveCorridorRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveCorridorRequest.ProtoReflect.Descriptor instead.
 func (*ResolveCorridorRequest) Descriptor() ([]byte, []int) {
-	return file_routing_proto_rawDescGZIP(), []int{24}
+	return file_routing_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ResolveCorridorRequest) GetMerchantId() string {
@@ -1910,7 +1979,7 @@ type OfficialRateSource struct {
 
 func (x *OfficialRateSource) Reset() {
 	*x = OfficialRateSource{}
-	mi := &file_routing_proto_msgTypes[25]
+	mi := &file_routing_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1922,7 +1991,7 @@ func (x *OfficialRateSource) String() string {
 func (*OfficialRateSource) ProtoMessage() {}
 
 func (x *OfficialRateSource) ProtoReflect() protoreflect.Message {
-	mi := &file_routing_proto_msgTypes[25]
+	mi := &file_routing_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1935,7 +2004,7 @@ func (x *OfficialRateSource) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OfficialRateSource.ProtoReflect.Descriptor instead.
 func (*OfficialRateSource) Descriptor() ([]byte, []int) {
-	return file_routing_proto_rawDescGZIP(), []int{25}
+	return file_routing_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *OfficialRateSource) GetCurrency() string {
@@ -1962,7 +2031,7 @@ type ResolveCorridorResponse struct {
 
 func (x *ResolveCorridorResponse) Reset() {
 	*x = ResolveCorridorResponse{}
-	mi := &file_routing_proto_msgTypes[26]
+	mi := &file_routing_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1974,7 +2043,7 @@ func (x *ResolveCorridorResponse) String() string {
 func (*ResolveCorridorResponse) ProtoMessage() {}
 
 func (x *ResolveCorridorResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_routing_proto_msgTypes[26]
+	mi := &file_routing_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1987,7 +2056,7 @@ func (x *ResolveCorridorResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveCorridorResponse.ProtoReflect.Descriptor instead.
 func (*ResolveCorridorResponse) Descriptor() ([]byte, []int) {
-	return file_routing_proto_rawDescGZIP(), []int{26}
+	return file_routing_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *ResolveCorridorResponse) GetCorridor() *Corridor {
@@ -2004,6 +2073,278 @@ func (x *ResolveCorridorResponse) GetOfficialRates() []*OfficialRateSource {
 	return nil
 }
 
+type ListPayerOptionsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	MerchantId    string                 `protobuf:"bytes,1,opt,name=merchant_id,json=merchantId,proto3" json:"merchant_id,omitempty"`
+	HomeCountry   string                 `protobuf:"bytes,2,opt,name=home_country,json=homeCountry,proto3" json:"home_country,omitempty"` // the merchant's, ISO 3166-1 alpha-2
+	Currency      string                 `protobuf:"bytes,3,opt,name=currency,proto3" json:"currency,omitempty"`                          // what the merchant is paid in
+	Environment   string                 `protobuf:"bytes,4,opt,name=environment,proto3" json:"environment,omitempty"`                    // TEST or LIVE; anything else is treated as LIVE
+	KycTier       int32                  `protobuf:"varint,5,opt,name=kyc_tier,json=kycTier,proto3" json:"kyc_tier,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListPayerOptionsRequest) Reset() {
+	*x = ListPayerOptionsRequest{}
+	mi := &file_routing_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListPayerOptionsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListPayerOptionsRequest) ProtoMessage() {}
+
+func (x *ListPayerOptionsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListPayerOptionsRequest.ProtoReflect.Descriptor instead.
+func (*ListPayerOptionsRequest) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *ListPayerOptionsRequest) GetMerchantId() string {
+	if x != nil {
+		return x.MerchantId
+	}
+	return ""
+}
+
+func (x *ListPayerOptionsRequest) GetHomeCountry() string {
+	if x != nil {
+		return x.HomeCountry
+	}
+	return ""
+}
+
+func (x *ListPayerOptionsRequest) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *ListPayerOptionsRequest) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+func (x *ListPayerOptionsRequest) GetKycTier() int32 {
+	if x != nil {
+		return x.KycTier
+	}
+	return 0
+}
+
+type PayerMethod struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Code          string                 `protobuf:"bytes,1,opt,name=code,proto3" json:"code,omitempty"` // of the scheme, e.g. mpesa_ke
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Type          string                 `protobuf:"bytes,3,opt,name=type,proto3" json:"type,omitempty"`   // MOBILE_MONEY, BANK or CARD
+	Rails         []string               `protobuf:"bytes,4,rep,name=rails,proto3" json:"rails,omitempty"` // provider codes that collect for it
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PayerMethod) Reset() {
+	*x = PayerMethod{}
+	mi := &file_routing_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PayerMethod) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PayerMethod) ProtoMessage() {}
+
+func (x *PayerMethod) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PayerMethod.ProtoReflect.Descriptor instead.
+func (*PayerMethod) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *PayerMethod) GetCode() string {
+	if x != nil {
+		return x.Code
+	}
+	return ""
+}
+
+func (x *PayerMethod) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *PayerMethod) GetType() string {
+	if x != nil {
+		return x.Type
+	}
+	return ""
+}
+
+func (x *PayerMethod) GetRails() []string {
+	if x != nil {
+		return x.Rails
+	}
+	return nil
+}
+
+type PayerOption struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Country       string                 `protobuf:"bytes,1,opt,name=country,proto3" json:"country,omitempty"`
+	CountryName   string                 `protobuf:"bytes,2,opt,name=country_name,json=countryName,proto3" json:"country_name,omitempty"`
+	Currency      string                 `protobuf:"bytes,3,opt,name=currency,proto3" json:"currency,omitempty"`                       // what the payer pays in
+	CorridorId    string                 `protobuf:"bytes,4,opt,name=corridor_id,json=corridorId,proto3" json:"corridor_id,omitempty"` // empty for the merchant's own country
+	Methods       []*PayerMethod         `protobuf:"bytes,5,rep,name=methods,proto3" json:"methods,omitempty"`
+	Languages     []string               `protobuf:"bytes,6,rep,name=languages,proto3" json:"languages,omitempty"` // of the country, main first
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PayerOption) Reset() {
+	*x = PayerOption{}
+	mi := &file_routing_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PayerOption) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PayerOption) ProtoMessage() {}
+
+func (x *PayerOption) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PayerOption.ProtoReflect.Descriptor instead.
+func (*PayerOption) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *PayerOption) GetCountry() string {
+	if x != nil {
+		return x.Country
+	}
+	return ""
+}
+
+func (x *PayerOption) GetCountryName() string {
+	if x != nil {
+		return x.CountryName
+	}
+	return ""
+}
+
+func (x *PayerOption) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *PayerOption) GetCorridorId() string {
+	if x != nil {
+		return x.CorridorId
+	}
+	return ""
+}
+
+func (x *PayerOption) GetMethods() []*PayerMethod {
+	if x != nil {
+		return x.Methods
+	}
+	return nil
+}
+
+func (x *PayerOption) GetLanguages() []string {
+	if x != nil {
+		return x.Languages
+	}
+	return nil
+}
+
+type ListPayerOptionsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Options       []*PayerOption         `protobuf:"bytes,1,rep,name=options,proto3" json:"options,omitempty"` // by name of the country
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListPayerOptionsResponse) Reset() {
+	*x = ListPayerOptionsResponse{}
+	mi := &file_routing_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListPayerOptionsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListPayerOptionsResponse) ProtoMessage() {}
+
+func (x *ListPayerOptionsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_routing_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListPayerOptionsResponse.ProtoReflect.Descriptor instead.
+func (*ListPayerOptionsResponse) Descriptor() ([]byte, []int) {
+	return file_routing_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *ListPayerOptionsResponse) GetOptions() []*PayerOption {
+	if x != nil {
+		return x.Options
+	}
+	return nil
+}
+
 type ListCorridorsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	MerchantId    string                 `protobuf:"bytes,1,opt,name=merchant_id,json=merchantId,proto3" json:"merchant_id,omitempty"` // optional: only corridors enabled for this merchant
@@ -2013,7 +2354,7 @@ type ListCorridorsRequest struct {
 
 func (x *ListCorridorsRequest) Reset() {
 	*x = ListCorridorsRequest{}
-	mi := &file_routing_proto_msgTypes[27]
+	mi := &file_routing_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2025,7 +2366,7 @@ func (x *ListCorridorsRequest) String() string {
 func (*ListCorridorsRequest) ProtoMessage() {}
 
 func (x *ListCorridorsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_routing_proto_msgTypes[27]
+	mi := &file_routing_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2038,7 +2379,7 @@ func (x *ListCorridorsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCorridorsRequest.ProtoReflect.Descriptor instead.
 func (*ListCorridorsRequest) Descriptor() ([]byte, []int) {
-	return file_routing_proto_rawDescGZIP(), []int{27}
+	return file_routing_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *ListCorridorsRequest) GetMerchantId() string {
@@ -2057,7 +2398,7 @@ type ListCorridorsResponse struct {
 
 func (x *ListCorridorsResponse) Reset() {
 	*x = ListCorridorsResponse{}
-	mi := &file_routing_proto_msgTypes[28]
+	mi := &file_routing_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2069,7 +2410,7 @@ func (x *ListCorridorsResponse) String() string {
 func (*ListCorridorsResponse) ProtoMessage() {}
 
 func (x *ListCorridorsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_routing_proto_msgTypes[28]
+	mi := &file_routing_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2082,7 +2423,7 @@ func (x *ListCorridorsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCorridorsResponse.ProtoReflect.Descriptor instead.
 func (*ListCorridorsResponse) Descriptor() ([]byte, []int) {
-	return file_routing_proto_rawDescGZIP(), []int{28}
+	return file_routing_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *ListCorridorsResponse) GetCorridors() []*Corridor {
@@ -2103,7 +2444,7 @@ type SetMerchantCorridorRequest struct {
 
 func (x *SetMerchantCorridorRequest) Reset() {
 	*x = SetMerchantCorridorRequest{}
-	mi := &file_routing_proto_msgTypes[29]
+	mi := &file_routing_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2115,7 +2456,7 @@ func (x *SetMerchantCorridorRequest) String() string {
 func (*SetMerchantCorridorRequest) ProtoMessage() {}
 
 func (x *SetMerchantCorridorRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_routing_proto_msgTypes[29]
+	mi := &file_routing_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2128,7 +2469,7 @@ func (x *SetMerchantCorridorRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetMerchantCorridorRequest.ProtoReflect.Descriptor instead.
 func (*SetMerchantCorridorRequest) Descriptor() ([]byte, []int) {
-	return file_routing_proto_rawDescGZIP(), []int{29}
+	return file_routing_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *SetMerchantCorridorRequest) GetMerchantId() string {
@@ -2160,7 +2501,7 @@ type SetMerchantCorridorResponse struct {
 
 func (x *SetMerchantCorridorResponse) Reset() {
 	*x = SetMerchantCorridorResponse{}
-	mi := &file_routing_proto_msgTypes[30]
+	mi := &file_routing_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2172,7 +2513,7 @@ func (x *SetMerchantCorridorResponse) String() string {
 func (*SetMerchantCorridorResponse) ProtoMessage() {}
 
 func (x *SetMerchantCorridorResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_routing_proto_msgTypes[30]
+	mi := &file_routing_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2185,7 +2526,7 @@ func (x *SetMerchantCorridorResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetMerchantCorridorResponse.ProtoReflect.Descriptor instead.
 func (*SetMerchantCorridorResponse) Descriptor() ([]byte, []int) {
-	return file_routing_proto_rawDescGZIP(), []int{30}
+	return file_routing_proto_rawDescGZIP(), []int{35}
 }
 
 type ResolveRailsRequest struct {
@@ -2203,7 +2544,7 @@ type ResolveRailsRequest struct {
 
 func (x *ResolveRailsRequest) Reset() {
 	*x = ResolveRailsRequest{}
-	mi := &file_routing_proto_msgTypes[31]
+	mi := &file_routing_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2215,7 +2556,7 @@ func (x *ResolveRailsRequest) String() string {
 func (*ResolveRailsRequest) ProtoMessage() {}
 
 func (x *ResolveRailsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_routing_proto_msgTypes[31]
+	mi := &file_routing_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2228,7 +2569,7 @@ func (x *ResolveRailsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveRailsRequest.ProtoReflect.Descriptor instead.
 func (*ResolveRailsRequest) Descriptor() ([]byte, []int) {
-	return file_routing_proto_rawDescGZIP(), []int{31}
+	return file_routing_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *ResolveRailsRequest) GetMethod() string {
@@ -2290,7 +2631,7 @@ type RailChoice struct {
 
 func (x *RailChoice) Reset() {
 	*x = RailChoice{}
-	mi := &file_routing_proto_msgTypes[32]
+	mi := &file_routing_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2302,7 +2643,7 @@ func (x *RailChoice) String() string {
 func (*RailChoice) ProtoMessage() {}
 
 func (x *RailChoice) ProtoReflect() protoreflect.Message {
-	mi := &file_routing_proto_msgTypes[32]
+	mi := &file_routing_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2315,7 +2656,7 @@ func (x *RailChoice) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RailChoice.ProtoReflect.Descriptor instead.
 func (*RailChoice) Descriptor() ([]byte, []int) {
-	return file_routing_proto_rawDescGZIP(), []int{32}
+	return file_routing_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *RailChoice) GetRail() string {
@@ -2342,7 +2683,7 @@ type ResolveRailsResponse struct {
 
 func (x *ResolveRailsResponse) Reset() {
 	*x = ResolveRailsResponse{}
-	mi := &file_routing_proto_msgTypes[33]
+	mi := &file_routing_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2354,7 +2695,7 @@ func (x *ResolveRailsResponse) String() string {
 func (*ResolveRailsResponse) ProtoMessage() {}
 
 func (x *ResolveRailsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_routing_proto_msgTypes[33]
+	mi := &file_routing_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2367,7 +2708,7 @@ func (x *ResolveRailsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveRailsResponse.ProtoReflect.Descriptor instead.
 func (*ResolveRailsResponse) Descriptor() ([]byte, []int) {
-	return file_routing_proto_rawDescGZIP(), []int{33}
+	return file_routing_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *ResolveRailsResponse) GetScheme() string {
@@ -2397,7 +2738,7 @@ type RecordRailResultRequest struct {
 
 func (x *RecordRailResultRequest) Reset() {
 	*x = RecordRailResultRequest{}
-	mi := &file_routing_proto_msgTypes[34]
+	mi := &file_routing_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2409,7 +2750,7 @@ func (x *RecordRailResultRequest) String() string {
 func (*RecordRailResultRequest) ProtoMessage() {}
 
 func (x *RecordRailResultRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_routing_proto_msgTypes[34]
+	mi := &file_routing_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2422,7 +2763,7 @@ func (x *RecordRailResultRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordRailResultRequest.ProtoReflect.Descriptor instead.
 func (*RecordRailResultRequest) Descriptor() ([]byte, []int) {
-	return file_routing_proto_rawDescGZIP(), []int{34}
+	return file_routing_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *RecordRailResultRequest) GetRail() string {
@@ -2468,7 +2809,7 @@ type RecordRailResultResponse struct {
 
 func (x *RecordRailResultResponse) Reset() {
 	*x = RecordRailResultResponse{}
-	mi := &file_routing_proto_msgTypes[35]
+	mi := &file_routing_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2480,7 +2821,7 @@ func (x *RecordRailResultResponse) String() string {
 func (*RecordRailResultResponse) ProtoMessage() {}
 
 func (x *RecordRailResultResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_routing_proto_msgTypes[35]
+	mi := &file_routing_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2493,7 +2834,7 @@ func (x *RecordRailResultResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordRailResultResponse.ProtoReflect.Descriptor instead.
 func (*RecordRailResultResponse) Descriptor() ([]byte, []int) {
-	return file_routing_proto_rawDescGZIP(), []int{35}
+	return file_routing_proto_rawDescGZIP(), []int{40}
 }
 
 type DetermineRouteRequest struct {
@@ -2508,7 +2849,7 @@ type DetermineRouteRequest struct {
 
 func (x *DetermineRouteRequest) Reset() {
 	*x = DetermineRouteRequest{}
-	mi := &file_routing_proto_msgTypes[36]
+	mi := &file_routing_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2520,7 +2861,7 @@ func (x *DetermineRouteRequest) String() string {
 func (*DetermineRouteRequest) ProtoMessage() {}
 
 func (x *DetermineRouteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_routing_proto_msgTypes[36]
+	mi := &file_routing_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2533,7 +2874,7 @@ func (x *DetermineRouteRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DetermineRouteRequest.ProtoReflect.Descriptor instead.
 func (*DetermineRouteRequest) Descriptor() ([]byte, []int) {
-	return file_routing_proto_rawDescGZIP(), []int{36}
+	return file_routing_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *DetermineRouteRequest) GetBin() string {
@@ -2575,7 +2916,7 @@ type DetermineRouteResponse struct {
 
 func (x *DetermineRouteResponse) Reset() {
 	*x = DetermineRouteResponse{}
-	mi := &file_routing_proto_msgTypes[37]
+	mi := &file_routing_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2587,7 +2928,7 @@ func (x *DetermineRouteResponse) String() string {
 func (*DetermineRouteResponse) ProtoMessage() {}
 
 func (x *DetermineRouteResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_routing_proto_msgTypes[37]
+	mi := &file_routing_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2600,7 +2941,7 @@ func (x *DetermineRouteResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DetermineRouteResponse.ProtoReflect.Descriptor instead.
 func (*DetermineRouteResponse) Descriptor() ([]byte, []int) {
-	return file_routing_proto_rawDescGZIP(), []int{37}
+	return file_routing_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *DetermineRouteResponse) GetProviderId() string {
@@ -2692,7 +3033,7 @@ const file_routing_proto_rawDesc = "" +
 	"\n" +
 	"changed_at\x18\x06 \x01(\tR\tchangedAt\"L\n" +
 	"\x19ListSchemeChangesResponse\x12/\n" +
-	"\achanges\x18\x01 \x03(\v2\x15.routing.SchemeChangeR\achanges\"\xf0\x04\n" +
+	"\achanges\x18\x01 \x03(\v2\x15.routing.SchemeChangeR\achanges\"\xc3\x05\n" +
 	"\aCountry\x12\x12\n" +
 	"\x04iso2\x18\x01 \x01(\tR\x04iso2\x12\x12\n" +
 	"\x04iso3\x18\x02 \x01(\tR\x04iso3\x12\x12\n" +
@@ -2719,7 +3060,12 @@ const file_routing_proto_rawDesc = "" +
 	"updated_by\x18\x12 \x01(\tR\tupdatedBy\x12\x1d\n" +
 	"\n" +
 	"updated_at\x18\x13 \x01(\tR\tupdatedAt\x120\n" +
-	"\x14official_rate_source\x18\x14 \x01(\tR\x12officialRateSource\"\x16\n" +
+	"\x14official_rate_source\x18\x14 \x01(\tR\x12officialRateSource\x12#\n" +
+	"\rbusiness_days\x18\x15 \x03(\tR\fbusinessDays\x12,\n" +
+	"\bholidays\x18\x16 \x03(\v2\x10.routing.HolidayR\bholidays\"1\n" +
+	"\aHoliday\x12\x12\n" +
+	"\x04date\x18\x01 \x01(\tR\x04date\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\"\x16\n" +
 	"\x14ListCountriesRequest\"G\n" +
 	"\x15ListCountriesResponse\x12.\n" +
 	"\tcountries\x18\x01 \x03(\v2\x10.routing.CountryR\tcountries\"u\n" +
@@ -2814,7 +3160,29 @@ const file_routing_proto_rawDesc = "" +
 	"\x06source\x18\x02 \x01(\tR\x06source\"\x8c\x01\n" +
 	"\x17ResolveCorridorResponse\x12-\n" +
 	"\bcorridor\x18\x01 \x01(\v2\x11.routing.CorridorR\bcorridor\x12B\n" +
-	"\x0eofficial_rates\x18\x02 \x03(\v2\x1b.routing.OfficialRateSourceR\rofficialRates\"7\n" +
+	"\x0eofficial_rates\x18\x02 \x03(\v2\x1b.routing.OfficialRateSourceR\rofficialRates\"\xb6\x01\n" +
+	"\x17ListPayerOptionsRequest\x12\x1f\n" +
+	"\vmerchant_id\x18\x01 \x01(\tR\n" +
+	"merchantId\x12!\n" +
+	"\fhome_country\x18\x02 \x01(\tR\vhomeCountry\x12\x1a\n" +
+	"\bcurrency\x18\x03 \x01(\tR\bcurrency\x12 \n" +
+	"\venvironment\x18\x04 \x01(\tR\venvironment\x12\x19\n" +
+	"\bkyc_tier\x18\x05 \x01(\x05R\akycTier\"_\n" +
+	"\vPayerMethod\x12\x12\n" +
+	"\x04code\x18\x01 \x01(\tR\x04code\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
+	"\x04type\x18\x03 \x01(\tR\x04type\x12\x14\n" +
+	"\x05rails\x18\x04 \x03(\tR\x05rails\"\xd5\x01\n" +
+	"\vPayerOption\x12\x18\n" +
+	"\acountry\x18\x01 \x01(\tR\acountry\x12!\n" +
+	"\fcountry_name\x18\x02 \x01(\tR\vcountryName\x12\x1a\n" +
+	"\bcurrency\x18\x03 \x01(\tR\bcurrency\x12\x1f\n" +
+	"\vcorridor_id\x18\x04 \x01(\tR\n" +
+	"corridorId\x12.\n" +
+	"\amethods\x18\x05 \x03(\v2\x14.routing.PayerMethodR\amethods\x12\x1c\n" +
+	"\tlanguages\x18\x06 \x03(\tR\tlanguages\"J\n" +
+	"\x18ListPayerOptionsResponse\x12.\n" +
+	"\aoptions\x18\x01 \x03(\v2\x14.routing.PayerOptionR\aoptions\"7\n" +
 	"\x14ListCorridorsRequest\x12\x1f\n" +
 	"\vmerchant_id\x18\x01 \x01(\tR\n" +
 	"merchantId\"H\n" +
@@ -2861,10 +3229,11 @@ const file_routing_proto_rawDesc = "" +
 	"\vprovider_id\x18\x01 \x01(\tR\n" +
 	"providerId\x12!\n" +
 	"\froute_reason\x18\x02 \x01(\tR\vrouteReason\x12#\n" +
-	"\restimated_fee\x18\x03 \x01(\x05R\festimatedFee2\xb0\v\n" +
+	"\restimated_fee\x18\x03 \x01(\x05R\festimatedFee2\x89\f\n" +
 	"\x0eRoutingService\x12Q\n" +
 	"\x0eDetermineRoute\x12\x1e.routing.DetermineRouteRequest\x1a\x1f.routing.DetermineRouteResponse\x12T\n" +
-	"\x0fResolveCorridor\x12\x1f.routing.ResolveCorridorRequest\x1a .routing.ResolveCorridorResponse\x126\n" +
+	"\x0fResolveCorridor\x12\x1f.routing.ResolveCorridorRequest\x1a .routing.ResolveCorridorResponse\x12W\n" +
+	"\x10ListPayerOptions\x12 .routing.ListPayerOptionsRequest\x1a!.routing.ListPayerOptionsResponse\x126\n" +
 	"\x0eUpsertCorridor\x12\x11.routing.Corridor\x1a\x11.routing.Corridor\x12N\n" +
 	"\rListCorridors\x12\x1d.routing.ListCorridorsRequest\x1a\x1e.routing.ListCorridorsResponse\x12`\n" +
 	"\x13SetMerchantCorridor\x12#.routing.SetMerchantCorridorRequest\x1a$.routing.SetMerchantCorridorResponse\x12W\n" +
@@ -2895,7 +3264,7 @@ func file_routing_proto_rawDescGZIP() []byte {
 	return file_routing_proto_rawDescData
 }
 
-var file_routing_proto_msgTypes = make([]protoimpl.MessageInfo, 38)
+var file_routing_proto_msgTypes = make([]protoimpl.MessageInfo, 43)
 var file_routing_proto_goTypes = []any{
 	(*Scheme)(nil),                      // 0: routing.Scheme
 	(*SchemeRail)(nil),                  // 1: routing.SchemeRail
@@ -2909,32 +3278,37 @@ var file_routing_proto_goTypes = []any{
 	(*SchemeChange)(nil),                // 9: routing.SchemeChange
 	(*ListSchemeChangesResponse)(nil),   // 10: routing.ListSchemeChangesResponse
 	(*Country)(nil),                     // 11: routing.Country
-	(*ListCountriesRequest)(nil),        // 12: routing.ListCountriesRequest
-	(*ListCountriesResponse)(nil),       // 13: routing.ListCountriesResponse
-	(*UpdateCountryRequest)(nil),        // 14: routing.UpdateCountryRequest
-	(*ListCountryChangesRequest)(nil),   // 15: routing.ListCountryChangesRequest
-	(*CountryChange)(nil),               // 16: routing.CountryChange
-	(*ListCountryChangesResponse)(nil),  // 17: routing.ListCountryChangesResponse
-	(*KpiBaseline)(nil),                 // 18: routing.KpiBaseline
-	(*ListKpiBaselinesRequest)(nil),     // 19: routing.ListKpiBaselinesRequest
-	(*ListKpiBaselinesResponse)(nil),    // 20: routing.ListKpiBaselinesResponse
-	(*DeleteKpiBaselineRequest)(nil),    // 21: routing.DeleteKpiBaselineRequest
-	(*DeleteKpiBaselineResponse)(nil),   // 22: routing.DeleteKpiBaselineResponse
-	(*Corridor)(nil),                    // 23: routing.Corridor
-	(*ResolveCorridorRequest)(nil),      // 24: routing.ResolveCorridorRequest
-	(*OfficialRateSource)(nil),          // 25: routing.OfficialRateSource
-	(*ResolveCorridorResponse)(nil),     // 26: routing.ResolveCorridorResponse
-	(*ListCorridorsRequest)(nil),        // 27: routing.ListCorridorsRequest
-	(*ListCorridorsResponse)(nil),       // 28: routing.ListCorridorsResponse
-	(*SetMerchantCorridorRequest)(nil),  // 29: routing.SetMerchantCorridorRequest
-	(*SetMerchantCorridorResponse)(nil), // 30: routing.SetMerchantCorridorResponse
-	(*ResolveRailsRequest)(nil),         // 31: routing.ResolveRailsRequest
-	(*RailChoice)(nil),                  // 32: routing.RailChoice
-	(*ResolveRailsResponse)(nil),        // 33: routing.ResolveRailsResponse
-	(*RecordRailResultRequest)(nil),     // 34: routing.RecordRailResultRequest
-	(*RecordRailResultResponse)(nil),    // 35: routing.RecordRailResultResponse
-	(*DetermineRouteRequest)(nil),       // 36: routing.DetermineRouteRequest
-	(*DetermineRouteResponse)(nil),      // 37: routing.DetermineRouteResponse
+	(*Holiday)(nil),                     // 12: routing.Holiday
+	(*ListCountriesRequest)(nil),        // 13: routing.ListCountriesRequest
+	(*ListCountriesResponse)(nil),       // 14: routing.ListCountriesResponse
+	(*UpdateCountryRequest)(nil),        // 15: routing.UpdateCountryRequest
+	(*ListCountryChangesRequest)(nil),   // 16: routing.ListCountryChangesRequest
+	(*CountryChange)(nil),               // 17: routing.CountryChange
+	(*ListCountryChangesResponse)(nil),  // 18: routing.ListCountryChangesResponse
+	(*KpiBaseline)(nil),                 // 19: routing.KpiBaseline
+	(*ListKpiBaselinesRequest)(nil),     // 20: routing.ListKpiBaselinesRequest
+	(*ListKpiBaselinesResponse)(nil),    // 21: routing.ListKpiBaselinesResponse
+	(*DeleteKpiBaselineRequest)(nil),    // 22: routing.DeleteKpiBaselineRequest
+	(*DeleteKpiBaselineResponse)(nil),   // 23: routing.DeleteKpiBaselineResponse
+	(*Corridor)(nil),                    // 24: routing.Corridor
+	(*ResolveCorridorRequest)(nil),      // 25: routing.ResolveCorridorRequest
+	(*OfficialRateSource)(nil),          // 26: routing.OfficialRateSource
+	(*ResolveCorridorResponse)(nil),     // 27: routing.ResolveCorridorResponse
+	(*ListPayerOptionsRequest)(nil),     // 28: routing.ListPayerOptionsRequest
+	(*PayerMethod)(nil),                 // 29: routing.PayerMethod
+	(*PayerOption)(nil),                 // 30: routing.PayerOption
+	(*ListPayerOptionsResponse)(nil),    // 31: routing.ListPayerOptionsResponse
+	(*ListCorridorsRequest)(nil),        // 32: routing.ListCorridorsRequest
+	(*ListCorridorsResponse)(nil),       // 33: routing.ListCorridorsResponse
+	(*SetMerchantCorridorRequest)(nil),  // 34: routing.SetMerchantCorridorRequest
+	(*SetMerchantCorridorResponse)(nil), // 35: routing.SetMerchantCorridorResponse
+	(*ResolveRailsRequest)(nil),         // 36: routing.ResolveRailsRequest
+	(*RailChoice)(nil),                  // 37: routing.RailChoice
+	(*ResolveRailsResponse)(nil),        // 38: routing.ResolveRailsResponse
+	(*RecordRailResultRequest)(nil),     // 39: routing.RecordRailResultRequest
+	(*RecordRailResultResponse)(nil),    // 40: routing.RecordRailResultResponse
+	(*DetermineRouteRequest)(nil),       // 41: routing.DetermineRouteRequest
+	(*DetermineRouteResponse)(nil),      // 42: routing.DetermineRouteResponse
 }
 var file_routing_proto_depIdxs = []int32{
 	1,  // 0: routing.Scheme.rails:type_name -> routing.SchemeRail
@@ -2943,57 +3317,62 @@ var file_routing_proto_depIdxs = []int32{
 	0,  // 3: routing.SchemeChange.before:type_name -> routing.Scheme
 	0,  // 4: routing.SchemeChange.after:type_name -> routing.Scheme
 	9,  // 5: routing.ListSchemeChangesResponse.changes:type_name -> routing.SchemeChange
-	11, // 6: routing.ListCountriesResponse.countries:type_name -> routing.Country
-	11, // 7: routing.UpdateCountryRequest.country:type_name -> routing.Country
-	11, // 8: routing.CountryChange.before:type_name -> routing.Country
-	11, // 9: routing.CountryChange.after:type_name -> routing.Country
-	16, // 10: routing.ListCountryChangesResponse.changes:type_name -> routing.CountryChange
-	18, // 11: routing.ListKpiBaselinesResponse.baselines:type_name -> routing.KpiBaseline
-	23, // 12: routing.ResolveCorridorResponse.corridor:type_name -> routing.Corridor
-	25, // 13: routing.ResolveCorridorResponse.official_rates:type_name -> routing.OfficialRateSource
-	23, // 14: routing.ListCorridorsResponse.corridors:type_name -> routing.Corridor
-	32, // 15: routing.ResolveRailsResponse.rails:type_name -> routing.RailChoice
-	36, // 16: routing.RoutingService.DetermineRoute:input_type -> routing.DetermineRouteRequest
-	24, // 17: routing.RoutingService.ResolveCorridor:input_type -> routing.ResolveCorridorRequest
-	23, // 18: routing.RoutingService.UpsertCorridor:input_type -> routing.Corridor
-	27, // 19: routing.RoutingService.ListCorridors:input_type -> routing.ListCorridorsRequest
-	29, // 20: routing.RoutingService.SetMerchantCorridor:input_type -> routing.SetMerchantCorridorRequest
-	19, // 21: routing.RoutingService.ListKpiBaselines:input_type -> routing.ListKpiBaselinesRequest
-	18, // 22: routing.RoutingService.UpsertKpiBaseline:input_type -> routing.KpiBaseline
-	21, // 23: routing.RoutingService.DeleteKpiBaseline:input_type -> routing.DeleteKpiBaselineRequest
-	31, // 24: routing.RoutingService.ResolveRails:input_type -> routing.ResolveRailsRequest
-	34, // 25: routing.RoutingService.RecordRailResult:input_type -> routing.RecordRailResultRequest
-	12, // 26: routing.RoutingService.ListCountries:input_type -> routing.ListCountriesRequest
-	14, // 27: routing.RoutingService.UpdateCountry:input_type -> routing.UpdateCountryRequest
-	15, // 28: routing.RoutingService.ListCountryChanges:input_type -> routing.ListCountryChangesRequest
-	2,  // 29: routing.RoutingService.GetDisputeRules:input_type -> routing.GetDisputeRulesRequest
-	4,  // 30: routing.RoutingService.ListSchemes:input_type -> routing.ListSchemesRequest
-	6,  // 31: routing.RoutingService.SaveScheme:input_type -> routing.SaveSchemeRequest
-	7,  // 32: routing.RoutingService.RecordConformance:input_type -> routing.RecordConformanceRequest
-	8,  // 33: routing.RoutingService.ListSchemeChanges:input_type -> routing.ListSchemeChangesRequest
-	37, // 34: routing.RoutingService.DetermineRoute:output_type -> routing.DetermineRouteResponse
-	26, // 35: routing.RoutingService.ResolveCorridor:output_type -> routing.ResolveCorridorResponse
-	23, // 36: routing.RoutingService.UpsertCorridor:output_type -> routing.Corridor
-	28, // 37: routing.RoutingService.ListCorridors:output_type -> routing.ListCorridorsResponse
-	30, // 38: routing.RoutingService.SetMerchantCorridor:output_type -> routing.SetMerchantCorridorResponse
-	20, // 39: routing.RoutingService.ListKpiBaselines:output_type -> routing.ListKpiBaselinesResponse
-	18, // 40: routing.RoutingService.UpsertKpiBaseline:output_type -> routing.KpiBaseline
-	22, // 41: routing.RoutingService.DeleteKpiBaseline:output_type -> routing.DeleteKpiBaselineResponse
-	33, // 42: routing.RoutingService.ResolveRails:output_type -> routing.ResolveRailsResponse
-	35, // 43: routing.RoutingService.RecordRailResult:output_type -> routing.RecordRailResultResponse
-	13, // 44: routing.RoutingService.ListCountries:output_type -> routing.ListCountriesResponse
-	11, // 45: routing.RoutingService.UpdateCountry:output_type -> routing.Country
-	17, // 46: routing.RoutingService.ListCountryChanges:output_type -> routing.ListCountryChangesResponse
-	3,  // 47: routing.RoutingService.GetDisputeRules:output_type -> routing.GetDisputeRulesResponse
-	5,  // 48: routing.RoutingService.ListSchemes:output_type -> routing.ListSchemesResponse
-	0,  // 49: routing.RoutingService.SaveScheme:output_type -> routing.Scheme
-	0,  // 50: routing.RoutingService.RecordConformance:output_type -> routing.Scheme
-	10, // 51: routing.RoutingService.ListSchemeChanges:output_type -> routing.ListSchemeChangesResponse
-	34, // [34:52] is the sub-list for method output_type
-	16, // [16:34] is the sub-list for method input_type
-	16, // [16:16] is the sub-list for extension type_name
-	16, // [16:16] is the sub-list for extension extendee
-	0,  // [0:16] is the sub-list for field type_name
+	12, // 6: routing.Country.holidays:type_name -> routing.Holiday
+	11, // 7: routing.ListCountriesResponse.countries:type_name -> routing.Country
+	11, // 8: routing.UpdateCountryRequest.country:type_name -> routing.Country
+	11, // 9: routing.CountryChange.before:type_name -> routing.Country
+	11, // 10: routing.CountryChange.after:type_name -> routing.Country
+	17, // 11: routing.ListCountryChangesResponse.changes:type_name -> routing.CountryChange
+	19, // 12: routing.ListKpiBaselinesResponse.baselines:type_name -> routing.KpiBaseline
+	24, // 13: routing.ResolveCorridorResponse.corridor:type_name -> routing.Corridor
+	26, // 14: routing.ResolveCorridorResponse.official_rates:type_name -> routing.OfficialRateSource
+	29, // 15: routing.PayerOption.methods:type_name -> routing.PayerMethod
+	30, // 16: routing.ListPayerOptionsResponse.options:type_name -> routing.PayerOption
+	24, // 17: routing.ListCorridorsResponse.corridors:type_name -> routing.Corridor
+	37, // 18: routing.ResolveRailsResponse.rails:type_name -> routing.RailChoice
+	41, // 19: routing.RoutingService.DetermineRoute:input_type -> routing.DetermineRouteRequest
+	25, // 20: routing.RoutingService.ResolveCorridor:input_type -> routing.ResolveCorridorRequest
+	28, // 21: routing.RoutingService.ListPayerOptions:input_type -> routing.ListPayerOptionsRequest
+	24, // 22: routing.RoutingService.UpsertCorridor:input_type -> routing.Corridor
+	32, // 23: routing.RoutingService.ListCorridors:input_type -> routing.ListCorridorsRequest
+	34, // 24: routing.RoutingService.SetMerchantCorridor:input_type -> routing.SetMerchantCorridorRequest
+	20, // 25: routing.RoutingService.ListKpiBaselines:input_type -> routing.ListKpiBaselinesRequest
+	19, // 26: routing.RoutingService.UpsertKpiBaseline:input_type -> routing.KpiBaseline
+	22, // 27: routing.RoutingService.DeleteKpiBaseline:input_type -> routing.DeleteKpiBaselineRequest
+	36, // 28: routing.RoutingService.ResolveRails:input_type -> routing.ResolveRailsRequest
+	39, // 29: routing.RoutingService.RecordRailResult:input_type -> routing.RecordRailResultRequest
+	13, // 30: routing.RoutingService.ListCountries:input_type -> routing.ListCountriesRequest
+	15, // 31: routing.RoutingService.UpdateCountry:input_type -> routing.UpdateCountryRequest
+	16, // 32: routing.RoutingService.ListCountryChanges:input_type -> routing.ListCountryChangesRequest
+	2,  // 33: routing.RoutingService.GetDisputeRules:input_type -> routing.GetDisputeRulesRequest
+	4,  // 34: routing.RoutingService.ListSchemes:input_type -> routing.ListSchemesRequest
+	6,  // 35: routing.RoutingService.SaveScheme:input_type -> routing.SaveSchemeRequest
+	7,  // 36: routing.RoutingService.RecordConformance:input_type -> routing.RecordConformanceRequest
+	8,  // 37: routing.RoutingService.ListSchemeChanges:input_type -> routing.ListSchemeChangesRequest
+	42, // 38: routing.RoutingService.DetermineRoute:output_type -> routing.DetermineRouteResponse
+	27, // 39: routing.RoutingService.ResolveCorridor:output_type -> routing.ResolveCorridorResponse
+	31, // 40: routing.RoutingService.ListPayerOptions:output_type -> routing.ListPayerOptionsResponse
+	24, // 41: routing.RoutingService.UpsertCorridor:output_type -> routing.Corridor
+	33, // 42: routing.RoutingService.ListCorridors:output_type -> routing.ListCorridorsResponse
+	35, // 43: routing.RoutingService.SetMerchantCorridor:output_type -> routing.SetMerchantCorridorResponse
+	21, // 44: routing.RoutingService.ListKpiBaselines:output_type -> routing.ListKpiBaselinesResponse
+	19, // 45: routing.RoutingService.UpsertKpiBaseline:output_type -> routing.KpiBaseline
+	23, // 46: routing.RoutingService.DeleteKpiBaseline:output_type -> routing.DeleteKpiBaselineResponse
+	38, // 47: routing.RoutingService.ResolveRails:output_type -> routing.ResolveRailsResponse
+	40, // 48: routing.RoutingService.RecordRailResult:output_type -> routing.RecordRailResultResponse
+	14, // 49: routing.RoutingService.ListCountries:output_type -> routing.ListCountriesResponse
+	11, // 50: routing.RoutingService.UpdateCountry:output_type -> routing.Country
+	18, // 51: routing.RoutingService.ListCountryChanges:output_type -> routing.ListCountryChangesResponse
+	3,  // 52: routing.RoutingService.GetDisputeRules:output_type -> routing.GetDisputeRulesResponse
+	5,  // 53: routing.RoutingService.ListSchemes:output_type -> routing.ListSchemesResponse
+	0,  // 54: routing.RoutingService.SaveScheme:output_type -> routing.Scheme
+	0,  // 55: routing.RoutingService.RecordConformance:output_type -> routing.Scheme
+	10, // 56: routing.RoutingService.ListSchemeChanges:output_type -> routing.ListSchemeChangesResponse
+	38, // [38:57] is the sub-list for method output_type
+	19, // [19:38] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_routing_proto_init() }
@@ -3007,7 +3386,7 @@ func file_routing_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_routing_proto_rawDesc), len(file_routing_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   38,
+			NumMessages:   43,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

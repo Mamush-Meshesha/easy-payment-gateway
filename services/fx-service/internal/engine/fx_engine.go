@@ -268,6 +268,10 @@ type LockRequest struct {
 	Source      string
 	Target      string
 	Amount      int64 // minor units of Source
+	// TargetAmount, instead of Amount, is what the conversion must bring. The
+	// amount is then the least that does, in whole units of Source: some wallets
+	// take no cents.
+	TargetAmount int64
 	// Official names the official rates (Currency, Source) the quote must carry.
 	Official []OfficialRate
 }
@@ -278,7 +282,7 @@ type LockRequest struct {
 // would take a currency further past its position limit.
 func (e *FXEngine) LockRate(ctx context.Context, req LockRequest) (*LockedQuote, error) {
 	corridorID, src, tgt, amountMinor := req.CorridorID, req.Source, req.Target, req.Amount
-	if amountMinor <= 0 {
+	if (amountMinor == 0) == (req.TargetAmount == 0) || amountMinor < 0 || req.TargetAmount < 0 {
 		return nil, fmt.Errorf("%w: the amount must be positive", ErrAmountTooSmall)
 	}
 	src, tgt, err := normalizePair(src, tgt)
@@ -292,6 +296,11 @@ func (e *FXEngine) LockRate(ctx context.Context, req LockRequest) (*LockedQuote,
 	q, err := e.GetRate(src, tgt)
 	if err != nil {
 		return nil, err
+	}
+	if req.TargetAmount > 0 {
+		if amountMinor, err = spread.amountFor(req.TargetAmount, src, tgt, q.BaseRate); err != nil {
+			return nil, err
+		}
 	}
 	atBase, err := Convert(amountMinor, src, tgt, q.BaseRate)
 	if err != nil {

@@ -5,6 +5,8 @@ import (
 	"log"
 	"time"
 
+	"github.com/google/uuid"
+
 	"payment-gateway/payment-service/internal/domain"
 )
 
@@ -14,11 +16,10 @@ type ReturnWorker struct {
 	repo         domain.SettlementRepository
 	orchestrator domain.PaymentOrchestrator
 	Interval     time.Duration
-	Batch        int
 }
 
 func NewReturnWorker(repo domain.SettlementRepository, orchestrator domain.PaymentOrchestrator) *ReturnWorker {
-	return &ReturnWorker{repo: repo, orchestrator: orchestrator, Interval: time.Minute, Batch: 50}
+	return &ReturnWorker{repo: repo, orchestrator: orchestrator, Interval: time.Minute}
 }
 
 func (w *ReturnWorker) Start(ctx context.Context) {
@@ -34,16 +35,16 @@ func (w *ReturnWorker) Start(ctx context.Context) {
 	}
 }
 
-// RunOnce takes the next step for one batch of returns.
+// RunOnce takes the next step for every return that is due.
 func (w *ReturnWorker) RunOnce(ctx context.Context) {
-	ids, err := w.repo.ListReturnsDue(ctx, w.Batch)
-	if err != nil {
-		log.Printf("[RETURN] fetch failed: %v", err)
-		return
-	}
-	for _, id := range ids {
+	err := eachPage(func(after uuid.UUID, limit int) ([]uuid.UUID, error) {
+		return w.repo.ListReturnsDue(ctx, after, limit)
+	}, func(id uuid.UUID) {
 		if err := w.orchestrator.ReturnToPayer(ctx, id); err != nil {
 			log.Printf("[RETURN] %v", err)
 		}
+	})
+	if err != nil {
+		log.Printf("[RETURN] fetch failed: %v", err)
 	}
 }

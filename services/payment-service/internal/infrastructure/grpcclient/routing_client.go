@@ -61,6 +61,26 @@ func (c *RoutingClientImpl) ResolveCorridor(ctx context.Context, req domain.Corr
 		CollectTimeoutMin: cor.CollectTimeoutMin, PayoutTimeoutMin: cor.PayoutTimeoutMin, PayoutRetries: cor.PayoutRetries, ReturnAfterMin: cor.ReturnAfterMin}, nil
 }
 
+func (c *RoutingClientImpl) PayerOptions(ctx context.Context, req domain.PayerOptionsRequest) ([]domain.PayerOption, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	res, err := c.client.ListPayerOptions(ctx, &pbRouting.ListPayerOptionsRequest{
+		MerchantId: req.MerchantID.String(), HomeCountry: req.HomeCountry, Currency: req.Currency, Environment: req.Environment, KycTier: req.KycTier,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("routing-service: %w", err)
+	}
+	var out []domain.PayerOption
+	for _, o := range res.Options {
+		row := domain.PayerOption{Country: o.Country, Name: o.CountryName, Currency: o.Currency, Languages: o.Languages, Corridor: o.CorridorId}
+		for _, m := range o.Methods {
+			row.Methods = append(row.Methods, domain.PayerMethod{Code: m.Code, Scheme: m.Code, Name: m.Name, Type: m.Type, Rails: m.Rails})
+		}
+		out = append(out, row)
+	}
+	return out, nil
+}
+
 func (c *RoutingClientImpl) ResolveRails(ctx context.Context, req domain.RailRequest) (*domain.Rails, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()

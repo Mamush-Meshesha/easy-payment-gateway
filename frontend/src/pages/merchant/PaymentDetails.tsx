@@ -19,7 +19,7 @@ import {
   type KeyValueItem,
 } from '@/components/patterns';
 import { useCan } from '@/hooks/useSession';
-import { formatDateTime } from '@/lib/format';
+import { formatDateTime, formatDuration } from '@/lib/format';
 import { humanizeStatus } from '@/lib/status';
 import { LEG_LABELS, LEG_ORDER, refundableAmount } from '@/lib/payments';
 import { useGetPaymentQuery, type PaymentDetail, type PaymentLeg } from '@/services/api/paymentApi';
@@ -196,7 +196,20 @@ function RefundsPanel({ paymentId }: { paymentId: string }) {
 function summaryItems(p: PaymentDetail): KeyValueItem[] {
   const items: KeyValueItem[] = [
     { label: 'Amount', value: <Money amount={p.amount} currency={p.currency} /> },
-    { label: 'Fee', value: <Money amount={p.feeAmount} currency={p.currency} /> },
+    {
+      label: 'Fee',
+      value: (
+        <>
+          <Money amount={p.feeAmount} currency={p.currency} />
+          {p.taxAmount > 0 && (
+            <span className="text-muted-foreground">
+              {' '}
+              incl. <Money amount={p.taxAmount} currency={p.currency} /> tax
+            </span>
+          )}
+        </>
+      ),
+    },
   ];
   if (p.refundedAmount > 0) items.push({ label: 'Refunded', value: <Money amount={-p.refundedAmount} currency={p.currency} signed /> });
   items.push(
@@ -273,6 +286,11 @@ function CrossBorderPanel({ payment: p }: { payment: PaymentDetail }) {
       ) : (
         <p className="text-sm text-muted-foreground">No legs have started yet.</p>
       )}
+      <p className="mt-3 text-xs text-muted-foreground">
+        {p.reconciledAt
+          ? `Matched with our partners’ statements ${formatDateTime(p.reconciledAt)}.`
+          : 'Not matched with our partners’ statements yet. They usually arrive the next day.'}
+      </p>
     </Panel>
   );
 }
@@ -298,8 +316,11 @@ function LegRow({ leg }: { leg: PaymentLeg }) {
         <p className="text-sm font-medium">{LEG_LABELS[leg.leg] ?? humanizeStatus(leg.leg)}</p>
         <p className="text-xs text-muted-foreground">
           {leg.providerCode && <Badge variant="outline" className="mr-2 font-mono">{leg.providerCode}</Badge>}
-          {leg.completedAt ? `Completed ${formatDateTime(leg.completedAt)}` : `Started ${formatDateTime(leg.startedAt)}`}
+          {leg.completedAt ? `Completed ${formatDateTime(leg.completedAt)} · took ${formatDuration(leg.startedAt, leg.completedAt)}` : `Started ${formatDateTime(leg.startedAt)}`}
         </p>
+        {!leg.completedAt && leg.expectedAt && new Date(leg.expectedAt) > new Date() && (
+          <p className="text-xs text-muted-foreground">The banks are closed. Next settlement {formatDateTime(leg.expectedAt)}</p>
+        )}
       </div>
       <div className="flex items-center gap-3 sm:text-right">
         <div className="text-sm">

@@ -1,3 +1,4 @@
+jest.mock('../src/dal/prisma', () => jest.requireActual('./prisma-mock'));
 const grpcErr = (code: number, details: string) => Object.assign(new Error(details), { code, details });
 
 jest.mock('../src/services/network.clients', () => ({
@@ -34,8 +35,8 @@ describe('Admin network config (FX rates, corridors)', () => {
   it('sets an exchange rate, upper-casing the pair', async () => {
     const res = await request(app).put('/api/v1/admin/fx/rates/etb/kes')
       .set('Authorization', `Bearer ${admin}`).send({ rate: '2.25', source: 'demo' });
-    expect(res.status).toBe(200);
-    expect(clients().fxClient.SetExchangeRate.mock.calls[0][0]).toEqual({ source_currency: 'ETB', target_currency: 'KES', rate: '2.25', source: 'demo', actor_id: 'admin-1' });
+    expect(res.status).toBe(202); // waits for a second administrator (approvals.test.ts)
+    expect(clients().fxClient.SetExchangeRate).not.toHaveBeenCalled();
   });
 
   it('lists rates with their effective rate, age and who set them', async () => {

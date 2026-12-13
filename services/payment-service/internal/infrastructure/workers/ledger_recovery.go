@@ -6,6 +6,7 @@ import (
 	"payment-gateway/payment-service/internal/domain"
 	"time"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -44,17 +45,16 @@ func (w *LedgerRecoveryWorker) Start(ctx context.Context) {
 // ledger entry is not posted yet. It goes through the orchestrator, so it uses the
 // same fee, provider reference, state history and outbox as the live path.
 func (w *LedgerRecoveryWorker) processRecovery(ctx context.Context) {
-	var payments []domain.Payment
-	if err := w.db.WithContext(ctx).Where("status = ?", domain.StateCompletionPending).Limit(50).Find(&payments).Error; err != nil {
-		log.Printf("Failed to fetch COMPLETION_PENDING payments: %v", err)
-		return
-	}
-
-	for _, p := range payments {
-		if err := w.orchestrator.RetryCompletion(ctx, p.ID); err != nil {
+	err := eachPage(func(after uuid.UUID, limit int) ([]uuid.UUID, error) {
+		return idsAfter(w.db.WithContext(ctx).Model(&domain.Payment{}).Where("status = ?", domain.StateCompletionPending), after, limit)
+	}, func(id uuid.UUID) {
+		if err := w.orchestrator.RetryCompletion(ctx, id); err != nil {
 			log.Printf("Ledger recovery: %v", err)
-			continue
+			return
 		}
-		log.Printf("Ledger recovery: payment %s completed", p.ID)
+		log.Printf("Ledger recovery: payment %s completed", id)
+	})
+	if err != nil {
+		log.Printf("Failed to fetch COMPLETION_PENDING payments: %v", err)
 	}
 }

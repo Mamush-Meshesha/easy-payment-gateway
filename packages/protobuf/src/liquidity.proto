@@ -92,6 +92,7 @@ message Instruction {
   string bank_status = 19;       // ISO 20022 status code, e.g. ACSP, ACSC or RJCT
   string bank_reason = 20;       // why a bank refused it, also after it went to the next route
   string send_problem = 21;      // why it could not be sent yet, e.g. a missing bank account
+  string settle_at = 22;         // RFC 3339; while it waits for the bank's next opening
 }
 
 message BankAccount {
@@ -102,6 +103,10 @@ message BankAccount {
   string bic = 5;
   string account = 6;            // IBAN or the bank's own number
   string actor_id = 7;           // who changes it (input), who last did (output)
+  // When the bank takes instructions, HH:MM in the country's time. LIVE needs
+  // both; a TEST account without them is never closed.
+  string opens_at = 8;
+  string cut_off = 9;
 }
 
 message ListBankAccountsRequest {

@@ -1,0 +1,31 @@
+# Pages go out at once and again every hour; tickets are gathered and repeated daily.
+# The address is a secret: one line in the file that ALERT_WEBHOOK_FILE names.
+route:
+  receiver: tickets
+  group_by: [alertname, environment]
+  group_wait: 2m
+  group_interval: 30m
+  repeat_interval: 24h
+  routes:
+    - matchers: [severity="page"]
+      receiver: pages
+      group_wait: 10s
+      group_interval: 5m
+      repeat_interval: 1h
+
+# One cause, one message: no news about details while nothing is measured or the rail is down.
+inhibit_rules:
+  - source_matchers: [alertname="NotMeasuring"]
+    target_matchers: [alertname!="NotMeasuring"]
+  - source_matchers: [alertname="RailDown"]
+    target_matchers: [alertname=~"RailFailing|CollectionSlow|PayoutSlow"]
+    equal: [environment, rail]
+  - source_matchers: [alertname="ListExpired"]
+    target_matchers: [alertname="ListOld"]
+    equal: [list]
+
+receivers:
+  - name: pages
+    webhook_configs: [{url_file: /run/secrets/alert_webhook, send_resolved: true}]
+  - name: tickets
+    webhook_configs: [{url_file: /run/secrets/alert_webhook, send_resolved: false}]

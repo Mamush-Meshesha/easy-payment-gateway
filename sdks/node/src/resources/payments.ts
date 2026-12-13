@@ -1,5 +1,5 @@
 import { HTTPClient } from '../client';
-import { CreatePaymentOptions, CreatePaymentResponse, RefundPaymentOptions, RefundResponse } from '../types';
+import { CreatePaymentOptions, CreatePaymentResponse, PaymentResponse, RefundPaymentOptions, RefundResponse } from '../types';
 import * as crypto from 'crypto';
 
 export class Payments {
@@ -15,12 +15,18 @@ export class Payments {
    * @param idempotencyKey An optional UUID v4 to ensure safe retries. If not provided, one will be generated automatically.
    *   Pass your own key and reuse it when retrying, so a retry never charges twice.
    * @throws PaymentFailedError when the provider declines the payment.
+   * @throws PayerDetailsRequiredError when the law asks who pays: ask the payer and try again with a new key.
    */
   public async create(data: CreatePaymentOptions, idempotencyKey?: string): Promise<CreatePaymentResponse> {
     const key = idempotencyKey || crypto.randomUUID();
     return this.client.request<CreatePaymentResponse>('POST', '/payments', data, {
       'Idempotency-Key': key,
     });
+  }
+
+  /** Get a payment, e.g. to check its status when a webhook is late. */
+  public async retrieve(paymentId: string): Promise<PaymentResponse> {
+    return this.client.request<PaymentResponse>('GET', `/payments/${encodeURIComponent(paymentId)}`);
   }
 
   /**

@@ -22,7 +22,7 @@ const merchantId = (req: Request) => req.params.merchantId as string;
 export class TeamController {
   static async list(req: Request, res: Response) {
     try {
-      res.json(await TeamService.list(merchantId(req)));
+      res.json(await TeamService.list(actor(req), merchantId(req)));
     } catch (err) {
       fail(res, err);
     }

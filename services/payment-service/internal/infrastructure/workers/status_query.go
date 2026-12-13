@@ -5,13 +5,15 @@ import (
 	"log"
 	"time"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 
 	"payment-gateway/payment-service/internal/domain"
 )
 
 // StatusQueryWorker asks providers about payments still waiting for a callback
-// (lost or delayed notifications). It only looks at payments that have waited
+// (lost or delayed notifications), whose provider answer was lost, or which an
+// interrupted request left in PROCESSING. It only looks at payments that have waited
 // at least QueryAfter and at most the corridor's collect timeout (domestic:
 // GiveUpAfter); older ones need manual review.
 type StatusQueryWorker struct {
@@ -20,12 +22,15 @@ type StatusQueryWorker struct {
 	Interval     time.Duration
 	QueryAfter   time.Duration
 	GiveUpAfter  time.Duration
+	// AtOnce is how many providers are asked at the same time, so that one that
+	// does not answer does not hold up the payments of the others.
+	AtOnce int
 }
 
 func NewStatusQueryWorker(db *gorm.DB, orchestrator domain.PaymentOrchestrator) *StatusQueryWorker {
 	return &StatusQueryWorker{
 		db: db, orchestrator: orchestrator,
-		Interval: time.Minute, QueryAfter: 2 * time.Minute, GiveUpAfter: 24 * time.Hour,
+		Interval: time.Minute, QueryAfter: 2 * time.Minute, GiveUpAfter: 24 * time.Hour, AtOnce: 1,
 	}
 }
 
@@ -43,24 +48,33 @@ func (w *StatusQueryWorker) Start(ctx context.Context) {
 	}
 }
 
-// RunOnce queries one batch of waiting payments.
+// RunOnce queries every waiting payment once.
 func (w *StatusQueryWorker) RunOnce(ctx context.Context) {
 	now := time.Now()
-	var payments []domain.Payment
-	err := w.db.WithContext(ctx).
-		Where("status IN ?", []domain.PaymentState{domain.StatePending, domain.StateRequiresAction, domain.StateUnknown}).
-		Where("provider_ref <> ''").
-		Where("updated_at <= ?", now.Add(-w.QueryAfter)).
-		// The corridor says how long to ask; a domestic payment has no corridor.
-		Where("collect_until >= ? OR (collect_until IS NULL AND updated_at >= ?)", now, now.Add(-w.GiveUpAfter)).
-		Order("updated_at").Limit(50).Find(&payments).Error
+	// Interrupted before it reached a provider: nobody paid, and nobody will.
+	err := eachPage(func(after uuid.UUID, limit int) ([]uuid.UUID, error) {
+		return idsAfter(w.db.WithContext(ctx).Model(&domain.Payment{}).
+			Where("status = ? AND created_at <= ?", domain.StateCreated, now.Add(-domain.StartWithin)), after, limit)
+	}, func(id uuid.UUID) {
+		if err := w.orchestrator.FailUnstarted(ctx, id); err != nil {
+			log.Printf("[STATUS QUERY] payment %s that did not start: %v", id, err)
+		}
+	})
 	if err != nil {
-		log.Printf("[STATUS QUERY] fetch failed: %v", err)
-		return
+		log.Printf("[STATUS QUERY] fetch of payments that did not start failed: %v", err)
 	}
-	for _, p := range payments {
-		if err := w.orchestrator.QueryPendingPayment(ctx, p.ID); err != nil {
+	err = eachPageAtOnce(w.AtOnce, func(after uuid.UUID, limit int) ([]uuid.UUID, error) {
+		return idsAfter(w.db.WithContext(ctx).Model(&domain.Payment{}).
+			Where("status IN ?", []domain.PaymentState{domain.StatePending, domain.StateRequiresAction, domain.StateUnknown, domain.StateProcessing}).
+			Where("updated_at <= ?", now.Add(-w.QueryAfter)).
+			// The corridor says how long to ask; a domestic payment has no corridor.
+			Where("collect_until >= ? OR (collect_until IS NULL AND updated_at >= ?)", now, now.Add(-w.GiveUpAfter)), after, limit)
+	}, func(id uuid.UUID) {
+		if err := w.orchestrator.QueryPendingPayment(ctx, id); err != nil {
 			log.Printf("[STATUS QUERY] %v", err)
 		}
+	})
+	if err != nil {
+		log.Printf("[STATUS QUERY] fetch failed: %v", err)
 	}
 }

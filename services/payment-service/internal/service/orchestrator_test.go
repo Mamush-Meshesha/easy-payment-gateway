@@ -46,6 +46,12 @@ func (m *MockPaymentRepo) GetCorridorPayments(ctx context.Context, environment s
 func (m *MockPaymentRepo) GetPaymentStateHistory(ctx context.Context, paymentID uuid.UUID) ([]domain.PaymentStateHistory, error) {
 	return nil, nil
 }
+func (m *MockPaymentRepo) GetPaymentStatuses(context.Context, []uuid.UUID) (map[uuid.UUID]domain.PaymentState, error) {
+	return nil, nil
+}
+
+func (m *MockPaymentRepo) ForgetMsisdns(context.Context, time.Time) (int64, error) { return 0, nil }
+
 func (m *MockPaymentRepo) GetIdempotencyKey(ctx context.Context, merchantID uuid.UUID, key string) (*domain.IdempotencyKey, error) {
 	return nil, nil
 }
@@ -125,7 +131,7 @@ func (m *MockProvider) QueryPaymentStatus(ctx context.Context, paymentID, provid
 
 type MockLedger struct{}
 
-func (m *MockLedger) RecordJournalEntry(ctx context.Context, merchantID uuid.UUID, paymentID uuid.UUID, providerID string, providerTxID string, amount, merchantCut, platformCut int64, currency, env string) (string, error) {
+func (m *MockLedger) RecordJournalEntry(_ context.Context, p domain.DomesticPosting) (string, error) {
 	return "SUCCESS", nil
 }
 func (m *MockLedger) RecordRefundJournalEntry(ctx context.Context, merchantID, refundID, paymentID uuid.UUID, amount int64, currency, env string) (string, error) {
@@ -134,8 +140,11 @@ func (m *MockLedger) RecordRefundJournalEntry(ctx context.Context, merchantID, r
 func (m *MockLedger) HoldRefund(context.Context, *domain.Refund) error   { return nil }
 func (m *MockLedger) PayRefund(context.Context, *domain.Refund) error    { return nil }
 func (m *MockLedger) CancelRefund(context.Context, *domain.Refund) error { return nil }
-func (m *MockLedger) RecordReturnOwed(context.Context, uuid.UUID) error  { return nil }
-func (m *MockLedger) RecordReturnPaid(context.Context, uuid.UUID) error  { return nil }
+func (m *MockLedger) ShareRevenue(context.Context, *domain.Payment, []domain.PartnerShare) error {
+	return nil
+}
+func (m *MockLedger) RecordReturnOwed(context.Context, uuid.UUID) error { return nil }
+func (m *MockLedger) RecordReturnPaid(context.Context, uuid.UUID) error { return nil }
 
 func (m *MockLedger) RecordCrossBorderEntry(ctx context.Context, p domain.CrossBorderPosting) (int64, error) {
 	return p.TargetAmount, nil
@@ -151,8 +160,14 @@ func (m *MockLedger) GetTransactions(ctx context.Context, merchantID uuid.UUID, 
 
 type MockPricing struct{}
 
-func (m *MockPricing) CalculateFee(ctx context.Context, merchantID uuid.UUID, paymentMethod string, amount int64, currency string, rollingVolume int64) (*domain.PricingResponse, error) {
-	return &domain.PricingResponse{TotalFee: 0, PlatformCut: 0, MerchantCut: amount}, nil
+func (m *MockPricing) CalculateFee(context.Context, domain.FeeRequest) (*domain.PricingResponse, error) {
+	return &domain.PricingResponse{}, nil
+}
+func (m *MockPricing) EstimateCosts(_ context.Context, legs []domain.LegCost) ([]*domain.LegCost, error) {
+	return make([]*domain.LegCost, len(legs)), nil
+}
+func (m *MockPricing) SplitRevenue(context.Context, string, int64) ([]domain.PartnerShare, error) {
+	return nil, nil
 }
 
 // Risk Mock where we can control the response
@@ -178,7 +193,7 @@ func TestOrchestrator_Phase22_3DS2_Challenge(t *testing.T) {
 		err:         nil,
 	}
 
-	orch := NewPaymentOrchestrator(repo, &MockMerchantClient{}, &MockCache{}, risk, &MockProvider{}, &MockLedger{}, &MockPricing{})
+	orch := NewPaymentOrchestrator(repo, &MockMerchantClient{}, &MockCache{}, risk, &MockProvider{}, &MockLedger{}, &MockPricing{}, cleared())
 
 	req := &domain.PaymentRequest{
 		APIKey:        "test-key",
@@ -215,7 +230,7 @@ func TestOrchestrator_Phase22_Risk_Block(t *testing.T) {
 		err:         nil,
 	}
 
-	orch := NewPaymentOrchestrator(repo, &MockMerchantClient{}, &MockCache{}, risk, &MockProvider{}, &MockLedger{}, &MockPricing{})
+	orch := NewPaymentOrchestrator(repo, &MockMerchantClient{}, &MockCache{}, risk, &MockProvider{}, &MockLedger{}, &MockPricing{}, cleared())
 
 	req := &domain.PaymentRequest{
 		APIKey:        "test-key",
@@ -247,7 +262,7 @@ func TestOrchestrator_Phase22_Risk_Allow(t *testing.T) {
 		err:         nil,
 	}
 
-	orch := NewPaymentOrchestrator(repo, &MockMerchantClient{}, &MockCache{}, risk, &MockProvider{}, &MockLedger{}, &MockPricing{})
+	orch := NewPaymentOrchestrator(repo, &MockMerchantClient{}, &MockCache{}, risk, &MockProvider{}, &MockLedger{}, &MockPricing{}, cleared())
 
 	req := &domain.PaymentRequest{
 		APIKey:        "test-key",
@@ -269,7 +284,7 @@ func TestOrchestrator_Phase22_Risk_Allow(t *testing.T) {
 func TestOrchestrator_StaticMerchantQR_CreatePayment(t *testing.T) {
 	repo := &MockPaymentRepo{}
 	risk := &MockRiskClient{action: "ALLOW", reason: "OK"}
-	orch := NewPaymentOrchestrator(repo, &MockMerchantClient{}, &MockCache{}, risk, &MockProvider{}, &MockLedger{}, &MockPricing{})
+	orch := NewPaymentOrchestrator(repo, &MockMerchantClient{}, &MockCache{}, risk, &MockProvider{}, &MockLedger{}, &MockPricing{}, cleared())
 
 	merchantID := uuid.New()
 	profile, err := orch.GetPublicMerchantProfile(context.Background(), merchantID)
@@ -303,7 +318,7 @@ func TestOrchestrator_StaticMerchantQR_CreatePayment(t *testing.T) {
 func TestOrchestrator_StaticMerchantQR_RejectsSuspendedMerchant(t *testing.T) {
 	repo := &MockPaymentRepo{}
 	risk := &MockRiskClient{action: "ALLOW"}
-	orch := NewPaymentOrchestrator(repo, &MockMerchantClient{status: "SUSPENDED"}, &MockCache{}, risk, &MockProvider{}, &MockLedger{}, &MockPricing{})
+	orch := NewPaymentOrchestrator(repo, &MockMerchantClient{status: "SUSPENDED"}, &MockCache{}, risk, &MockProvider{}, &MockLedger{}, &MockPricing{}, cleared())
 
 	_, err := orch.GetPublicMerchantProfile(context.Background(), uuid.New())
 	if !errors.Is(err, domain.ErrMerchantInactive) {

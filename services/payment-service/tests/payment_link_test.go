@@ -70,7 +70,7 @@ func TestPaymentLinkLifecycle(t *testing.T) {
 	keys := keyValidator{"key-a": merchantID, "key-b": uuid.Must(uuid.NewV7())}
 	linkHandler := handlerhttp.NewPaymentLinkHandler(repo, keys)
 
-	r := router.SetupRouter(&handlerhttp.PaymentHandler{}, linkHandler)
+	r := router.SetupRouter(&handlerhttp.PaymentHandler{}, nil, linkHandler)
 
 	var createdLink domain.PaymentLink
 
@@ -182,7 +182,7 @@ func (k keyValidator) ValidateApiKey(_ context.Context, apiKey string) (bool, uu
 
 func TestPaymentLinks_RequireAPIKey(t *testing.T) {
 	db := setupTestDB(t)
-	r := router.SetupRouter(&handlerhttp.PaymentHandler{}, handlerhttp.NewPaymentLinkHandler(repository.NewPaymentLinkRepository(db), keyValidator{}))
+	r := router.SetupRouter(&handlerhttp.PaymentHandler{}, nil, handlerhttp.NewPaymentLinkHandler(repository.NewPaymentLinkRepository(db), keyValidator{}))
 	body := []byte(`{"title":"x","amount":100,"currency":"ETB"}`)
 
 	for _, hdr := range []map[string]string{

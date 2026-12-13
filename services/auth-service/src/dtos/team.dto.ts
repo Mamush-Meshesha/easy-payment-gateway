@@ -6,8 +6,9 @@ export class InviteMemberDto {
   @MaxLength(255)
   email!: string;
 
-  @IsIn(ASSIGNABLE_ROLES as unknown as string[], { message: 'Role must be admin, developer or viewer' })
-  role!: (typeof ASSIGNABLE_ROLES)[number];
+  // SUPER_ADMIN is for the platform's own team; TeamService refuses it anywhere else.
+  @IsIn([...ASSIGNABLE_ROLES, 'SUPER_ADMIN'], { message: 'Role must be admin, developer or viewer' })
+  role!: (typeof ASSIGNABLE_ROLES)[number] | 'SUPER_ADMIN';
 }
 
 export class ChangeRoleDto {

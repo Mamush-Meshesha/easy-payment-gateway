@@ -12,13 +12,14 @@ const BLOCKING = new Set(['serious', 'critical']);
 
 const PUBLIC_PAGES = ['/', '/pricing', '/products/checkout', '/solutions/ecommerce', '/company/about', '/docs', '/docs/api', '/login', '/login?mode=signup', '/scan'];
 const MERCHANT_PAGES = [
-  '/dashboard', '/dashboard/payments', '/dashboard/transactions', '/dashboard/refunds', '/dashboard/disputes', '/dashboard/qr-terminal',
+  '/dashboard', '/dashboard/payments', '/dashboard/transactions', '/dashboard/cross-border', '/dashboard/refunds', '/dashboard/disputes', '/dashboard/qr-terminal',
   '/dashboard/settlements', '/dashboard/risk', '/dashboard/developers', '/dashboard/api-keys', '/dashboard/webhooks',
   '/dashboard/notifications', '/dashboard/kyc', '/dashboard/settings/business', '/dashboard/settings/payment-methods', '/dashboard/settings/team',
 ];
-const ADMIN_PAGES = ['/admin', '/admin/merchants', '/admin/kyc', '/admin/providers', '/admin/corridors', '/admin/countries', '/admin/pricing', '/admin/kpis', '/admin/risk', '/admin/reconciliation', '/admin/health', '/admin/payments'];
+const ADMIN_PAGES = ['/admin', '/admin/approvals', '/admin/schemes', '/admin/returns', '/admin/liquidity', '/admin/compliance', '/admin/merchants', '/admin/kyc', '/admin/providers', '/admin/corridors', '/admin/countries', '/admin/pricing', '/admin/kpis', '/admin/risk', '/admin/reconciliation', '/admin/reconciliation/accounts', '/admin/reconciliation/proof', '/admin/health', '/admin/payments'];
 
 async function scan(page: Page, paths: string[], theme: string) {
+  test.setTimeout(paths.length * 20_000);
   const found: string[] = [];
   for (const path of paths) {
     await page.goto(path);
@@ -52,6 +53,11 @@ for (const theme of THEMES) {
       await page.goto('/dashboard/qr-terminal');
       const payUrl = new URL((await page.locator('text=/\\/pay\\//').first().textContent())!.trim()).pathname;
       expect(await scan(page, [...MERCHANT_PAGES, payUrl], theme)).toEqual([]);
+      await page.goto(payUrl);
+      await page.getByLabel('Amount').fill('12.34');
+      await page.getByRole('button', { name: /Continue to pay/ }).click();
+      await page.waitForURL(/\/checkout\/s\//);
+      expect(await scan(page, [new URL(page.url()).pathname], theme)).toEqual([]);
     });
 
     test('admin console', async ({ page }) => {

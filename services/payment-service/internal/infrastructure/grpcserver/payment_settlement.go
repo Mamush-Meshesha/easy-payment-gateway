@@ -179,6 +179,21 @@ func (s *PaymentLiquidityGrpcServer) CompleteSettlement(ctx context.Context, req
 	return &pb.CompleteSettlementResponse{}, nil
 }
 
+func (s *PaymentLiquidityGrpcServer) ExpectSettlement(ctx context.Context, req *pb.ExpectSettlementRequest) (*pb.ExpectSettlementResponse, error) {
+	id, err := uuid.Parse(req.PaymentId)
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, "invalid payment_id")
+	}
+	at, err := time.Parse(time.RFC3339, req.ExpectedAt)
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, "invalid expected_at")
+	}
+	if err := s.repo.ExpectSettlement(ctx, id, at); err != nil {
+		return nil, settlementError(err)
+	}
+	return &pb.ExpectSettlementResponse{}, nil
+}
+
 func (s *PaymentLiquidityGrpcServer) GetPayoutOutcomes(ctx context.Context, req *pb.GetPayoutOutcomesRequest) (*pb.GetPayoutOutcomesResponse, error) {
 	if len(req.PaymentIds) == 0 || len(req.PaymentIds) > maxPayoutsDue {
 		return nil, status.Errorf(codes.InvalidArgument, "1 to %d payment_ids are required", maxPayoutsDue)

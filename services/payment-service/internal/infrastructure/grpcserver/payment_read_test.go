@@ -85,7 +85,7 @@ func payments(merchantID uuid.UUID, n int) []*domain.Payment {
 func TestGetPayments_PagesWithOpaqueCursor(t *testing.T) {
 	m := uuid.New()
 	repo := &readRepo{payments: payments(m, 3)}
-	srv := NewPaymentReadGrpcServer(repo)
+	srv := NewPaymentReadGrpcServer(repo, nil, nil, nil)
 
 	res, err := srv.GetPayments(merchantCtx(m), &pb.GetPaymentsRequest{MerchantId: m.String(), Limit: 2})
 	if err != nil {
@@ -123,7 +123,7 @@ func TestGetPayments_PagesWithOpaqueCursor(t *testing.T) {
 func TestGetPayments_PassesFiltersAndRejectsBadInput(t *testing.T) {
 	m := uuid.New()
 	repo := &readRepo{}
-	srv := NewPaymentReadGrpcServer(repo)
+	srv := NewPaymentReadGrpcServer(repo, nil, nil, nil)
 
 	_, err := srv.GetPayments(merchantCtx(m), &pb.GetPaymentsRequest{MerchantId: m.String(), Filter: &pb.PaymentFilter{
 		Status: "succeeded", Currency: "etb", PaymentMethod: "telebirr", Reference: " order-42 ",
@@ -156,18 +156,91 @@ func TestGetPayment_IncludesCrossBorderFieldsAndLegs(t *testing.T) {
 	p.IsCrossBorder, p.SettlementCurrency, p.SettlementAmount, p.FxRate = true, "KES", 2460061, "2.4600"
 	done := p.CreatedAt.Add(time.Second)
 	repo := &readRepo{payments: []*domain.Payment{p}, legs: []domain.PaymentLeg{
-		{Leg: "COLLECTION", Status: "SUCCEEDED", Amount: 100, Currency: "ETB", StartedAt: p.CreatedAt, CompletedAt: &done},
+		{Leg: "COLLECTION", Status: "SUCCEEDED", Amount: 100, Currency: "ETB", StartedAt: p.CreatedAt, CompletedAt: &done, CostAmount: 3, CostCurrency: "ETB"},
+		{Leg: "FX", Status: "COMPLETED", Amount: 2460061, Currency: "KES", StartedAt: done, CompletedAt: &done, CostAmount: 2, CostCurrency: "ETB"},
 		{Leg: "PAYOUT", Status: "PENDING", Amount: 2460061, Currency: "KES", StartedAt: done},
 	}}
-	res, err := NewPaymentReadGrpcServer(repo).GetPayment(merchantCtx(m), &pb.GetPaymentRequest{PaymentId: p.ID.String(), MerchantId: m.String()})
+	res, err := NewPaymentReadGrpcServer(repo, nil, nil, nil).GetPayment(merchantCtx(m), &pb.GetPaymentRequest{PaymentId: p.ID.String(), MerchantId: m.String()})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !res.Payment.IsCrossBorder || res.Payment.SettlementCurrency != "KES" || res.Payment.FxRate != "2.4600" {
 		t.Fatalf("cross-border fields missing: %+v", res.Payment)
 	}
-	if len(res.Legs) != 2 || res.Legs[0].CompletedAt == "" || res.Legs[1].CompletedAt != "" {
+	if len(res.Legs) != 3 || res.Legs[0].CompletedAt == "" || res.Legs[2].CompletedAt != "" {
 		t.Fatalf("legs wrong: %+v", res.Legs)
+	}
+	if res.Legs[0].CostAmount != 0 || res.Legs[0].CostCurrency != "" || res.Legs[1].CostAmount != 2 {
+		t.Fatalf("a merchant must see the FX spread but not what partners charge us: %+v", res.Legs)
+	}
+}
+
+type invoiceRepo struct {
+	domain.InvoiceRepository
+	merchant    uuid.UUID
+	environment string
+}
+
+func (r *invoiceRepo) ListInvoices(_ context.Context, merchantID uuid.UUID, environment string, _ int) ([]domain.Invoice, error) {
+	r.merchant, r.environment = merchantID, environment
+	return []domain.Invoice{{MerchantID: merchantID, Environment: environment, Period: "2026-11", Year: 2026, Sequence: 7,
+		Buyer: domain.InvoiceParty{Name: "Shop", TaxID: "P051"}, Lines: []domain.InvoiceLine{{Currency: "KES", Payments: 2, Volume: 1000, Fee: 29, Tax: 5}}}}, nil
+}
+
+func TestListInvoices_OnlyTheCallersMerchantAndEnvironment(t *testing.T) {
+	m := uuid.New()
+	repo := &invoiceRepo{}
+	srv := NewPaymentReadGrpcServer(nil, repo, nil, nil)
+	res, err := srv.ListInvoices(merchantCtx(m), &pb.ListInvoicesRequest{MerchantId: m.String()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if repo.merchant != m || len(res.Invoices) != 1 || res.Invoices[0].Number != "TEST-2026-000007" || res.Invoices[0].Buyer.TaxId != "P051" || res.Invoices[0].Lines[0].Tax != 5 {
+		t.Fatalf("invoice wrong: %+v (asked %+v)", res.Invoices, repo)
+	}
+	if _, err := srv.ListInvoices(merchantCtx(m), &pb.ListInvoicesRequest{MerchantId: uuid.NewString()}); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("another merchant's invoices: %v", err)
+	}
+}
+
+type quoteRepo struct {
+	domain.QuoteRepository
+	environment string
+}
+
+func (r *quoteRepo) ListQuotes(_ context.Context, merchantID uuid.UUID, environment string, _, _ int) ([]domain.Quote, int64, error) {
+	r.environment = environment
+	paid, later := uuid.New(), time.Now().Add(time.Hour)
+	return []domain.Quote{{MerchantID: merchantID, ExpiresAt: later}, {PaymentID: &paid, ExpiresAt: later}, {ExpiresAt: time.Now().Add(-time.Hour)}}, 9, nil
+}
+
+type payers struct{}
+
+func (payers) PayerCountries(context.Context, uuid.UUID, string) (string, []domain.PayerOption, error) {
+	return "ETB", []domain.PayerOption{{Country: "KE", Currency: "KES", Corridor: "ke-et", Methods: []domain.PayerMethod{{Code: "mpesa_ke", Name: "M-Pesa"}, {Code: "X"}}}}, nil
+}
+
+func TestQuotesAndPayerCountries(t *testing.T) {
+	m := uuid.New()
+	repo := &quoteRepo{}
+	srv := NewPaymentReadGrpcServer(nil, nil, repo, payers{})
+	res, err := srv.ListQuotes(merchantCtx(m), &pb.ListQuotesRequest{MerchantId: m.String()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Total != 9 || repo.environment != "TEST" || res.Quotes[0].Status != "OPEN" || res.Quotes[1].Status != "USED" || res.Quotes[1].PaymentId == "" || res.Quotes[2].Status != "EXPIRED" {
+		t.Fatalf("%+v", res)
+	}
+	c, err := srv.ListPayerCountries(merchantCtx(m), &pb.ListPayerCountriesRequest{MerchantId: m.String()})
+	if err != nil || c.Currency != "ETB" || !c.Countries[0].CrossBorder || c.Countries[0].Methods[1] != "X" {
+		t.Fatalf("%+v %v", c, err)
+	}
+	other := uuid.NewString()
+	if _, err := srv.ListQuotes(merchantCtx(m), &pb.ListQuotesRequest{MerchantId: other}); status.Code(err) != codes.PermissionDenied {
+		t.Errorf("another merchant's quotes: %v", err)
+	}
+	if _, err := srv.ListPayerCountries(merchantCtx(m), &pb.ListPayerCountriesRequest{MerchantId: other}); status.Code(err) != codes.PermissionDenied {
+		t.Errorf("another merchant's countries: %v", err)
 	}
 }
 
@@ -177,7 +250,7 @@ func TestGetPaymentStatusHistory_ChecksOwnership(t *testing.T) {
 	repo := &readRepo{payments: []*domain.Payment{p}, history: []domain.PaymentStateHistory{
 		{ToStatus: "PENDING", CreatedAt: p.CreatedAt}, {ToStatus: "SUCCEEDED", Reason: "provider confirmed", CreatedAt: p.CreatedAt.Add(time.Second)},
 	}}
-	srv := NewPaymentReadGrpcServer(repo)
+	srv := NewPaymentReadGrpcServer(repo, nil, nil, nil)
 
 	res, err := srv.GetPaymentStatusHistory(merchantCtx(m), &pb.GetPaymentStatusHistoryRequest{PaymentId: p.ID.String(), MerchantId: m.String()})
 	if err != nil {
@@ -197,7 +270,7 @@ func TestGetPaymentStatusHistory_ChecksOwnership(t *testing.T) {
 func TestGetPaymentStats_ValidatesRangeAndScopesEnvironment(t *testing.T) {
 	m := uuid.New()
 	repo := &readRepo{}
-	srv := NewPaymentReadGrpcServer(repo)
+	srv := NewPaymentReadGrpcServer(repo, nil, nil, nil)
 
 	res, err := srv.GetPaymentStats(merchantCtx(m), &pb.GetPaymentStatsRequest{MerchantId: m.String(), FromCreatedAt: "2026-12-03T00:00:00Z", ToCreatedAt: "2026-12-10T00:00:00Z"})
 	if err != nil {
@@ -226,7 +299,7 @@ func TestGetPaymentStats_ValidatesRangeAndScopesEnvironment(t *testing.T) {
 func TestGetRefunds_FailsClosedAndCapsPageSize(t *testing.T) {
 	m := uuid.New()
 	repo := &readRepo{}
-	srv := NewPaymentReadGrpcServer(repo)
+	srv := NewPaymentReadGrpcServer(repo, nil, nil, nil)
 
 	if _, err := srv.GetRefunds(merchantCtx(m), &pb.GetRefundsRequest{MerchantId: m.String(), Limit: 5000}); err != nil {
 		t.Fatal(err)
@@ -246,7 +319,7 @@ func TestGetRefunds_FailsClosedAndCapsPageSize(t *testing.T) {
 
 func TestGetPaymentStats_PlatformWideOnlyForSuperAdmin(t *testing.T) {
 	repo := &readRepo{}
-	srv := NewPaymentReadGrpcServer(repo)
+	srv := NewPaymentReadGrpcServer(repo, nil, nil, nil)
 	req := &pb.GetPaymentStatsRequest{FromCreatedAt: "2026-12-03T00:00:00Z", ToCreatedAt: "2026-12-10T00:00:00Z"}
 
 	if _, err := srv.GetPaymentStats(merchantCtx(uuid.New()), req); err == nil {
@@ -280,7 +353,7 @@ func (r *corridorRepo) GetCorridorPayments(_ context.Context, env string, from, 
 
 func TestGetCorridorPayments_SuperAdminsOnlyInTheirEnvironment(t *testing.T) {
 	repo := &corridorRepo{truncated: true}
-	srv := NewPaymentReadGrpcServer(repo)
+	srv := NewPaymentReadGrpcServer(repo, nil, nil, nil)
 	req := &pb.GetCorridorPaymentsRequest{FromCreatedAt: "2026-12-01T00:00:00Z", ToCreatedAt: "2026-12-11T00:00:00Z"}
 
 	if _, err := srv.GetCorridorPayments(merchantCtx(uuid.New()), req); status.Code(err) != codes.PermissionDenied {

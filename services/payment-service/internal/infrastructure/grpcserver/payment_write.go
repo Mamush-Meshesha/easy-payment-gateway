@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -85,6 +86,34 @@ func (s *PaymentWriteGrpcServer) ExecutePayment(ctx context.Context, req *pb.Exe
 		PaymentId: resp.PaymentID.String(),
 		Status:    string(resp.Status),
 	}, nil
+}
+
+// ResolveReturn goes on with a failed return to a payer; super admins only.
+func (s *PaymentWriteGrpcServer) ResolveReturn(ctx context.Context, req *pb.ResolveReturnRequest) (*pb.ResolveReturnResponse, error) {
+	reqCtx, err := grpcauth.ExtractRequestContext(ctx)
+	if err != nil || !slices.Contains(reqCtx.Roles, "SUPER_ADMIN") {
+		return nil, status.Error(codes.PermissionDenied, "super admins only")
+	}
+	if err := validEnvironment(reqCtx.Environment); err != nil {
+		return nil, err
+	}
+	id, err := uuid.Parse(req.PaymentId)
+	reference := strings.TrimSpace(req.BankReference)
+	if err != nil || (req.Action != "RETRY" && req.Action != "PAID") || (req.Action == "PAID") != (reference != "") {
+		return nil, status.Error(codes.InvalidArgument, "a payment_id and RETRY, or PAID with the bank's reference, are required")
+	}
+	p, err := s.orchestrator.ResolveReturn(ctx, id, reqCtx.Environment, reference)
+	switch {
+	case errors.Is(err, domain.ErrPaymentNotFound):
+		return nil, status.Error(codes.NotFound, "payment not found")
+	case errors.Is(err, domain.ErrInvalidState):
+		return nil, status.Error(codes.FailedPrecondition, "the payment has no failed return")
+	case err != nil:
+		log.Printf("[RETURN] resolve %s: %v", id, err)
+		return nil, status.Error(codes.Unavailable, "the return could not be stored now; try again")
+	}
+	log.Printf("[RETURN] payment %s: %s by admin %s", id, req.Action, reqCtx.SubjectId)
+	return &pb.ResolveReturnResponse{SettlementStatus: p.SettlementStatus}, nil
 }
 
 // RefundPayment refunds for a merchant user of the dashboard (dashboard-service

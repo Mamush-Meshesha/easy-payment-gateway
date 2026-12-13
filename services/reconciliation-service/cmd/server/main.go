@@ -3,105 +3,119 @@ package main
 import (
 	"context"
 	"log"
+	"net"
 	"os"
 	"os/signal"
-	"payment-gateway/go-observability"
 	"syscall"
+	"time"
 
-	"payment-gateway/reconciliation-service/internal/domain"
-	"payment-gateway/reconciliation-service/internal/engine"
-	"payment-gateway/reconciliation-service/internal/handler/http"
-	"payment-gateway/reconciliation-service/internal/infrastructure/grpcclient"
-	"payment-gateway/reconciliation-service/internal/repository"
-	"payment-gateway/reconciliation-service/internal/service"
-
-	"github.com/gin-gonic/gin"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/health"
+	"google.golang.org/grpc/health/grpc_health_v1"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
+
+	grpc_auth "payment-gateway/go-grpc-auth"
+	"payment-gateway/go-observability"
+	"payment-gateway/reconciliation-service/internal/clients"
+	"payment-gateway/reconciliation-service/internal/engine"
+	handler "payment-gateway/reconciliation-service/internal/handler/grpc"
+	pb "payment-gateway/reconciliation-service/proto"
 )
 
-func getEnv(key, fallback string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
+// maxUpload is the largest statement that can be sent.
+const maxUpload = 64 << 20
+
+// required reads a setting the service cannot run without.
+func required(key string) string {
+	v := os.Getenv(key)
+	if v == "" {
+		log.Fatalf("%s is required but not set", key)
 	}
-	return fallback
+	return v
+}
+
+// duration reads an optional setting above zero.
+func duration(key string, fallback time.Duration) time.Duration {
+	v := os.Getenv(key)
+	if v == "" {
+		return fallback
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil || d <= 0 {
+		log.Fatalf("%s must be a duration above zero", key)
+	}
+	return d
+}
+
+// must stops the service when a client cannot be set up.
+func must[T any](v T, err error) T {
+	if err != nil {
+		log.Fatalf("failed to connect: %v", err)
+	}
+	return v
 }
 
 func main() {
-
-	// Initialize Observability
-	tp, err := observability.InitTracing("reconciliation-service")
-	if err != nil {
-		log.Fatalf("failed to initialize tracing: %v", err)
-	}
-	defer func() {
-		if err := tp.Shutdown(context.Background()); err != nil {
-			log.Printf("Error shutting down tracer provider: %v", err)
-		}
-	}()
-
 	log.Println("Starting Reconciliation Service...")
 
-	// 1. Database Connection
-	dsn := os.Getenv("DATABASE_URL")
-	if dsn == "" {
-		log.Fatal("DATABASE_URL is required but not set")
+	creds, err := grpc_auth.LoadServerTLSCredentials(os.Getenv("MTLS_CA_CERT"), os.Getenv("MTLS_SERVER_CERT"), os.Getenv("MTLS_SERVER_KEY"))
+	if err != nil {
+		log.Fatalf("failed to load TLS credentials: %v", err)
 	}
-	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
+	grpcServer := grpc.NewServer(grpc.Creds(creds), grpc.MaxRecvMsgSize(maxUpload), grpc.UnaryInterceptor(grpc_auth.AuthInterceptor(grpc_auth.GlobalPolicy)))
+	healthCheck := health.NewServer()
+	grpc_health_v1.RegisterHealthServer(grpcServer, healthCheck)
+
+	db, err := gorm.Open(postgres.Open(required("DATABASE_URL")), &gorm.Config{Logger: logger.New(log.New(os.Stdout, "", log.LstdFlags),
+		logger.Config{SlowThreshold: time.Second, LogLevel: logger.Warn, IgnoreRecordNotFoundError: true, ParameterizedQueries: true})})
 	if err != nil {
 		log.Fatalf("failed to connect to database: %v", err)
 	}
-
-	// Migrate schemas
-	if err := db.AutoMigrate(
-		&domain.ReconciliationStatement{},
-		&domain.ReconciliationJob{},
-		&domain.ReconciliationException{},
-		&domain.ReconciliationExceptionAction{},
-	); err != nil {
-		log.Fatalf("failed to run migrations: %v", err)
+	if err := observability.LimitDB(db); err != nil {
+		log.Fatalf("database connections: %v", err)
+	}
+	if err := engine.Migrate(db); err != nil {
+		log.Fatalf("failed to migrate the reconciliation tables: %v", err)
 	}
 
-	// 2. Repository
-	repo := repository.NewReconciliationRepository(db)
+	cfg := engine.Config{Every: duration("RECONCILIATION_EVERY", time.Minute), LateAfter: duration("RECONCILIATION_LATE_AFTER", 24*time.Hour)}
+	paymentAddr := required("PAYMENT_SERVICE_ADDR")
+	e := engine.New(db, cfg, []engine.Source{
+		must(clients.NewSource("payments", paymentAddr)),
+		must(clients.NewSource("payouts", required("SETTLEMENT_SERVICE_ADDR"))),
+		must(clients.NewSource("liquidity", required("LIQUIDITY_SERVICE_ADDR"))),
+	},
+		must(clients.NewLedger(required("LEDGER_SERVICE_ADDR"))),
+		must(clients.NewPartners(required("PROVIDER_SERVICE_ADDR"))),
+		must(clients.NewPayments(paymentAddr)),
+	)
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	e.Start(ctx)
+	pb.RegisterReconciliationServiceServer(grpcServer, handler.NewServer(e))
 
-	// 3. gRPC Client (Ledger)
-	ledgerAddr := getEnv("LEDGER_SERVICE_ADDR", "ledger-service:50053")
-	ledgerClient, err := grpcclient.NewLedgerClient(ledgerAddr)
+	port := os.Getenv("SERVICE_PORT")
+	if port == "" {
+		port = "50071"
+	}
+	lis, err := net.Listen("tcp", ":"+port)
 	if err != nil {
-		log.Fatalf("failed to connect to ledger service: %v", err)
+		log.Fatalf("Failed to listen: %v", err)
 	}
-
-	// 4. Engine & Service
-	source := service.NewCSVStatementSource()
-	recEngine := engine.NewReconciliationEngine(repo, ledgerClient)
-	recService := service.NewReconciliationService(repo, source, recEngine)
-
-	// 5. HTTP Handler & Router
-	r := gin.New()
-	r.Use(observability.MetricsMiddleware())
-	r.GET("/metrics", observability.MetricsHandler())
-	r.Use(gin.Logger(), gin.Recovery())
-
-	r.GET("/health", func(c *gin.Context) {
-		c.JSON(200, gin.H{"status": "ok", "service": "reconciliation-service"})
-	})
-
-	handler := http.NewReconciliationHandler(recService)
-	handler.RegisterRoutes(r)
-
-	// 6. Start Server
-	port := getEnv("PORT", "3011")
 	go func() {
-		log.Printf("Reconciliation Service listening on :%s", port)
-		if err := r.Run(":" + port); err != nil {
-			log.Fatalf("HTTP server failed: %v", err)
+		log.Printf("Reconciliation Service listening on port %s", port)
+		if err := grpcServer.Serve(lis); err != nil {
+			log.Fatalf("Failed to serve: %v", err)
 		}
 	}()
 
-	// Graceful shutdown
-	c := make(chan os.Signal, 1)
-	signal.Notify(c, os.Interrupt, syscall.SIGTERM)
-	<-c
-	log.Println("Shutting down")
+	quit := make(chan os.Signal, 1)
+	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
+	<-quit
+	log.Println("Reconciliation Service shutting down...")
+	stop()
+	healthCheck.Shutdown()
+	grpcServer.GracefulStop()
 }

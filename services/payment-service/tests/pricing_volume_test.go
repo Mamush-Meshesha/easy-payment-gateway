@@ -27,7 +27,7 @@ func TestCompletion_SendsRollingVolumeToPricing(t *testing.T) {
 	pricing := &mockPricing{}
 	orch := service.NewPaymentOrchestrator(repository.NewPaymentRepository(db), &mockMerchant{valid: true}, nil,
 		&mockRisk{action: "ALLOW"}, &mockProvider{status: "PENDING"}, &recordingLedger{}, pricing,
-		service.WithPricingVolumeWindow(30*24*time.Hour))
+		service.WithPricingVolumeWindow(30*24*time.Hour), cleared())
 
 	now := time.Now()
 	past := func(amount int64, currency, env string, st domain.PaymentState, merchant uuid.UUID, age time.Duration) {

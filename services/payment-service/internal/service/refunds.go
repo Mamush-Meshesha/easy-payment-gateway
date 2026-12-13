@@ -307,6 +307,7 @@ func (o *PaymentOrchestratorImpl) ResolveRefund(ctx context.Context, refundID uu
 	if err != nil {
 		return fmt.Errorf("refund %s: status query: %w", ref.ID, err)
 	}
+	res = res.IfNeverArrived(ref.UpdatedAt, external)
 	if res.Status != "SUCCESS" && res.Status != "FAILED" {
 		return nil // still unknown
 	}

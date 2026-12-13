@@ -129,3 +129,15 @@ variable "mtls_cert_early_renewal_hours" {
   type        = number
   default     = 720 # 30 days
 }
+
+variable "service_settings" {
+  description = "Settings of the business, given to every service by name, e.g. DATA_STORED_IN, INVOICE_SELLER_NAME (see .env.example)"
+  type        = map(string)
+  default     = {}
+}
+
+variable "service_secret_arns" {
+  description = "Secrets Manager ARNs given to every service by name, e.g. FASTFOREX_API_KEY, EXCHANGE_RATE_API_KEY"
+  type        = map(string)
+  default     = {}
+}

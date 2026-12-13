@@ -1,9 +1,8 @@
 import { Request, Response } from 'express';
 import * as grpc from '@grpc/grpc-js';
-import { REQUEST_CONTEXT_METADATA_KEY, serializeRequestContext } from 'ts-grpc-auth';
 import { logger } from '../utils/logger';
 import { paymentReadClient, routingClient } from '../services/network.clients';
-import { HTTP_FOR_GRPC, minor, toCorridor } from './network.controller';
+import { adminContext, HTTP_FOR_GRPC, minor, toCorridor } from './network.controller';
 import { summarize, type Baseline, type MeasuredPayment } from '../kpi/summary';
 
 // Corridor KPIs against the current-route baselines (plan step 3.11).
@@ -41,27 +40,6 @@ function fail(res: Response, err: any) {
 
 const userId = (req: Request): string => (req as any).user?.userId || '';
 
-/** The admin as a super-admin request context, in the environment they are viewing. */
-function adminContext(req: Request, environment: string): grpc.Metadata {
-  const user = (req as any).user;
-  const md = new grpc.Metadata();
-  md.set(
-    REQUEST_CONTEXT_METADATA_KEY,
-    serializeRequestContext({
-      subjectId: user.userId,
-      merchantId: '',
-      roles: (user.roles ?? []).map((r: any) => r.role),
-      permissions: [],
-      sessionId: '',
-      authType: 'USER',
-      callerService: 'admin-service',
-      contextVersion: 1,
-      environment,
-    }),
-  );
-  return md;
-}
-
 function toBaseline(b: any): Baseline & Record<string, unknown> {
   return {
     id: b.id,
@@ -86,6 +64,8 @@ function toMeasured(p: any): MeasuredPayment {
     costPpm: minor(p.cost_ppm),
     paidOut: Boolean(p.paid_out),
     settlementSeconds: minor(p.settlement_seconds),
+    costActual: p.cost_basis === 'ACTUAL',
+    margin: p.margin_known ? minor(p.margin) : null,
   };
 }
 

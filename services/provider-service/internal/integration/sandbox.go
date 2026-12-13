@@ -85,7 +85,12 @@ const SandboxHub = SandboxPrefix + "hub"
 //	4 pays, but a later refund is refused as too late
 //	8 belongs to somebody else: a payout that names the payee is refused
 //
-// Anything else succeeds. Outcomes are kept in the result store, so they
+// Anything else succeeds. Three last digits choose what its statement says about
+// a payment that succeeded:
+//
+//	313 one percent too little      323 nothing      333 the same twice
+//
+// Outcomes are kept in the result store, so they
 // survive a restart and a repeated reference stays one operation. It sends no
 // callbacks and starts with a simulated prefunded float.
 type SandboxAdapter struct {
@@ -104,6 +109,9 @@ const (
 	sandboxFloat       = "1000000" // simulated prefunded float, major units of each currency
 	sandboxDelay       = time.Minute
 	sandboxLateRefund  = "refund_too_late"
+	sandboxShort       = "statement_short"
+	sandboxMissing     = "statement_missing"
+	sandboxTwice       = "statement_twice"
 )
 
 func NewSandboxAdapter(cfg SandboxProvider) *SandboxAdapter {
@@ -183,7 +191,12 @@ func (a *SandboxAdapter) accept(ctx context.Context, op, ref string, amount int6
 	}
 	r := &domain.AsyncResult{
 		Ref: ref, Provider: a.cfg.Code, Operation: op, ExternalRef: a.externalRef(op, ref),
-		Status: domain.StatusSuccess, ReceivedAt: a.now(),
+		Status: domain.StatusSuccess, ReceivedAt: a.now(), Fee: amount * a.cfg.FeeBps / 10000,
+	}
+	for ending, code := range map[string]string{"313": sandboxShort, "323": sandboxMissing, "333": sandboxTwice} {
+		if strings.HasSuffix(number, ending) {
+			r.ResultCode = code
+		}
 	}
 	lost := false
 	switch number[len(number)-1] {
@@ -215,6 +228,7 @@ func (a *SandboxAdapter) accept(ctx context.Context, op, ref string, amount int6
 func (a *SandboxAdapter) record(ctx context.Context, r *domain.AsyncResult, amount int64, currency string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	r.Amount, r.Currency = amount, strings.ToUpper(currency)
 	old, err := a.results.Get(ctx, r.Ref)
 	if err != nil || old != nil {
 		return err
@@ -286,6 +300,9 @@ func (a *SandboxAdapter) QueryStatus(ctx context.Context, req domain.QueryReques
 	if err != nil {
 		return unknown(err)
 	}
+	if r == nil && req.ExternalRef == "" {
+		return domain.Result{Status: domain.StatusNotFound}, nil
+	}
 	if r == nil {
 		return unknown(fmt.Errorf("%s: unknown reference %q", a.cfg.Code, req.ExternalRef))
 	}
@@ -326,6 +343,49 @@ func (a *SandboxAdapter) Balance(ctx context.Context) ([]domain.Balance, error) 
 		out = append(out, domain.Balance{Currency: cur, Amount: float - a.out[cur]})
 	}
 	return out, nil
+}
+
+// Statement lists what succeeded, starting from the simulated float.
+func (a *SandboxAdapter) Statement(ctx context.Context, currency string, from, to time.Time) (domain.Statement, error) {
+	var st domain.Statement
+	if !slices.Contains(a.Capabilities().Currencies, currency) {
+		return st, fmt.Errorf("%w: a statement in %s", domain.ErrNotSupported, currency)
+	}
+	float, err := money.ParseMajor(sandboxFloat, currency)
+	if err != nil {
+		return st, err
+	}
+	all, err := a.results.Booked(ctx, a.cfg.Code, currency, to)
+	if err != nil {
+		return st, err
+	}
+	st.Opening, st.Closing = float, float
+	for _, r := range all {
+		l := domain.StatementLine{References: []string{r.ExternalRef, r.Ref}, Out: r.Operation != domain.OpCollect, Amount: r.Amount, Fee: r.Fee,
+			At: r.ReceivedAt, Text: "Sandbox " + strings.ToLower(r.Operation)}
+		times := 1
+		switch r.ResultCode {
+		case sandboxShort:
+			l.Amount -= l.Amount / 100
+		case sandboxMissing:
+			times = 0
+		case sandboxTwice:
+			times = 2
+		}
+		for range times {
+			net := l.Amount - l.Fee
+			if l.Out {
+				net = -l.Amount - l.Fee
+			}
+			st.Closing += net
+			if r.ReceivedAt.Before(from) {
+				st.Opening += net
+			} else {
+				st.Lines = append(st.Lines, l)
+			}
+		}
+	}
+	return st, nil
 }
 
 func (a *SandboxAdapter) Capabilities() domain.Capabilities {

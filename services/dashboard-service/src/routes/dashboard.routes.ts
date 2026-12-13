@@ -48,6 +48,9 @@ router.get('/risk/decisions', requireTenantRole(['MERCHANT_OWNER', 'MERCHANT_ADM
 
 router.get('/refunds', requireTenantRole(['MERCHANT_OWNER', 'MERCHANT_ADMIN', 'MERCHANT_MEMBER']) as any, (req, res, next) => payments.refunds(req, res, next));
 
+router.get('/invoices', requireTenantRole(['MERCHANT_OWNER', 'MERCHANT_ADMIN', 'MERCHANT_MEMBER']) as any, (req, res) => payments.invoices(req, res));
+router.get('/quotes', requireTenantRole(PAYMENT_READERS) as any, (req, res) => payments.quotes(req, res));
+router.get('/payer-countries', requireTenantRole(PAYMENT_READERS) as any, (req, res) => payments.payerCountries(req, res));
 router.get('/settlements', requireTenantRole(['MERCHANT_OWNER', 'MERCHANT_ADMIN', 'MERCHANT_MEMBER']) as any, (req, res, next) =>
   settlementController.getSettlements(req, res, next)
 );

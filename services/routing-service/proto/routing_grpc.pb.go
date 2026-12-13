@@ -21,6 +21,7 @@ const _ = grpc.SupportPackageIsVersion9
 const (
 	RoutingService_DetermineRoute_FullMethodName      = "/routing.RoutingService/DetermineRoute"
 	RoutingService_ResolveCorridor_FullMethodName     = "/routing.RoutingService/ResolveCorridor"
+	RoutingService_ListPayerOptions_FullMethodName    = "/routing.RoutingService/ListPayerOptions"
 	RoutingService_UpsertCorridor_FullMethodName      = "/routing.RoutingService/UpsertCorridor"
 	RoutingService_ListCorridors_FullMethodName       = "/routing.RoutingService/ListCorridors"
 	RoutingService_SetMerchantCorridor_FullMethodName = "/routing.RoutingService/SetMerchantCorridor"
@@ -56,6 +57,10 @@ type RoutingServiceClient interface {
 	// on a rail that is not certified or above the merchant's KYC tier),
 	// OUT_OF_RANGE (amount or daily limit).
 	ResolveCorridor(ctx context.Context, in *ResolveCorridorRequest, opts ...grpc.CallOption) (*ResolveCorridorResponse, error)
+	// ListPayerOptions returns where payers of a merchant can pay from, and how:
+	// the corridors that take its payments now, and its own country. Amount
+	// limits are checked when a payment is priced.
+	ListPayerOptions(ctx context.Context, in *ListPayerOptionsRequest, opts ...grpc.CallOption) (*ListPayerOptionsResponse, error)
 	UpsertCorridor(ctx context.Context, in *Corridor, opts ...grpc.CallOption) (*Corridor, error)
 	ListCorridors(ctx context.Context, in *ListCorridorsRequest, opts ...grpc.CallOption) (*ListCorridorsResponse, error)
 	SetMerchantCorridor(ctx context.Context, in *SetMerchantCorridorRequest, opts ...grpc.CallOption) (*SetMerchantCorridorResponse, error)
@@ -115,6 +120,16 @@ func (c *routingServiceClient) ResolveCorridor(ctx context.Context, in *ResolveC
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ResolveCorridorResponse)
 	err := c.cc.Invoke(ctx, RoutingService_ResolveCorridor_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *routingServiceClient) ListPayerOptions(ctx context.Context, in *ListPayerOptionsRequest, opts ...grpc.CallOption) (*ListPayerOptionsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListPayerOptionsResponse)
+	err := c.cc.Invoke(ctx, RoutingService_ListPayerOptions_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -298,6 +313,10 @@ type RoutingServiceServer interface {
 	// on a rail that is not certified or above the merchant's KYC tier),
 	// OUT_OF_RANGE (amount or daily limit).
 	ResolveCorridor(context.Context, *ResolveCorridorRequest) (*ResolveCorridorResponse, error)
+	// ListPayerOptions returns where payers of a merchant can pay from, and how:
+	// the corridors that take its payments now, and its own country. Amount
+	// limits are checked when a payment is priced.
+	ListPayerOptions(context.Context, *ListPayerOptionsRequest) (*ListPayerOptionsResponse, error)
 	UpsertCorridor(context.Context, *Corridor) (*Corridor, error)
 	ListCorridors(context.Context, *ListCorridorsRequest) (*ListCorridorsResponse, error)
 	SetMerchantCorridor(context.Context, *SetMerchantCorridorRequest) (*SetMerchantCorridorResponse, error)
@@ -348,6 +367,9 @@ func (UnimplementedRoutingServiceServer) DetermineRoute(context.Context, *Determ
 }
 func (UnimplementedRoutingServiceServer) ResolveCorridor(context.Context, *ResolveCorridorRequest) (*ResolveCorridorResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ResolveCorridor not implemented")
+}
+func (UnimplementedRoutingServiceServer) ListPayerOptions(context.Context, *ListPayerOptionsRequest) (*ListPayerOptionsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListPayerOptions not implemented")
 }
 func (UnimplementedRoutingServiceServer) UpsertCorridor(context.Context, *Corridor) (*Corridor, error) {
 	return nil, status.Error(codes.Unimplemented, "method UpsertCorridor not implemented")
@@ -450,6 +472,24 @@ func _RoutingService_ResolveCorridor_Handler(srv interface{}, ctx context.Contex
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(RoutingServiceServer).ResolveCorridor(ctx, req.(*ResolveCorridorRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoutingService_ListPayerOptions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListPayerOptionsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoutingServiceServer).ListPayerOptions(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoutingService_ListPayerOptions_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoutingServiceServer).ListPayerOptions(ctx, req.(*ListPayerOptionsRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -756,6 +796,10 @@ var RoutingService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ResolveCorridor",
 			Handler:    _RoutingService_ResolveCorridor_Handler,
+		},
+		{
+			MethodName: "ListPayerOptions",
+			Handler:    _RoutingService_ListPayerOptions_Handler,
 		},
 		{
 			MethodName: "UpsertCorridor",

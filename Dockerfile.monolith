@@ -15,7 +15,6 @@ RUN cd /app/services/provider-service && CGO_ENABLED=0 go build -o /app/bin/prov
 RUN cd /app/services/webhook-service && CGO_ENABLED=0 go build -o /app/bin/webhook-service ./cmd/server
 RUN cd /app/services/settlement-service && CGO_ENABLED=0 go build -o /app/bin/settlement-service ./cmd/server
 RUN cd /app/services/risk-service && CGO_ENABLED=0 go build -o /app/bin/risk-service ./cmd/server
-RUN cd /app/services/reconciliation-service && CGO_ENABLED=0 go build -o /app/bin/reconciliation-service ./cmd/server
 RUN cd /app/services/dispute-service && CGO_ENABLED=0 go build -o /app/bin/dispute-service ./cmd/server
 RUN cd /app/services/billing-service && CGO_ENABLED=0 go build -o /app/bin/billing-service ./cmd/server
 RUN cd /app/services/fx-service && CGO_ENABLED=0 go build -o /app/bin/fx-service ./cmd/server

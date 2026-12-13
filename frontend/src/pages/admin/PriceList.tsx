@@ -2,16 +2,18 @@ import type { ColumnDef } from '@tanstack/react-table';
 import { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ConfirmDialog, DataTable, DateTime, EmptyState, PageHeader, Panel } from '@/components/patterns';
+import { ConfirmDialog, DataTable, DateTime, EmptyState, PageHeader, Panel, StatusBadge } from '@/components/patterns';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Textarea } from '@/components/ui/textarea';
+import { Switch } from '@/components/ui/switch';
 import { describeError } from '@/lib/errors';
 import { SUPPORTED_CURRENCIES, formatMoney, toMajorUnits, toMinorUnits } from '@/lib/format';
+import { MAX_BPS, METHOD, UUID, bpsToPercent, percentToBps, reasonValid } from '@/lib/pricing';
+import { CorridorName, CorridorSelect, PricingTabs, ReasonField } from './pricing/fields';
 import {
   useCreatePriceMutation,
   useDeletePriceMutation,
@@ -21,38 +23,27 @@ import {
   useUpdatePriceMutation,
   type Price,
   type PriceChange,
+  type PriceCharges,
 } from '@/services/api/adminApi';
 
-const MIN_REASON = 5;
-const MAX_REASON = 500;
-const MAX_BPS = 10000;
 const HISTORY_LIMIT = 20;
 /** Example payment shown in the dialogs, in major units of the currency. */
 const EXAMPLE_AMOUNT = '1000';
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const METHOD = /^[A-Z0-9_]{1,50}$/;
 
-/** "2.9" → 290 basis points, exactly (no floating point); null if invalid. */
-function percentToBps(v: string): number | null {
-  const m = /^\s*(\d{1,3})(?:\.(\d{0,2}))?\s*$/.exec(v);
-  if (!m) return null;
-  const bps = Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0'));
-  return bps <= MAX_BPS ? bps : null;
+/** The fee pricing-service charges before tax: rate rounded half-up plus the fixed fee, between the least and the highest, never above the amount. */
+function feeFor(amount: number, c: PriceCharges): number {
+  const fee = Math.max(Math.floor((amount * c.rateBps + MAX_BPS / 2) / MAX_BPS) + c.fixedFee, c.minFee);
+  return Math.min(c.maxFee ? Math.min(fee, c.maxFee) : fee, amount);
 }
 
-const bpsToPercent = (bps: number) => `${Math.floor(bps / 100)}.${String(bps % 100).padStart(2, '0')}`;
-
-/** The fee pricing-service charges: rate rounded half-up, plus the fixed fee, never above the amount. */
-function feeFor(amount: number, rateBps: number, fixedFee: number): number {
-  return Math.min(Math.floor((amount * rateBps + MAX_BPS / 2) / MAX_BPS) + fixedFee, amount);
+function describeFee(p: Pick<Price, 'rateBps' | 'fixedFee' | 'minFee' | 'maxFee' | 'currency'>): string {
+  const parts = [p.fixedFee ? `${bpsToPercent(p.rateBps)}% + ${formatMoney(p.fixedFee, p.currency)}` : `${bpsToPercent(p.rateBps)}%`];
+  if (p.minFee) parts.push(`at least ${formatMoney(p.minFee, p.currency)}`);
+  if (p.maxFee) parts.push(`at most ${formatMoney(p.maxFee, p.currency)}`);
+  return parts.join(', ');
 }
 
-const describeFee = (p: Pick<Price, 'rateBps' | 'fixedFee' | 'currency'>) =>
-  p.fixedFee ? `${bpsToPercent(p.rateBps)}% + ${formatMoney(p.fixedFee, p.currency)}` : `${bpsToPercent(p.rateBps)}%`;
-
-const isDefault = (p: Price) => !p.merchantId && !p.paymentMethod && p.minVolume === 0;
-
-const reasonValid = (r: string) => r.trim().length >= MIN_REASON;
+const isDefault = (p: Price) => !p.merchantId && !p.corridorId && !p.paymentMethod && p.minVolume === 0;
 
 export default function PriceList() {
   const [params, setParams] = useSearchParams();
@@ -74,10 +65,15 @@ export default function PriceList() {
         cell: ({ row }) => (row.original.merchantId ? <MerchantName id={row.original.merchantId} /> : <span className="font-medium">Every merchant</span>),
       },
       {
-        id: 'method',
-        header: 'Method',
-        accessorFn: (p) => p.paymentMethod ?? '',
-        cell: ({ row }) => (row.original.paymentMethod ? <span className="font-mono text-xs">{row.original.paymentMethod}</span> : <span className="text-muted-foreground">Every method</span>),
+        id: 'payments',
+        header: 'Payments',
+        accessorFn: (p) => `${p.corridorId ?? ''}${p.paymentMethod ?? ''}`,
+        cell: ({ row: { original: p } }) => (
+          <span className="grid">
+            <CorridorName id={p.corridorId} any="Any corridor and domestic" />
+            <span className="text-xs text-muted-foreground">{p.paymentMethod ? <span className="font-mono">{p.paymentMethod}</span> : 'Every method'}</span>
+          </span>
+        ),
       },
       {
         accessorKey: 'minVolume',
@@ -93,7 +89,12 @@ export default function PriceList() {
         id: 'fee',
         header: 'Fee',
         accessorFn: (p) => p.rateBps,
-        cell: ({ row }) => <span className="font-medium tabular-nums">{describeFee(row.original)}</span>,
+        cell: ({ row }) => (
+          <span className="grid">
+            <span className="font-medium tabular-nums">{describeFee(row.original)}</span>
+            {row.original.allowBelowCost && <StatusBadge status="May sell below cost" tone="warning" />}
+          </span>
+        ),
       },
       {
         accessorKey: 'updatedAt',
@@ -129,9 +130,10 @@ export default function PriceList() {
     <>
       <PageHeader
         title="Pricing"
-        description="What merchants pay per successful payment. The most specific row wins: a merchant's own price over the default, a named method over every method, then the highest volume tier the merchant has reached recently."
+        description="What merchants pay per successful payment. The most specific row wins: a merchant's own price over the default, a corridor over every payment, a named method over every method, then the highest volume tier the merchant has reached recently."
         actions={<Button onClick={() => setDialog({ kind: 'add' })}>Add price</Button>}
       />
+      <PricingTabs current="prices" />
       {!prices.isLoading && !prices.error && currencies.length === 0 ? (
         <EmptyState
           title="No prices yet"
@@ -211,6 +213,12 @@ function History({ currency }: { currency: string }) {
                   {row && (
                     <span className="text-muted-foreground">
                       {row.merchantId ? `merchant ${row.merchantId.slice(0, 8)}` : 'every merchant'} · {row.paymentMethod ?? 'every method'}
+                      {row.corridorId && (
+                        <>
+                          {' · '}
+                          <CorridorName id={row.corridorId} />
+                        </>
+                      )}
                       {row.minVolume ? ` · from ${formatMoney(row.minVolume, row.currency)}` : ''}
                     </span>
                   )}
@@ -232,48 +240,66 @@ function History({ currency }: { currency: string }) {
   );
 }
 
-function ReasonField({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
-  return (
-    <div className="grid gap-1.5 sm:col-span-2">
-      <Label htmlFor={id}>Reason</Label>
-      <Textarea id={id} value={value} maxLength={MAX_REASON} rows={2} onChange={(e) => onChange(e.target.value)} placeholder="e.g. Pricing agreed in the merchant's contract" />
-      <p className="text-xs text-muted-foreground">At least {MIN_REASON} characters. Kept in the price history with your user ID.</p>
-    </div>
-  );
-}
-
 /** Fee inputs shared by add and edit; returns the parsed values or null. */
 function useCharges(currency: string, initial?: Price) {
+  const major = (v: number | null | undefined) => (initial && v ? toMajorUnits(v, initial.currency) : '');
   const [rate, setRate] = useState(initial ? bpsToPercent(initial.rateBps) : '');
-  const [fixed, setFixed] = useState(initial ? toMajorUnits(initial.fixedFee, initial.currency) : '');
+  const [fixed, setFixed] = useState(major(initial?.fixedFee));
+  const [least, setLeast] = useState(major(initial?.minFee));
+  const [highest, setHighest] = useState(major(initial?.maxFee));
+  const [allowBelowCost, setAllowBelowCost] = useState(initial?.allowBelowCost ?? false);
   const rateBps = percentToBps(rate);
-  const fixedFee = fixed.trim() === '' ? 0 : toMinorUnits(fixed, currency);
-  const valid = rateBps !== null && fixedFee !== null && fixedFee >= 0;
+  const [fixedFee, minFee, maxFee] = [fixed, least, highest].map((v) => (v.trim() === '' ? 0 : toMinorUnits(v, currency)));
+  const problem =
+    rate.trim() !== '' && rateBps === null
+      ? 'The rate is a percentage between 0 and 100 with up to 2 decimals'
+      : rateBps === null || [fixedFee, minFee, maxFee].some((v) => v === null || v < 0)
+        ? 'Enter the rate, and amounts above 0 or nothing'
+        : maxFee! > 0 && minFee! > maxFee!
+          ? 'The least fee is above the highest'
+          : null;
+  const charges: PriceCharges = { rateBps: rateBps ?? 0, fixedFee: fixedFee ?? 0, minFee: minFee ?? 0, maxFee: maxFee ?? 0, allowBelowCost };
   const example = toMinorUnits(EXAMPLE_AMOUNT, currency);
+  const amountField = (id: string, label: string, value: string, set: (v: string) => void, placeholder: string) => (
+    <div className="grid gap-1.5">
+      <Label htmlFor={id}>
+        {label}
+        {currency ? ` (${currency})` : ''}
+      </Label>
+      <Input id={id} inputMode="decimal" value={value} onChange={(e) => set(e.target.value)} placeholder={placeholder} disabled={!currency} />
+    </div>
+  );
   const fields = (
     <>
       <div className="grid gap-1.5">
         <Label htmlFor="p-rate">Rate (%)</Label>
         <Input id="p-rate" inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="2.90" />
       </div>
-      <div className="grid gap-1.5">
-        <Label htmlFor="p-fixed">Fixed fee{currency ? ` (${currency})` : ''}</Label>
-        <Input id="p-fixed" inputMode="decimal" value={fixed} onChange={(e) => setFixed(e.target.value)} placeholder="0" disabled={!currency} />
+      {amountField('p-fixed', 'Fixed fee', fixed, setFixed, '0')}
+      {amountField('p-least', 'Least fee', least, setLeast, 'None')}
+      {amountField('p-highest', 'Highest fee', highest, setHighest, 'None')}
+      <div className="flex items-start gap-3 sm:col-span-2">
+        <Switch id="p-below" checked={allowBelowCost} onCheckedChange={setAllowBelowCost} />
+        <div className="grid gap-0.5">
+          <Label htmlFor="p-below">Allow payments that lose money</Label>
+          <p className="text-xs text-muted-foreground">Off: a payment whose partner costs are above what it earns is refused.</p>
+        </div>
       </div>
-      {valid && example !== null && (
+      {!problem && example !== null && (
         <p className="text-sm text-muted-foreground sm:col-span-2">
-          On a {formatMoney(example, currency)} payment the fee is {formatMoney(feeFor(example, rateBps, fixedFee), currency)}.
+          On a {formatMoney(example, currency)} payment the fee is {formatMoney(feeFor(example, charges), currency)}, before tax.
         </p>
       )}
     </>
   );
-  return { fields, valid, rateBps: rateBps ?? 0, fixedFee: fixedFee ?? 0, rateProblem: rate.trim() !== '' && rateBps === null };
+  return { fields, problem, charges };
 }
 
 function AddDialog({ defaultCurrency, onAdded, onClose }: { defaultCurrency: string | undefined; onAdded: (currency: string) => void; onClose: () => void }) {
   const [create, { isLoading }] = useCreatePriceMutation();
   const [currency, setCurrency] = useState(defaultCurrency ?? '');
   const [merchantId, setMerchantId] = useState('');
+  const [corridorId, setCorridorId] = useState('');
   const [method, setMethod] = useState('');
   const [tier, setTier] = useState('');
   const [reason, setReason] = useState('');
@@ -285,8 +311,7 @@ function AddDialog({ defaultCurrency, onAdded, onClose }: { defaultCurrency: str
     merchantId.trim() && !UUID.test(merchantId.trim()) ? 'The merchant is a merchant ID (from the merchant page), or empty for every merchant' : null,
     method.trim() && !METHOD.test(method.trim()) ? 'The method is letters, digits or _, e.g. TELEBIRR' : null,
     minVolume === null || minVolume < 0 ? `The volume tier is an amount in ${currency || 'the currency'}` : null,
-    charges.rateProblem ? 'The rate is a percentage between 0 and 100 with up to 2 decimals' : null,
-    !charges.valid ? 'Enter the rate and fixed fee' : null,
+    charges.problem,
     !reasonValid(reason) ? 'Give a reason' : null,
   ].filter(Boolean) as string[];
 
@@ -299,8 +324,8 @@ function AddDialog({ defaultCurrency, onAdded, onClose }: { defaultCurrency: str
         merchantId: merchantId.trim(),
         paymentMethod: method.trim(),
         minVolume: minVolume ?? 0,
-        rateBps: charges.rateBps,
-        fixedFee: charges.fixedFee,
+        corridorId,
+        ...charges.charges,
         reason: reason.trim(),
       }).unwrap();
       toast.success(`${currency} price added.`);
@@ -316,7 +341,7 @@ function AddDialog({ defaultCurrency, onAdded, onClose }: { defaultCurrency: str
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Add a price</DialogTitle>
-          <DialogDescription>Applies to payments completed from now on. Leave merchant and method empty for the currency's default.</DialogDescription>
+          <DialogDescription>Applies to payments made from now on. Leave merchant, corridor and method empty for the currency's default.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="grid gap-1.5">
@@ -343,6 +368,10 @@ function AddDialog({ defaultCurrency, onAdded, onClose }: { defaultCurrency: str
             <Input id="p-merchant" value={merchantId} onChange={(e) => setMerchantId(e.target.value)} placeholder="Every merchant" className="font-mono" />
           </div>
           <div className="grid gap-1.5">
+            <Label htmlFor="p-corridor">Corridor</Label>
+            <CorridorSelect id="p-corridor" value={corridorId} onChange={setCorridorId} anyLabel="Every payment" srcCurrency={currency} />
+          </div>
+          <div className="grid gap-1.5">
             <Label htmlFor="p-tier">Volume tier{currency ? ` (${currency})` : ''}</Label>
             <Input id="p-tier" inputMode="decimal" value={tier} onChange={(e) => setTier(e.target.value)} placeholder="From the first payment" disabled={!currency} />
           </div>
@@ -367,12 +396,14 @@ function EditDialog({ price, onClose }: { price: Price; onClose: () => void }) {
   const [update, { isLoading }] = useUpdatePriceMutation();
   const [reason, setReason] = useState('');
   const charges = useCharges(price.currency, price);
-  const unchanged = charges.rateBps === price.rateBps && charges.fixedFee === price.fixedFee;
-  const ready = charges.valid && !unchanged && reasonValid(reason);
+  const c = charges.charges;
+  const unchanged =
+    c.rateBps === price.rateBps && c.fixedFee === price.fixedFee && c.minFee === (price.minFee ?? 0) && c.maxFee === (price.maxFee ?? 0) && c.allowBelowCost === price.allowBelowCost;
+  const ready = !charges.problem && !unchanged && reasonValid(reason);
 
   const submit = async () => {
     try {
-      await update({ id: price.id, rateBps: charges.rateBps, fixedFee: charges.fixedFee, reason: reason.trim() }).unwrap();
+      await update({ id: price.id, ...c, reason: reason.trim() }).unwrap();
       toast.success('Price changed.');
       onClose();
     } catch (err) {
@@ -386,13 +417,14 @@ function EditDialog({ price, onClose }: { price: Price; onClose: () => void }) {
         <DialogHeader>
           <DialogTitle>Change {price.currency} price</DialogTitle>
           <DialogDescription>
-            Now {describeFee(price)}. Applies to payments completed from now on; completed payments keep their fee. To change who or what it applies to, add a new price and delete this one.
+            Now {describeFee(price)}. Applies to payments made from now on; earlier ones keep their fee. To change who or what it applies to, add a new price and delete this one.
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 sm:grid-cols-2">
           {charges.fields}
           <ReasonField id="p-edit-reason" value={reason} onChange={setReason} />
         </div>
+        {charges.problem && <p className="text-sm text-muted-foreground">{charges.problem}.</p>}
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={isLoading}>
             Cancel

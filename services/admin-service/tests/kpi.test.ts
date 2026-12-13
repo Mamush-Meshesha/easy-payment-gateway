@@ -21,8 +21,8 @@ jest.mock('../src/services/network.clients', () => ({
       cb(null, {
         truncated: false,
         payments: [
-          { corridor_id: C1, amount: '1000000', cost_known: true, cost_ppm: '28330', paid_out: true, settlement_seconds: '600' },
-          { corridor_id: C1, amount: '3000000', cost_known: true, cost_ppm: '20000', paid_out: false, settlement_seconds: '0' },
+          { corridor_id: C1, amount: '1000000', cost_known: true, cost_ppm: '28330', paid_out: true, settlement_seconds: '600', cost_basis: 'ACTUAL', margin_known: true, margin: '9000' },
+          { corridor_id: C1, amount: '3000000', cost_known: true, cost_ppm: '20000', paid_out: false, settlement_seconds: '0', cost_basis: 'MODEL', margin_known: true, margin: '-1000' },
           { corridor_id: C1, amount: '1500000', cost_known: false, cost_ppm: '0', paid_out: true, settlement_seconds: '1800' },
           { corridor_id: 'gone', amount: '500', cost_known: true, cost_ppm: '1', paid_out: false, settlement_seconds: '0' },
         ],
@@ -46,7 +46,7 @@ describe('Corridor KPIs vs baseline', () => {
     expect(percentile([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 0.5)).toBe(5);
     expect(percentile([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 0.9)).toBe(9);
     expect(percentile([7], 0.9)).toBe(7);
-    expect(sample([])).toEqual({ payments: 0, paidOut: 0, costKnown: 0, settlementSeconds: null, costPpm: null });
+    expect(sample([])).toEqual({ payments: 0, paidOut: 0, costKnown: 0, costActual: 0, settlementSeconds: null, costPpm: null, margin: null });
   });
 
   it('compares each corridor and amount band with its baseline, in the admin environment', async () => {
@@ -55,7 +55,7 @@ describe('Corridor KPIs vs baseline', () => {
     expect(res.body.environment).toBe('TEST');
     expect(res.body.unknownCorridorPayments).toBe(1);
     const row = res.body.corridors[0];
-    expect(row.sample).toEqual({ payments: 3, paidOut: 2, costKnown: 2, settlementSeconds: { median: 600, p90: 1800 }, costPpm: { median: 20000, p90: 28330 } });
+    expect(row.sample).toEqual({ payments: 3, paidOut: 2, costKnown: 2, costActual: 1, settlementSeconds: { median: 600, p90: 1800 }, costPpm: { median: 20000, p90: 28330 }, margin: { payments: 2, total: 8000, ppm: 2000 } });
     // Band [0, 20,000.00): the 10,000.00 and 15,000.00 payments.
     expect(row.baselines[0].baseline).toMatchObject({ id: 'b-1', routeName: 'Bank wire', settlementTimeMinutes: 4320, totalCostBps: 850 });
     expect(row.baselines[0].sample).toMatchObject({ payments: 2, paidOut: 2, costKnown: 1, costPpm: { median: 28330, p90: 28330 } });

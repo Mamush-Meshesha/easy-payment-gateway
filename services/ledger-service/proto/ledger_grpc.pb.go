@@ -24,7 +24,11 @@ const (
 	LedgerService_RecordReturn_FullMethodName                 = "/ledger.LedgerService/RecordReturn"
 	LedgerService_ListFxPositions_FullMethodName              = "/ledger.LedgerService/ListFxPositions"
 	LedgerService_RecordFxTrade_FullMethodName                = "/ledger.LedgerService/RecordFxTrade"
+	LedgerService_ListPayables_FullMethodName                 = "/ledger.LedgerService/ListPayables"
+	LedgerService_PayPayable_FullMethodName                   = "/ledger.LedgerService/PayPayable"
 	LedgerService_GetLedgerEntriesByReferences_FullMethodName = "/ledger.LedgerService/GetLedgerEntriesByReferences"
+	LedgerService_RecordPartnerEntries_FullMethodName         = "/ledger.LedgerService/RecordPartnerEntries"
+	LedgerService_GetPartnerBalance_FullMethodName            = "/ledger.LedgerService/GetPartnerBalance"
 	LedgerService_ReserveFunds_FullMethodName                 = "/ledger.LedgerService/ReserveFunds"
 	LedgerService_ReleaseReservedFunds_FullMethodName         = "/ledger.LedgerService/ReleaseReservedFunds"
 	LedgerService_CompleteSettlement_FullMethodName           = "/ledger.LedgerService/CompleteSettlement"
@@ -50,7 +54,15 @@ type LedgerServiceClient interface {
 	// RecordFxTrade books a currency exchange that treasury made at a bank. It
 	// brings the positions of both currencies back. Idempotent by trade_id.
 	RecordFxTrade(ctx context.Context, in *RecordFxTradeRequest, opts ...grpc.CallOption) (*RecordFxTradeResponse, error)
+	// ListPayables returns what the platform owes its partners (revenue shares)
+	// and the tax offices.
+	ListPayables(ctx context.Context, in *ListPayablesRequest, opts ...grpc.CallOption) (*ListPayablesResponse, error)
+	// PayPayable books a bank payment of such a debt. Idempotent by payment_id.
+	PayPayable(ctx context.Context, in *PayPayableRequest, opts ...grpc.CallOption) (*PayPayableResponse, error)
 	GetLedgerEntriesByReferences(ctx context.Context, in *GetLedgerEntriesRequest, opts ...grpc.CallOption) (*GetLedgerEntriesResponse, error)
+	// Books what partners' statements say, for reconciliation-service.
+	RecordPartnerEntries(ctx context.Context, in *RecordPartnerEntriesRequest, opts ...grpc.CallOption) (*RecordPartnerEntriesResponse, error)
+	GetPartnerBalance(ctx context.Context, in *GetPartnerBalanceRequest, opts ...grpc.CallOption) (*GetPartnerBalanceResponse, error)
 	// Settlement Financial Operations
 	ReserveFunds(ctx context.Context, in *ReserveFundsRequest, opts ...grpc.CallOption) (*ReserveFundsResponse, error)
 	ReleaseReservedFunds(ctx context.Context, in *ReleaseReservedFundsRequest, opts ...grpc.CallOption) (*ReleaseReservedFundsResponse, error)
@@ -123,10 +135,50 @@ func (c *ledgerServiceClient) RecordFxTrade(ctx context.Context, in *RecordFxTra
 	return out, nil
 }
 
+func (c *ledgerServiceClient) ListPayables(ctx context.Context, in *ListPayablesRequest, opts ...grpc.CallOption) (*ListPayablesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListPayablesResponse)
+	err := c.cc.Invoke(ctx, LedgerService_ListPayables_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *ledgerServiceClient) PayPayable(ctx context.Context, in *PayPayableRequest, opts ...grpc.CallOption) (*PayPayableResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PayPayableResponse)
+	err := c.cc.Invoke(ctx, LedgerService_PayPayable_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *ledgerServiceClient) GetLedgerEntriesByReferences(ctx context.Context, in *GetLedgerEntriesRequest, opts ...grpc.CallOption) (*GetLedgerEntriesResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GetLedgerEntriesResponse)
 	err := c.cc.Invoke(ctx, LedgerService_GetLedgerEntriesByReferences_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *ledgerServiceClient) RecordPartnerEntries(ctx context.Context, in *RecordPartnerEntriesRequest, opts ...grpc.CallOption) (*RecordPartnerEntriesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RecordPartnerEntriesResponse)
+	err := c.cc.Invoke(ctx, LedgerService_RecordPartnerEntries_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *ledgerServiceClient) GetPartnerBalance(ctx context.Context, in *GetPartnerBalanceRequest, opts ...grpc.CallOption) (*GetPartnerBalanceResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetPartnerBalanceResponse)
+	err := c.cc.Invoke(ctx, LedgerService_GetPartnerBalance_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -219,7 +271,15 @@ type LedgerServiceServer interface {
 	// RecordFxTrade books a currency exchange that treasury made at a bank. It
 	// brings the positions of both currencies back. Idempotent by trade_id.
 	RecordFxTrade(context.Context, *RecordFxTradeRequest) (*RecordFxTradeResponse, error)
+	// ListPayables returns what the platform owes its partners (revenue shares)
+	// and the tax offices.
+	ListPayables(context.Context, *ListPayablesRequest) (*ListPayablesResponse, error)
+	// PayPayable books a bank payment of such a debt. Idempotent by payment_id.
+	PayPayable(context.Context, *PayPayableRequest) (*PayPayableResponse, error)
 	GetLedgerEntriesByReferences(context.Context, *GetLedgerEntriesRequest) (*GetLedgerEntriesResponse, error)
+	// Books what partners' statements say, for reconciliation-service.
+	RecordPartnerEntries(context.Context, *RecordPartnerEntriesRequest) (*RecordPartnerEntriesResponse, error)
+	GetPartnerBalance(context.Context, *GetPartnerBalanceRequest) (*GetPartnerBalanceResponse, error)
 	// Settlement Financial Operations
 	ReserveFunds(context.Context, *ReserveFundsRequest) (*ReserveFundsResponse, error)
 	ReleaseReservedFunds(context.Context, *ReleaseReservedFundsRequest) (*ReleaseReservedFundsResponse, error)
@@ -257,8 +317,20 @@ func (UnimplementedLedgerServiceServer) ListFxPositions(context.Context, *ListFx
 func (UnimplementedLedgerServiceServer) RecordFxTrade(context.Context, *RecordFxTradeRequest) (*RecordFxTradeResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method RecordFxTrade not implemented")
 }
+func (UnimplementedLedgerServiceServer) ListPayables(context.Context, *ListPayablesRequest) (*ListPayablesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListPayables not implemented")
+}
+func (UnimplementedLedgerServiceServer) PayPayable(context.Context, *PayPayableRequest) (*PayPayableResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method PayPayable not implemented")
+}
 func (UnimplementedLedgerServiceServer) GetLedgerEntriesByReferences(context.Context, *GetLedgerEntriesRequest) (*GetLedgerEntriesResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetLedgerEntriesByReferences not implemented")
+}
+func (UnimplementedLedgerServiceServer) RecordPartnerEntries(context.Context, *RecordPartnerEntriesRequest) (*RecordPartnerEntriesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method RecordPartnerEntries not implemented")
+}
+func (UnimplementedLedgerServiceServer) GetPartnerBalance(context.Context, *GetPartnerBalanceRequest) (*GetPartnerBalanceResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetPartnerBalance not implemented")
 }
 func (UnimplementedLedgerServiceServer) ReserveFunds(context.Context, *ReserveFundsRequest) (*ReserveFundsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ReserveFunds not implemented")
@@ -392,6 +464,42 @@ func _LedgerService_RecordFxTrade_Handler(srv interface{}, ctx context.Context, 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _LedgerService_ListPayables_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListPayablesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(LedgerServiceServer).ListPayables(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: LedgerService_ListPayables_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(LedgerServiceServer).ListPayables(ctx, req.(*ListPayablesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _LedgerService_PayPayable_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PayPayableRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(LedgerServiceServer).PayPayable(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: LedgerService_PayPayable_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(LedgerServiceServer).PayPayable(ctx, req.(*PayPayableRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _LedgerService_GetLedgerEntriesByReferences_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GetLedgerEntriesRequest)
 	if err := dec(in); err != nil {
@@ -406,6 +514,42 @@ func _LedgerService_GetLedgerEntriesByReferences_Handler(srv interface{}, ctx co
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(LedgerServiceServer).GetLedgerEntriesByReferences(ctx, req.(*GetLedgerEntriesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _LedgerService_RecordPartnerEntries_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RecordPartnerEntriesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(LedgerServiceServer).RecordPartnerEntries(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: LedgerService_RecordPartnerEntries_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(LedgerServiceServer).RecordPartnerEntries(ctx, req.(*RecordPartnerEntriesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _LedgerService_GetPartnerBalance_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetPartnerBalanceRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(LedgerServiceServer).GetPartnerBalance(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: LedgerService_GetPartnerBalance_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(LedgerServiceServer).GetPartnerBalance(ctx, req.(*GetPartnerBalanceRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -564,8 +708,24 @@ var LedgerService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _LedgerService_RecordFxTrade_Handler,
 		},
 		{
+			MethodName: "ListPayables",
+			Handler:    _LedgerService_ListPayables_Handler,
+		},
+		{
+			MethodName: "PayPayable",
+			Handler:    _LedgerService_PayPayable_Handler,
+		},
+		{
 			MethodName: "GetLedgerEntriesByReferences",
 			Handler:    _LedgerService_GetLedgerEntriesByReferences_Handler,
+		},
+		{
+			MethodName: "RecordPartnerEntries",
+			Handler:    _LedgerService_RecordPartnerEntries_Handler,
+		},
+		{
+			MethodName: "GetPartnerBalance",
+			Handler:    _LedgerService_GetPartnerBalance_Handler,
 		},
 		{
 			MethodName: "ReserveFunds",

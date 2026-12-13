@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"slices"
 	"testing"
+	"time"
 
 	"payment-gateway/go-schemes"
 	"payment-gateway/provider-service/internal/domain"
@@ -79,6 +81,9 @@ func TestSandbox_AsyncOutcomes(t *testing.T) {
 	}
 	if r, _ := a.Collect(ctx, domain.CollectRequest{Ref: "x", Amount: 1, Currency: "KES", Payer: domain.Payer{Msisdn: "0911223344", Country: "ET"}}); r.Status != domain.StatusFailed {
 		t.Errorf("ET payer on KE sandbox: %s", r.Status)
+	}
+	if q, err := a.QueryStatus(ctx, domain.QueryRequest{Operation: domain.OpCollect, Ref: "never-sent"}); err != nil || q.Status != domain.StatusNotFound {
+		t.Fatalf("our reference that never arrived: %+v (%v)", q, err)
 	}
 	if q, _ := a.QueryStatus(ctx, domain.QueryRequest{Operation: domain.OpCollect, ExternalRef: "nope"}); q.Status != domain.StatusUnknown {
 		t.Errorf("unknown ref: %s", q.Status)
@@ -178,5 +183,44 @@ func TestSandboxHub_Refuses(t *testing.T) {
 	}
 	if _, err := integration.NewRegistry(nil).For(integration.SandboxHub, "LIVE"); !errors.Is(err, domain.ErrProviderNotEnabled) {
 		t.Errorf("the hub served LIVE: %v", err)
+	}
+}
+
+func TestTheSandboxWritesStatements(t *testing.T) {
+	ctx := context.Background()
+	a := integration.NewSandboxAdapter(integration.SandboxProvider{Code: "sandbox_ke", Country: "KE", Currency: "KES", FeeBps: 100})
+	start := time.Now()
+	for i, phone := range []string{"254711223341", "254711223313", "254711223323", "254711223333", "254711223340"} {
+		if _, err := a.Collect(ctx, domain.CollectRequest{Ref: fmt.Sprint("p", i), Amount: 10_000, Currency: "KES", Payer: domain.Payer{Msisdn: phone, Country: "KE"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := a.Payout(ctx, domain.PayoutRequest{Ref: "out", Amount: 5_000, Currency: "KES", Payee: domain.Party{Msisdn: "254711223341", Country: "KE"}}); err != nil {
+		t.Fatal(err)
+	}
+
+	st, err := a.Statement(ctx, "KES", start, time.Now().Add(time.Second))
+	// One as it was, one short, one twice, and the payout; not the declined or the missing one.
+	if err != nil || len(st.Lines) != 5 {
+		t.Fatalf("got %d lines, err=%v", len(st.Lines), err)
+	}
+	net := int64(0)
+	for _, l := range st.Lines {
+		if l.Out {
+			net -= l.Amount + l.Fee
+		} else {
+			net += l.Amount - l.Fee
+		}
+	}
+	if want := int64(10_000 + 9_900 + 2*10_000 - 5_000 - 4*100 - 50); net != want || st.Closing-st.Opening != want {
+		t.Errorf("lines give %d and balances %d, want %d", net, st.Closing-st.Opening, want)
+	}
+
+	later, err := a.Statement(ctx, "KES", time.Now().Add(time.Second), time.Now().Add(2*time.Second))
+	if err != nil || len(later.Lines) != 0 || later.Opening != st.Closing {
+		t.Errorf("the next statement must go on at %d: %+v, err=%v", st.Closing, later, err)
+	}
+	if _, err := a.Statement(ctx, "ETB", start, time.Now()); !errors.Is(err, domain.ErrNotSupported) {
+		t.Errorf("another currency: got %v", err)
 	}
 }

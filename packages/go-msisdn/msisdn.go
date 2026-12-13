@@ -21,6 +21,7 @@ type rule struct {
 	Code    string              `json:"code"`    // calling code without "+"
 	Trunk   string              `json:"trunk"`   // dialled first inside the country only; "" where there is none
 	Mobile  string              `json:"mobile"`  // pattern of a national mobile number
+	Example string              `json:"example"` // a national mobile number, to show how they look
 	Wallets map[string][]string `json:"wallets"` // wallet scheme → national prefixes of its operator
 
 	mobile *regexp.Regexp
@@ -57,6 +58,25 @@ func CallingCode(country string) string {
 		return ""
 	}
 	return r.Code
+}
+
+// Format is how a country's mobile numbers are written, for a form that checks
+// them before they are sent. Normalize still decides.
+type Format struct {
+	CallingCode string              `json:"callingCode"` // without "+"
+	Trunk       string              `json:"trunk"`       // dialled first inside the country; "" where there is none
+	Mobile      string              `json:"mobile"`      // pattern of a national number
+	Example     string              `json:"example"`     // one, to show how they look
+	Wallets     map[string][]string `json:"-"`           // scheme → national prefixes of its operator
+}
+
+// FormatOf returns the format of a country's mobile numbers.
+func FormatOf(country string) (Format, error) {
+	r, err := find(country)
+	if err != nil {
+		return Format{}, err
+	}
+	return Format{CallingCode: r.Code, Trunk: r.Trunk, Mobile: r.Mobile, Example: r.Example, Wallets: r.Wallets}, nil
 }
 
 var separators = strings.NewReplacer(" ", "", " ", "", "-", "", ".", "", "(", "", ")", "", "/", "")

@@ -1,4 +1,5 @@
 import { prisma } from '../dal/prisma';
+import { merchantIsClear } from '../grpc/compliance.client';
 import { logger } from '../utils/logger';
 import { ConflictError, NotFoundError } from './errors';
 import { countryCode } from './kyc-requirements';
@@ -32,9 +33,22 @@ function assertTier(tier: unknown): asserts tier is number {
 }
 
 async function underReview(profileId: string) {
-  const profile = await prisma.kycProfile.findUnique({ where: { id: profileId }, select: { status: true } });
+  const profile = await prisma.kycProfile.findUnique({ where: { id: profileId }, select: { status: true, merchantId: true } });
   if (!profile) throw new NotFoundError('Verification not found');
   if (profile.status !== KYC_STATUS.IN_REVIEW) throw new ConflictError('This verification is not waiting for review');
+  return profile;
+}
+
+/** Nobody on a sanctions list is verified; without an answer nobody is verified either. */
+async function assertClear(merchantId: string) {
+  let clear: boolean;
+  try {
+    clear = await merchantIsClear(merchantId);
+  } catch (err) {
+    logger.error('Compliance check failed', { merchantId, error: (err as Error).message });
+    throw new ConflictError('The sanctions check is not available. Try again in a moment.');
+  }
+  if (!clear) throw new ConflictError('A compliance case stands against this business. Decide it first, under Compliance.');
 }
 
 export class KycReviewService {
@@ -101,7 +115,8 @@ export class KycReviewService {
   /** Verifies the business at a tier. The merchant's country becomes the one that was verified. */
   static async approve(profileId: string, actorId: string, tier: unknown = MIN_TIER) {
     assertTier(tier);
-    await underReview(profileId);
+    const { merchantId: business } = await underReview(profileId);
+    await assertClear(business);
     await prisma.$transaction(async (tx) => {
       const { count } = await tx.kycProfile.updateMany({
         where: { id: profileId, status: KYC_STATUS.IN_REVIEW },

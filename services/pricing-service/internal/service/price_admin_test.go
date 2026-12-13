@@ -22,9 +22,9 @@ func (r *adminRepo) CreatePrice(_ context.Context, p *domain.Price, _ string) er
 	return nil
 }
 
-func (r *adminRepo) UpdatePrice(_ context.Context, id string, rate, fixed int64, actor, _ string) (*domain.Price, error) {
+func (r *adminRepo) UpdatePrice(_ context.Context, id string, c domain.Charges, actor, _ string) (*domain.Price, error) {
 	r.updates++
-	return &domain.Price{ID: id, RateBps: rate, FixedFee: fixed, UpdatedBy: actor}, nil
+	return &domain.Price{ID: id, RateBps: c.RateBps, FixedFee: c.FixedFee, UpdatedBy: actor}, nil
 }
 
 const merchant = "0b5e4c5e-2a49-4c7e-9a52-6f2e2b8e1d11"
@@ -76,19 +76,19 @@ func TestUpdateNeedsAdminAndValidCharges(t *testing.T) {
 	repo := &adminRepo{}
 	admin := NewPriceAdmin(repo)
 	ctx := context.Background()
-	if _, err := admin.Update(ctx, merchant, 300, 0, "", ""); !errors.Is(err, domain.ErrInvalidRequest) {
+	if _, err := admin.Update(ctx, merchant, domain.Charges{RateBps: 300, FixedFee: 0}, "", ""); !errors.Is(err, domain.ErrInvalidRequest) {
 		t.Fatalf("no actor: %v", err)
 	}
-	if _, err := admin.Update(ctx, merchant, 20000, 0, "admin-1", ""); !errors.Is(err, domain.ErrInvalidRequest) {
+	if _, err := admin.Update(ctx, merchant, domain.Charges{RateBps: 20000, FixedFee: 0}, "admin-1", ""); !errors.Is(err, domain.ErrInvalidRequest) {
 		t.Fatalf("rate over 100%%: %v", err)
 	}
-	if _, err := admin.Update(ctx, "x", 300, 0, "admin-1", ""); !errors.Is(err, domain.ErrPriceNotFound) {
+	if _, err := admin.Update(ctx, "x", domain.Charges{RateBps: 300, FixedFee: 0}, "admin-1", ""); !errors.Is(err, domain.ErrPriceNotFound) {
 		t.Fatalf("bad id: %v", err)
 	}
 	if repo.updates != 0 {
 		t.Fatal("invalid update reached the repository")
 	}
-	if _, err := admin.Update(ctx, merchant, 300, 10, "admin-1", "review"); err != nil || repo.updates != 1 {
+	if _, err := admin.Update(ctx, merchant, domain.Charges{RateBps: 300, FixedFee: 10}, "admin-1", "review"); err != nil || repo.updates != 1 {
 		t.Fatalf("valid update: %v", err)
 	}
 }

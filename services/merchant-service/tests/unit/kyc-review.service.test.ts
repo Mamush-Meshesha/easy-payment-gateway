@@ -2,6 +2,7 @@ import { KycReviewService } from '../../src/services/kyc-review.service';
 import { ValidationError } from '../../src/services/kyc.service';
 import { ConflictError, NotFoundError } from '../../src/services/errors';
 import { prisma } from '../../src/dal/prisma';
+import { merchantIsClear } from '../../src/grpc/compliance.client';
 
 jest.mock('../../src/dal/prisma', () => {
   const p: any = {
@@ -13,11 +14,14 @@ jest.mock('../../src/dal/prisma', () => {
   return { prisma: p };
 });
 
+jest.mock('../../src/grpc/compliance.client', () => ({ merchantIsClear: jest.fn() }));
+
 const mock = (fn: unknown) => fn as jest.Mock;
 const full = { id: 'k1', merchantId: 'm1', status: 'VERIFIED', country: null, businessType: null, documents: [], merchant: { id: 'm1' }, reviewedAt: null, reviewedBy: 'admin-1' };
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mock(merchantIsClear).mockResolvedValue(true);
   mock(prisma.kycProfile.findUniqueOrThrow).mockResolvedValue({ merchantId: 'm1', country: 'KE' });
 });
 
@@ -32,6 +36,15 @@ describe('KycReviewService', () => {
     expect(call.where).toEqual({ id: 'k1', status: 'UNDER_REVIEW' });
     expect(call.data).toMatchObject({ status: 'VERIFIED', tier: 1, reviewedBy: 'admin-1', rejectionReason: null });
     expect(prisma.kycDocument.updateMany).toHaveBeenCalledWith({ where: { kycProfileId: 'k1' }, data: { verificationStatus: 'VERIFIED', rejectionReason: null } });
+  });
+
+  it('verifies nobody with a case against them, or without an answer', async () => {
+    mock(prisma.kycProfile.findUnique).mockResolvedValue({ status: 'UNDER_REVIEW', merchantId: 'm1' });
+    mock(merchantIsClear).mockResolvedValueOnce(false).mockRejectedValueOnce(new Error('down'));
+    await expect(KycReviewService.approve('k1', 'admin-1')).rejects.toThrow('compliance case');
+    await expect(KycReviewService.approve('k1', 'admin-1')).rejects.toThrow('not available');
+    expect(merchantIsClear).toHaveBeenCalledWith('m1');
+    expect(prisma.kycProfile.updateMany).not.toHaveBeenCalled();
   });
 
   it('makes the verified country the merchant\'s country', async () => {

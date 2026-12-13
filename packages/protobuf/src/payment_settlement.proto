@@ -96,6 +96,9 @@ service PaymentLiquidityService {
   // The money for the payment is there: its payout may start. Repeating is harmless.
   // FAILED_PRECONDITION: the payment has no pending settlement.
   rpc CompleteSettlement (CompleteSettlementRequest) returns (CompleteSettlementResponse);
+  // When money for a payment that waits can next arrive; shown on its leg. Harmless
+  // when it does not wait any more.
+  rpc ExpectSettlement (ExpectSettlementRequest) returns (ExpectSettlementResponse);
   // What became of settled payments.
   rpc GetPayoutOutcomes (GetPayoutOutcomesRequest) returns (GetPayoutOutcomesResponse);
 }
@@ -127,6 +130,13 @@ message CompleteSettlementRequest {
 
 message CompleteSettlementResponse {}
 
+message ExpectSettlementRequest {
+  string payment_id = 1;
+  string expected_at = 2;       // RFC 3339
+}
+
+message ExpectSettlementResponse {}
+
 message GetPayoutOutcomesRequest {
   repeated string payment_ids = 1; // at most 100
 }
@@ -139,4 +149,35 @@ message PayoutOutcome {
 
 message GetPayoutOutcomesResponse {
   repeated PayoutOutcome outcomes = 1;
+}
+
+// compliance-service applies the decisions of its cases and learns how the
+// payments it checked ended.
+service PaymentComplianceService {
+  // Releases a held payment (it is collected now) or refuses it. Deciding a
+  // payment that is no longer held changes nothing.
+  rpc ResolveReview (ResolveReviewRequest) returns (ResolveReviewResponse);
+  rpc GetPaymentStatuses (GetPaymentStatusesRequest) returns (GetPaymentStatusesResponse);
+}
+
+message ResolveReviewRequest {
+  string payment_id = 1;
+  bool release = 2;
+}
+
+message ResolveReviewResponse {
+  string status = 1;
+}
+
+message GetPaymentStatusesRequest {
+  repeated string payment_ids = 1; // at most 500
+}
+
+message PaymentStatusEntry {
+  string payment_id = 1;
+  string status = 2;
+}
+
+message GetPaymentStatusesResponse {
+  repeated PaymentStatusEntry payments = 1;
 }

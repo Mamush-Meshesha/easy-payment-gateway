@@ -5,8 +5,9 @@ import "context"
 // PriceFinder is what fee calculation needs.
 type PriceFinder interface {
 	// FindPrice returns the most specific price for the request (merchant over
-	// default, named method over any, highest tier reached), or nil if none.
-	FindPrice(ctx context.Context, merchantID, currency, paymentMethod string, volume int64) (*Price, error)
+	// default, corridor over any, named method over any, highest tier reached),
+	// or nil if none.
+	FindPrice(ctx context.Context, merchantID, corridorID, currency, paymentMethod string, volume int64) (*Price, error)
 }
 
 type PricingRepository interface {
@@ -16,9 +17,18 @@ type PricingRepository interface {
 	// written in one transaction.
 	ListPrices(ctx context.Context, f PriceFilter) ([]Price, error)
 	CreatePrice(ctx context.Context, p *Price, reason string) error
-	UpdatePrice(ctx context.Context, id string, rateBps, fixedFee int64, actor, reason string) (*Price, error)
+	UpdatePrice(ctx context.Context, id string, c Charges, actor, reason string) (*Price, error)
 	DeletePrice(ctx context.Context, id, actor, reason string) error
 	ListPriceChanges(ctx context.Context, currency string, limit int) ([]PriceChange, error)
+}
+
+// SettingRepository keeps every version of the settings; the newest of a key is
+// the one in force.
+type SettingRepository interface {
+	// Current returns the settings of a kind that are in force.
+	Current(ctx context.Context, kind string) ([]Setting, error)
+	Save(ctx context.Context, s *Setting) error
+	History(ctx context.Context, kind string, limit int) ([]Setting, error)
 }
 
 type PricingEngine interface {

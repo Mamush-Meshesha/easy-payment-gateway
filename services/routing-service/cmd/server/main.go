@@ -14,6 +14,7 @@ import (
 	"gorm.io/gorm"
 
 	grpc_auth "payment-gateway/go-grpc-auth"
+	"payment-gateway/go-observability"
 	"payment-gateway/routing-service/internal/engine"
 	routing_grpc "payment-gateway/routing-service/internal/handler/grpc"
 	pb "payment-gateway/routing-service/proto"
@@ -46,6 +47,9 @@ func main() {
 	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
 	if err != nil {
 		log.Fatalf("failed to connect to database: %v", err)
+	}
+	if err := observability.LimitDB(db); err != nil {
+		log.Fatalf("database connections: %v", err)
 	}
 	if err := engine.MigrateCorridors(db); err != nil {
 		log.Fatalf("failed to migrate corridor tables: %v", err)

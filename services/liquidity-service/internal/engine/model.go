@@ -80,7 +80,9 @@ type Payment struct {
 
 	PoolID    *uuid.UUID `gorm:"type:uuid;index"` // who pays; nil with CoveredAt set: TEST without a pool
 	CoveredAt *time.Time
-	SettledAt *time.Time `gorm:"index:idx_lq_open"` // payment-service was told
+	// ExpectedAt is when money can next come to its country, as payment-service was told.
+	ExpectedAt *time.Time
+	SettledAt  *time.Time `gorm:"index:idx_lq_open"` // payment-service was told
 	// The end: paid out at EndedAt, or returned to the payer.
 	EndedAt  *time.Time
 	Returned bool `gorm:"not null"`
@@ -127,6 +129,8 @@ type Instruction struct {
 	BankReason string `gorm:"size:500;not null;default:''"` // why a bank refused it, also after the next one has it
 	// SendProblem is why it could not be sent, e.g. a missing bank account.
 	SendProblem string `gorm:"size:500;not null;default:''"`
+	// SettleAt is when the bank next takes it; nil when it does not wait for that.
+	SettleAt *time.Time
 
 	Reference    string `gorm:"size:200;not null"`
 	SoldAmount   int64  `gorm:"not null"` // as executed
@@ -147,8 +151,11 @@ type BankAccount struct {
 	Name        string `gorm:"size:140;not null"` // the account holder
 	BIC         string `gorm:"size:11;not null"`
 	Account     string `gorm:"size:34;not null"` // IBAN or the bank's own number
-	UpdatedBy   string `gorm:"size:64;not null"`
-	UpdatedAt   time.Time
+	// When the bank takes instructions, HH:MM in the country's time.
+	OpensAt   string `gorm:"size:5;not null;default:''"`
+	CutOff    string `gorm:"size:5;not null;default:''"`
+	UpdatedBy string `gorm:"size:64;not null"`
+	UpdatedAt time.Time
 }
 
 func (BankAccount) TableName() string { return "liquidity_bank_accounts" }
@@ -218,6 +225,8 @@ type Outcome struct {
 type Payments interface {
 	SettlementsDue(ctx context.Context, environment string, after uuid.UUID, limit int) ([]Due, error)
 	CompleteSettlement(ctx context.Context, paymentID uuid.UUID, partner, reference string) error
+	// ExpectSettlement says when money for a payment that waits can next come.
+	ExpectSettlement(ctx context.Context, paymentID uuid.UUID, at time.Time) error
 	Outcomes(ctx context.Context, ids []uuid.UUID) ([]Outcome, error)
 }
 
@@ -232,8 +241,7 @@ type Corridor struct {
 
 type Network interface {
 	Corridors(ctx context.Context) (map[string]Corridor, error)
-	// PapssLive returns the countries whose central bank is live on PAPSS.
-	PapssLive(ctx context.Context) (map[string]bool, error)
+	Countries(ctx context.Context) (map[string]Country, error) // by ISO code
 }
 
 type Partners interface {

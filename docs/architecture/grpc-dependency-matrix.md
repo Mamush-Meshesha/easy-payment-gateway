@@ -40,6 +40,21 @@ This document audits every synchronous gRPC dependency across the payment-gatewa
 
 ---
 
+### `RoutingService` -> `ResolveCorridor`, `ResolveRails`, `ListPayerOptions`
+- **Classification**: **A. AUTHORITATIVE** (Financial). `ListPayerOptions` only shows what the payer can choose.
+- **Failure**: no corridor, no payment. If only `ResolveRails` fails, the corridor's own partner is used.
+
+### `PricingService` -> `CalculateFee`, `FxService` -> `LockExchangeRate`, `ConsumeExchangeRateLock`
+- **Classification**: **A. AUTHORITATIVE** (Financial)
+- **Failure**: the payment is refused before anybody is charged. There is no fallback price or rate.
+
+### `ComplianceService` -> `CheckPayment`, `CheckLimit`
+- **Classification**: **A. AUTHORITATIVE** (Compliance). `CheckLimit` tells a checkout early which payer details are missing.
+- **Failure**: the payment is refused: nothing is collected without a yes.
+
+### `ProviderService` -> `QueryStatus`
+- **Classification**: **B. EVENTUAL**: asked again until the partner gives a final answer (docs/operations/capacity.md).
+
 ## 2. Settlement Service Dependencies
 
 ### `MerchantService` -> `GetPayoutDestination`
@@ -56,9 +71,16 @@ This document audits every synchronous gRPC dependency across the payment-gatewa
 
 ## 3. Reconciliation Service Dependencies
 
-### `LedgerService` -> `GetTransactions`
+### `MovementSource` -> `ListMovements` (payment-, settlement- and liquidity-service)
 - **Classification**: **A. AUTHORITATIVE** (Financial)
-- **Description**: Fetches historical ledger entries to match with provider reports.
+- **Description**: What our services say has moved at a partner, to compare with its statements.
+
+### `LedgerService` -> `RecordPartnerEntries`, `GetPartnerBalance`
+- **Classification**: **A. AUTHORITATIVE** (Financial)
+- **Description**: Books the statements on our account at the partner. Entries wait and are sent again until the ledger has them.
+
+### `ProviderService` -> `GetStatement`, `ReconciledPayments` -> `MarkReconciled`
+- **Classification**: **B. EVENTUAL**: tried again, nothing waits for them.
 
 ---
 

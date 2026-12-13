@@ -18,6 +18,10 @@ service RoutingService {
   // on a rail that is not certified or above the merchant's KYC tier),
   // OUT_OF_RANGE (amount or daily limit).
   rpc ResolveCorridor(ResolveCorridorRequest) returns (ResolveCorridorResponse);
+  // ListPayerOptions returns where payers of a merchant can pay from, and how:
+  // the corridors that take its payments now, and its own country. Amount
+  // limits are checked when a payment is priced.
+  rpc ListPayerOptions(ListPayerOptionsRequest) returns (ListPayerOptionsResponse);
   rpc UpsertCorridor(Corridor) returns (Corridor);
   rpc ListCorridors(ListCorridorsRequest) returns (ListCorridorsResponse);
   rpc SetMerchantCorridor(SetMerchantCorridorRequest) returns (SetMerchantCorridorResponse);
@@ -165,6 +169,14 @@ message Country {
   // Where the law wants the official rate on a quote: the name of the fx-service
   // source that publishes it, e.g. nbe. Empty = not required.
   string official_rate_source = 20;
+  repeated string business_days = 21;  // the days banks work: MON, TUE, …
+  repeated Holiday holidays = 22;      // by date
+}
+
+// A day on which a country's banks are closed.
+message Holiday {
+  string date = 1;                 // YYYY-MM-DD, in the country
+  string name = 2;
 }
 
 message ListCountriesRequest {}
@@ -255,7 +267,7 @@ message ResolveCorridorRequest {
   string payer_country = 2;
   string source_currency = 3;
   string settlement_currency = 4;
-  int64 amount = 5;
+  int64 amount = 5;             // 0 with check_only: it is not known yet, so no limit is checked
   string payment_id = 6;        // the reservation is idempotent per payment
   string environment = 7;       // TEST or LIVE; anything else is treated as LIVE
   int32 kyc_tier = 8;           // the merchant's KYC tier; not needed for TEST
@@ -271,6 +283,34 @@ message OfficialRateSource {
 message ResolveCorridorResponse {
   Corridor corridor = 1;
   repeated OfficialRateSource official_rates = 2; // rates the quote must carry
+}
+
+message ListPayerOptionsRequest {
+  string merchant_id = 1;
+  string home_country = 2;      // the merchant's, ISO 3166-1 alpha-2
+  string currency = 3;          // what the merchant is paid in
+  string environment = 4;       // TEST or LIVE; anything else is treated as LIVE
+  int32 kyc_tier = 5;
+}
+
+message PayerMethod {
+  string code = 1;              // of the scheme, e.g. mpesa_ke
+  string name = 2;
+  string type = 3;              // MOBILE_MONEY, BANK or CARD
+  repeated string rails = 4;    // provider codes that collect for it
+}
+
+message PayerOption {
+  string country = 1;
+  string country_name = 2;
+  string currency = 3;          // what the payer pays in
+  string corridor_id = 4;       // empty for the merchant's own country
+  repeated PayerMethod methods = 5;
+  repeated string languages = 6; // of the country, main first
+}
+
+message ListPayerOptionsResponse {
+  repeated PayerOption options = 1; // by name of the country
 }
 
 message ListCorridorsRequest {

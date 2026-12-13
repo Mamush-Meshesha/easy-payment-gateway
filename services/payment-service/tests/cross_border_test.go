@@ -42,6 +42,9 @@ func (f *fakeFX) LockRate(ctx context.Context, req domain.FXRequest) (*domain.FX
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if req.Receive > 0 { // whole units, like fx-service
+		amount = (req.Receive*100/95/100 + 1) * 100
+	}
 	q := &domain.FXQuote{LockID: "fxlock_" + uuid.NewString(), SourceCurrency: src, TargetCurrency: tgt, Amount: amount,
 		Rate: "0.95", ConvertedAmount: amount * 95 / 100, SpreadCost: amount * 5 / 100, ExpiresAt: time.Now().Add(15 * time.Minute)}
 	for _, o := range req.Official {
@@ -85,6 +88,16 @@ func (f *fakeRouting) ResolveCorridor(ctx context.Context, req domain.CorridorRe
 		CollectTimeoutMin: 60, PayoutTimeoutMin: 60, PayoutRetries: 1, ReturnAfterMin: 120}, nil
 }
 
+func (f *fakeRouting) PayerOptions(ctx context.Context, req domain.PayerOptionsRequest) ([]domain.PayerOption, error) {
+	if f.refuse != nil {
+		return nil, f.refuse
+	}
+	return []domain.PayerOption{
+		{Country: "ET", Name: "Ethiopia", Currency: "ETB", Methods: []domain.PayerMethod{{Code: "telebirr_et", Scheme: "telebirr_et", Name: "telebirr", Type: "MOBILE_MONEY", Rails: []string{"telebirr"}}}},
+		{Country: "KE", Name: "Kenya", Currency: "KES", Corridor: "corridor-ke-et", Methods: []domain.PayerMethod{{Code: "mpesa_ke", Scheme: "mpesa_ke", Name: "M-Pesa", Type: "MOBILE_MONEY", Rails: []string{"mpesa"}}}},
+	}, nil
+}
+
 // ResolveRails answers with the corridor's own provider, as for a scheme with one rail.
 func (f *fakeRouting) ResolveRails(ctx context.Context, req domain.RailRequest) (*domain.Rails, error) {
 	return &domain.Rails{Scheme: "mpesa_ke", Codes: []string{"mpesa"}}, nil
@@ -101,6 +114,9 @@ type xbApp struct {
 	orch    domain.PaymentOrchestrator
 	ledgr   *recordingLedger
 	pricing mockPricing
+	merch   *mockMerchant
+	comply  *fakeCompliance
+	risk    mockRisk
 }
 
 // newXBApp builds the payment API; crossBorder enables both fx and routing.
@@ -109,15 +125,20 @@ func newXBApp(t *testing.T, prov *mockProvider, crossBorder bool) *xbApp {
 	if err != nil {
 		t.Fatal(err)
 	}
-	db.AutoMigrate(&domain.Payment{}, &domain.PaymentStateHistory{}, &domain.IdempotencyKey{}, &domain.OutboxEvent{}, &domain.PaymentLeg{}, &domain.Quote{})
-	a := &xbApp{db: db, prov: prov, fx: newFakeFX(), route: &fakeRouting{}, ledgr: &recordingLedger{}}
-	opts := []service.Option{service.WithQuotes(repository.NewQuoteRepository(db), time.Minute)}
+	// SQLite locks a whole table for each writer, where PostgreSQL waits for the row.
+	conn, _ := db.DB()
+	conn.SetMaxOpenConns(1)
+	db.AutoMigrate(&domain.Payment{}, &domain.PaymentStateHistory{}, &domain.IdempotencyKey{}, &domain.OutboxEvent{}, &domain.PaymentLeg{}, &domain.Quote{}, &domain.CheckoutSession{})
+	a := &xbApp{db: db, prov: prov, fx: newFakeFX(), route: &fakeRouting{}, ledgr: &recordingLedger{}, merch: &mockMerchant{valid: true}, risk: mockRisk{action: "ALLOW"}}
+	opts := []service.Option{service.WithQuotes(repository.NewQuoteRepository(db), time.Minute), service.WithCheckout(repository.NewCheckoutRepository(db), time.Hour)}
+	a.comply = &fakeCompliance{answer: domain.ComplianceAnswer{Action: domain.ComplianceAllow}}
+	opts = append(opts, service.WithCompliance(a.comply, time.Hour))
 	if crossBorder {
 		opts = append(opts, service.WithFX(a.fx), service.WithRouting(a.route))
 	}
-	a.orch = service.NewPaymentOrchestrator(repository.NewPaymentRepository(db), &mockMerchant{valid: true}, nil,
-		&mockRisk{action: "ALLOW"}, prov, a.ledgr, &a.pricing, opts...)
-	a.r = router.SetupRouter(handler.NewPaymentHandler(a.orch, testCallbackVerifier(t)))
+	a.orch = service.NewPaymentOrchestrator(repository.NewPaymentRepository(db), a.merch, nil,
+		&a.risk, prov, a.ledgr, &a.pricing, opts...)
+	a.r = router.SetupRouter(handler.NewPaymentHandler(a.orch, testCallbackVerifier(t)), handler.NewCheckoutHandler(a.orch, "https://pay.test"))
 	return a
 }
 
@@ -219,6 +240,10 @@ func TestCrossBorder_PendingThenResolvedKeepsLegData(t *testing.T) {
 	if !col.CompletedAt.After(col.StartedAt) && !col.CompletedAt.Equal(col.StartedAt) {
 		t.Errorf("completed before started: %+v", col)
 	}
+	// Without it no statement could be matched to the ledger.
+	if len(a.ledgr.crossBorder) != 1 || a.ledgr.crossBorder[0].ProviderTxID != "ws_CO_9" {
+		t.Errorf("ledger posting %+v", a.ledgr.crossBorder)
+	}
 }
 
 func TestCrossBorder_ProviderFailureFailsLegs(t *testing.T) {
@@ -317,8 +342,8 @@ func (m *liveMerchant) GetMerchantProfile(_ context.Context, id uuid.UUID) (*dom
 func TestCrossBorder_LiveSendsKycTier(t *testing.T) {
 	a := newXBApp(t, &mockProvider{status: "SUCCESS"}, true)
 	orch := service.NewPaymentOrchestrator(repository.NewPaymentRepository(a.db), &liveMerchant{mockMerchant{valid: true}}, nil,
-		&mockRisk{action: "ALLOW"}, a.prov, a.ledgr, &mockPricing{}, service.WithFX(a.fx), service.WithRouting(a.route))
-	a.r = router.SetupRouter(handler.NewPaymentHandler(orch, testCallbackVerifier(t)))
+		&mockRisk{action: "ALLOW"}, a.prov, a.ledgr, &mockPricing{}, service.WithFX(a.fx), service.WithRouting(a.route), cleared())
+	a.r = router.SetupRouter(handler.NewPaymentHandler(orch, testCallbackVerifier(t)), nil)
 	w := a.create(t, "k1", nil)
 	if len(a.route.requests) != 1 {
 		t.Fatalf("routing not asked: %d %s", w.Code, w.Body.String())
@@ -343,8 +368,8 @@ func TestCrossBorder_RefusedCorridorFailsBeforeFXAndProvider(t *testing.T) {
 func TestCrossBorder_NeedsRoutingAndPayerCountry(t *testing.T) {
 	a := newXBApp(t, &mockProvider{status: "SUCCESS"}, false)
 	a.orch = service.NewPaymentOrchestrator(repository.NewPaymentRepository(a.db), &mockMerchant{valid: true}, nil,
-		&mockRisk{action: "ALLOW"}, a.prov, a.ledgr, &mockPricing{}, service.WithFX(a.fx)) // FX but no routing
-	a.r = router.SetupRouter(handler.NewPaymentHandler(a.orch, testCallbackVerifier(t)))
+		&mockRisk{action: "ALLOW"}, a.prov, a.ledgr, &mockPricing{}, service.WithFX(a.fx), cleared()) // FX but no routing
+	a.r = router.SetupRouter(handler.NewPaymentHandler(a.orch, testCallbackVerifier(t)), handler.NewCheckoutHandler(a.orch, "https://pay.test"))
 	if w := a.create(t, "k1", nil); w.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("without routing: %d %s", w.Code, w.Body.String())
 	}

@@ -44,6 +44,7 @@ func change(t *testing.T, s *routing_grpc.RoutingGrpcServer, iso2 string, mut fu
 
 func reviewed(c *pb.Country) {
 	c.Status, c.FxRegime, c.LicenceRoute, c.Licensee, c.DataResidency = "LIVE", "MANAGED", "PARTNER", "Partner Bank", "NONE"
+	c.Holidays = []*pb.Holiday{{Date: "2099-12-25", Name: "Christmas Day"}}
 }
 
 func TestCountrySeed_54CompleteRows(t *testing.T) {
@@ -60,6 +61,7 @@ func TestCountrySeed_54CompleteRows(t *testing.T) {
 		iso2[c.ISO2], iso3[c.ISO3], phone[c.PhoneCode] = true, true, true
 		_, err := time.LoadLocation(c.Timezone)
 		assert.NoError(t, err, c.Name)
+		assert.Len(t, c.BusinessDays, 5, c.Name)
 		assert.NotEmpty(t, c.Regulator, c.Name)
 		assert.NotEmpty(t, c.Languages, c.Name)
 		require.NotEmpty(t, c.Currencies, c.Name)
@@ -158,17 +160,32 @@ func TestCorridor_CurrencyMustBeAcceptedInTheCountry(t *testing.T) {
 func TestCountry_LiveNeedsReview(t *testing.T) {
 	s, _ := corridorServer(t)
 	for name, mut := range map[string]func(*pb.Country){
-		"FX regime":      func(c *pb.Country) { c.FxRegime = "UNKNOWN" },
-		"licence route":  func(c *pb.Country) { c.LicenceRoute = "UNKNOWN" },
-		"licensee":       func(c *pb.Country) { c.Licensee = " " },
-		"data residency": func(c *pb.Country) { c.DataResidency = "UNKNOWN" },
-		"XXX":            func(c *pb.Country) { c.Currencies = []string{"XXX"} },
+		"FX regime":       func(c *pb.Country) { c.FxRegime = "UNKNOWN" },
+		"licence route":   func(c *pb.Country) { c.LicenceRoute = "UNKNOWN" },
+		"licensee":        func(c *pb.Country) { c.Licensee = " " },
+		"data residency":  func(c *pb.Country) { c.DataResidency = "UNKNOWN" },
+		"coming holidays": func(c *pb.Country) { c.Holidays[0].Date = "2020-12-25" },
+		"XXX":             func(c *pb.Country) { c.Currencies = []string{"XXX"} },
 	} {
 		_, err := change(t, s, "KE", func(c *pb.Country) { reviewed(c); mut(c) })
 		assert.Equal(t, codes.FailedPrecondition, code(err), name)
 		assert.ErrorContains(t, err, name)
 	}
 	assert.Equal(t, "TEST_ONLY", country(t, s, "KE").Status)
+}
+
+func TestCountry_KeepsItsBankCalendar(t *testing.T) {
+	s, _ := corridorServer(t)
+	assert.Equal(t, []string{"SUN", "MON", "TUE", "WED", "THU"}, country(t, s, "EG").BusinessDays)
+	_, err := change(t, s, "KE", func(c *pb.Country) {
+		c.BusinessDays = []string{"sat", "MON", "mon"}
+		c.Holidays = []*pb.Holiday{{Date: "2026-12-25", Name: "Christmas Day "}, {Date: "2026-12-12", Name: "Jamhuri Day"}}
+	})
+	require.NoError(t, err)
+	c := country(t, s, "KE")
+	assert.Equal(t, []string{"MON", "SAT"}, c.BusinessDays)
+	require.Len(t, c.Holidays, 2)
+	assert.Equal(t, []string{"2026-12-12", "Christmas Day"}, []string{c.Holidays[0].Date, c.Holidays[1].Name})
 }
 
 func TestCountry_UpdateValidatesAndAudits(t *testing.T) {
@@ -182,6 +199,13 @@ func TestCountry_UpdateValidatesAndAudits(t *testing.T) {
 		"bad status":   func(r *pb.UpdateCountryRequest) { r.Country.Status = "ON" },
 		"bad regime":   func(r *pb.UpdateCountryRequest) { r.Country.FxRegime = "" },
 		"no currency":  func(r *pb.UpdateCountryRequest) { r.Country.Currencies = nil },
+		"no days":      func(r *pb.UpdateCountryRequest) { r.Country.BusinessDays = nil },
+		"bad day":      func(r *pb.UpdateCountryRequest) { r.Country.BusinessDays = []string{"MONDAY"} },
+		"bad holiday":  func(r *pb.UpdateCountryRequest) { r.Country.Holidays = []*pb.Holiday{{Date: "25/12/2026", Name: "x"}} },
+		"no name":      func(r *pb.UpdateCountryRequest) { r.Country.Holidays = []*pb.Holiday{{Date: "2026-12-25"}} },
+		"twice": func(r *pb.UpdateCountryRequest) {
+			r.Country.Holidays = []*pb.Holiday{{Date: "2026-12-25", Name: "x"}, {Date: "2026-12-25", Name: "y"}}
+		},
 		"bad language": func(r *pb.UpdateCountryRequest) { r.Country.Languages = []string{"English"} },
 	} {
 		req := &pb.UpdateCountryRequest{Country: proto.Clone(before).(*pb.Country), ActorId: "admin-1", Reason: "valid reason"}

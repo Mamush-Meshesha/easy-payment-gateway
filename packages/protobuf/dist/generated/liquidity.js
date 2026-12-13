@@ -725,6 +725,7 @@ function createBaseInstruction() {
         bankStatus: "",
         bankReason: "",
         sendProblem: "",
+        settleAt: "",
     };
 }
 exports.Instruction = {
@@ -791,6 +792,9 @@ exports.Instruction = {
         }
         if (message.sendProblem !== "") {
             writer.uint32(170).string(message.sendProblem);
+        }
+        if (message.settleAt !== "") {
+            writer.uint32(178).string(message.settleAt);
         }
         return writer;
     },
@@ -954,6 +958,13 @@ exports.Instruction = {
                         message.sendProblem = reader.string();
                         continue;
                     }
+                    case 22: {
+                        if (tag !== 178) {
+                            break;
+                        }
+                        message.settleAt = reader.string();
+                        continue;
+                    }
                 }
                 if ((tag & 7) === 4 || tag === 0) {
                     break;
@@ -1049,6 +1060,11 @@ exports.Instruction = {
                 : isSet(object.send_problem)
                     ? globalThis.String(object.send_problem)
                     : "",
+            settleAt: isSet(object.settleAt)
+                ? globalThis.String(object.settleAt)
+                : isSet(object.settle_at)
+                    ? globalThis.String(object.settle_at)
+                    : "",
         };
     },
     toJSON(message) {
@@ -1116,6 +1132,9 @@ exports.Instruction = {
         if (message.sendProblem !== "") {
             obj.sendProblem = message.sendProblem;
         }
+        if (message.settleAt !== "") {
+            obj.settleAt = message.settleAt;
+        }
         return obj;
     },
     create(base) {
@@ -1144,11 +1163,22 @@ exports.Instruction = {
         message.bankStatus = object.bankStatus ?? "";
         message.bankReason = object.bankReason ?? "";
         message.sendProblem = object.sendProblem ?? "";
+        message.settleAt = object.settleAt ?? "";
         return message;
     },
 };
 function createBaseBankAccount() {
-    return { environment: "", country: "", currency: "", name: "", bic: "", account: "", actorId: "" };
+    return {
+        environment: "",
+        country: "",
+        currency: "",
+        name: "",
+        bic: "",
+        account: "",
+        actorId: "",
+        opensAt: "",
+        cutOff: "",
+    };
 }
 exports.BankAccount = {
     encode(message, writer = new wire_1.BinaryWriter()) {
@@ -1172,6 +1202,12 @@ exports.BankAccount = {
         }
         if (message.actorId !== "") {
             writer.uint32(58).string(message.actorId);
+        }
+        if (message.opensAt !== "") {
+            writer.uint32(66).string(message.opensAt);
+        }
+        if (message.cutOff !== "") {
+            writer.uint32(74).string(message.cutOff);
         }
         return writer;
     },
@@ -1237,6 +1273,20 @@ exports.BankAccount = {
                         message.actorId = reader.string();
                         continue;
                     }
+                    case 8: {
+                        if (tag !== 66) {
+                            break;
+                        }
+                        message.opensAt = reader.string();
+                        continue;
+                    }
+                    case 9: {
+                        if (tag !== 74) {
+                            break;
+                        }
+                        message.cutOff = reader.string();
+                        continue;
+                    }
                 }
                 if ((tag & 7) === 4 || tag === 0) {
                     break;
@@ -1261,6 +1311,16 @@ exports.BankAccount = {
                 ? globalThis.String(object.actorId)
                 : isSet(object.actor_id)
                     ? globalThis.String(object.actor_id)
+                    : "",
+            opensAt: isSet(object.opensAt)
+                ? globalThis.String(object.opensAt)
+                : isSet(object.opens_at)
+                    ? globalThis.String(object.opens_at)
+                    : "",
+            cutOff: isSet(object.cutOff)
+                ? globalThis.String(object.cutOff)
+                : isSet(object.cut_off)
+                    ? globalThis.String(object.cut_off)
                     : "",
         };
     },
@@ -1287,6 +1347,12 @@ exports.BankAccount = {
         if (message.actorId !== "") {
             obj.actorId = message.actorId;
         }
+        if (message.opensAt !== "") {
+            obj.opensAt = message.opensAt;
+        }
+        if (message.cutOff !== "") {
+            obj.cutOff = message.cutOff;
+        }
         return obj;
     },
     create(base) {
@@ -1301,6 +1367,8 @@ exports.BankAccount = {
         message.bic = object.bic ?? "";
         message.account = object.account ?? "";
         message.actorId = object.actorId ?? "";
+        message.opensAt = object.opensAt ?? "";
+        message.cutOff = object.cutOff ?? "";
         return message;
     },
 };

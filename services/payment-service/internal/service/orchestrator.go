@@ -28,7 +28,12 @@ type PaymentOrchestratorImpl struct {
 
 	settlement domain.SettlementRepository // nil: no cross-border refunds
 	quotes     domain.QuoteRepository      // nil: no quotes
+	compliance domain.ComplianceClient     // nil: LIVE payments are refused
+	rateHold   time.Duration               // how long a held payment keeps its exchange rate
 	quoteTTL   time.Duration
+
+	checkouts   domain.CheckoutRepository // nil: no hosted checkout
+	checkoutTTL time.Duration
 
 	// publicEnv is the environment of public (QR / checkout) payments, which
 	// carry no API key to infer it from. Read once at startup.
@@ -125,7 +130,21 @@ func (o *PaymentOrchestratorImpl) getMerchantConfigWithCache(ctx context.Context
 	return &config, nil
 }
 
-func (o *PaymentOrchestratorImpl) ProcessPayment(ctx context.Context, req *domain.PaymentRequest, payloadHash string) (resp *domain.PaymentResponse, err error) {
+func (o *PaymentOrchestratorImpl) ProcessPayment(ctx context.Context, req *domain.PaymentRequest, payloadHash string) (*domain.PaymentResponse, error) {
+	// Auth & Validation (Merchant Service)
+	isValid, merchantID, env, err := o.merchant.ValidateApiKey(ctx, req.APIKey)
+	if err != nil {
+		return nil, fmt.Errorf("failed to validate api key: %w", err)
+	}
+	if !isValid {
+		return nil, errors.New("invalid api key")
+	}
+	req.MerchantID, req.Environment = merchantID, env
+	return o.pay(ctx, req, payloadHash)
+}
+
+// pay makes the payment of a merchant that is known.
+func (o *PaymentOrchestratorImpl) pay(ctx context.Context, req *domain.PaymentRequest, payloadHash string) (resp *domain.PaymentResponse, err error) {
 	crossBorder := req.SettlementCurrency != "" && !strings.EqualFold(req.SettlementCurrency, req.Currency)
 	if crossBorder && (o.fx == nil || o.routing == nil) {
 		return nil, domain.ErrCrossBorderUnavailable
@@ -134,19 +153,8 @@ func (o *PaymentOrchestratorImpl) ProcessPayment(ctx context.Context, req *domai
 		return nil, domain.ErrPayerCountryRequired
 	}
 
-	// 1. Auth & Validation (Merchant Service)
-	isValid, merchantID, env, err := o.merchant.ValidateApiKey(ctx, req.APIKey)
-	if err != nil {
-		return nil, fmt.Errorf("failed to validate api key: %w", err)
-	}
-	if !isValid {
-		return nil, errors.New("invalid api key")
-	}
-	req.MerchantID = merchantID
-	req.Environment = env
-
-	// 1b. Get Merchant Config
-	config, err := o.getMerchantConfigWithCache(ctx, merchantID)
+	// 1. Get Merchant Config
+	config, err := o.getMerchantConfigWithCache(ctx, req.MerchantID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get merchant config: %w", err)
 	}
@@ -155,12 +163,24 @@ func (o *PaymentOrchestratorImpl) ProcessPayment(ctx context.Context, req *domai
 	// are collected by the corridor's provider, which routing-service checks
 	// against the merchant's enabled corridors.
 	if !crossBorder && !domain.MethodEnabled(config.EnabledPaymentMethods, req.PaymentMethod) {
-		return nil, fmt.Errorf("payment method %s is not enabled for this merchant", req.PaymentMethod)
+		return nil, domain.ErrMethodNotEnabled
+	}
+	if !crossBorder && req.ProviderID == uuid.Nil {
+		req.ProviderID = domain.ProviderIDForCode(req.PaymentMethod)
 	}
 
 	quote, err := o.quoteFor(ctx, req)
 	if err != nil {
 		return nil, err
+	}
+
+	phone, err := domain.KeepMsisdn(ctx, strings.ToUpper(req.PayerCountry), req.PayerPhone)
+	if err != nil {
+		return nil, err
+	}
+	ip := req.IPAddress
+	if domain.KeptElsewhere(strings.ToUpper(req.PayerCountry)) {
+		ip = "" // personal data too, and nothing needs it later
 	}
 
 	// 2. Create Payment & Idempotency Lock
@@ -175,12 +195,14 @@ func (o *PaymentOrchestratorImpl) ProcessPayment(ctx context.Context, req *domai
 		Status:            domain.StateCreated,
 		ProviderID:        &req.ProviderID,
 		CustomerID:        req.CustomerID,
-		IPAddress:         req.IPAddress,
+		IPAddress:         ip,
 		PaymentMethod:     req.PaymentMethod,
 		ReturnURL:         req.ReturnURL,
 		CancelURL:         req.CancelURL,
-		PayerMsisdn:       req.PayerPhone,
+		PayerMsisdn:       phone,
 		PayerCountry:      strings.ToUpper(req.PayerCountry),
+		CheckoutSessionID: req.SessionID,
+		Scheme:            req.Scheme,
 		Version:           1,
 	}
 
@@ -209,9 +231,10 @@ func (o *PaymentOrchestratorImpl) ProcessPayment(ctx context.Context, req *domai
 		if errors.Is(err, domain.ErrIdempotentHit) {
 			// True idempotent replay: same key AND same payload — return existing payment as-is.
 			return &domain.PaymentResponse{
-				PaymentID: p.ID,
-				Status:    p.Status,
-				Reason:    "Idempotent response",
+				PaymentID:   p.ID,
+				Status:      p.Status,
+				Reason:      "Idempotent response",
+				CheckoutURL: p.CheckoutURL,
 			}, nil
 		}
 		if errors.Is(err, domain.ErrIdempotencyMismatch) {
@@ -229,7 +252,9 @@ func (o *PaymentOrchestratorImpl) ProcessPayment(ctx context.Context, req *domai
 			return o.failPayment(ctx, p, "No corridor available for this payment")
 		}
 	}
-	if err := o.setPrice(ctx, p, quote); err != nil {
+	var fxMargin int64
+	price, err := o.setPrice(ctx, p, quote)
+	if err != nil {
 		log.Printf("[PRICING] payment %s: %v", p.ID, err)
 		return o.failPayment(ctx, p, priceFailure(err))
 	}
@@ -238,12 +263,18 @@ func (o *PaymentOrchestratorImpl) ProcessPayment(ctx context.Context, req *domai
 		if quote != nil {
 			lockID = quote.FxLockID
 		}
-		if err := o.lockFX(ctx, p, req.SettlementCurrency, lockID); err != nil {
+		if fxMargin, err = o.lockFX(ctx, p, req.SettlementCurrency, lockID); err != nil {
 			log.Printf("[FX] payment %s: %v", p.ID, err)
 			return o.failPayment(ctx, p, "FX quote unavailable or invalid")
 		}
 		if money.AfterFee(p.SettlementAmount, p.Amount, p.FeeAmount) <= 0 {
 			return o.failPayment(ctx, p, domain.ErrAmountTooSmall.Error())
+		}
+	}
+	if quote == nil {
+		if err := o.checkMargin(ctx, p, price, fxMargin); err != nil {
+			log.Printf("[PRICING] payment %s: %v", p.ID, err)
+			return o.failPayment(ctx, p, priceFailure(err))
 		}
 	}
 
@@ -259,19 +290,48 @@ func (o *PaymentOrchestratorImpl) ProcessPayment(ctx context.Context, req *domai
 		return o.failPayment(ctx, p, fmt.Sprintf("Risk Block: %s", riskReason))
 	}
 
-	if requires3ds || action == "CHALLENGE" {
+	// 3a. Compliance. Nothing is collected before it said yes.
+	reviewReason := ""
+	if action == "REVIEW" {
+		reviewReason = cmp.Or(riskReason, "a risk rule asks for a review")
+	}
+	answer, err := o.comply(ctx, p, req.Payer, reviewReason)
+	if err != nil {
+		log.Printf("[COMPLIANCE] payment %s: %v", p.ID, err)
+		return o.failPayment(ctx, p, unavailable)
+	}
+	switch answer.Action {
+	case domain.ComplianceRefuse:
+		if answer.Code == domain.CodeResidency { // it may not be stored here
+			p.PayerMsisdn, p.IPAddress = "", ""
+		}
+		resp, err := o.failPayment(ctx, p, answer.Message)
+		resp.Code, resp.Missing = answer.Code, answer.Missing
+		return resp, err
+	case domain.ComplianceReview:
+		if err := o.hold(ctx, p); err != nil {
+			return nil, err
+		}
+		return &domain.PaymentResponse{PaymentID: p.ID, Status: p.Status, Reason: answer.Message}, nil
+	}
+	return o.proceed(ctx, p, requires3ds || action == "CHALLENGE", "Risk evaluation passed")
+}
+
+// proceed collects a payment that passed its checks; passed says which.
+func (o *PaymentOrchestratorImpl) proceed(ctx context.Context, p *domain.Payment, challenge bool, passed string) (*domain.PaymentResponse, error) {
+	if challenge {
 		// 3DS2 Challenge Fallback
 		outbox := o.buildOutboxEvent(p, "PaymentRequiresAction")
+		// Mock 3DS Issuer URL for frontend to render in an iframe or redirect
+		p.CheckoutURL = fmt.Sprintf("/mock-issuer/3ds2/challenge?payment_id=%s", p.ID)
 		if err := o.transitionState(ctx, p, domain.StateRequiresAction, "3DS2 Challenge Required", outbox); err != nil {
 			return nil, err
 		}
-		// Mock 3DS Issuer URL for frontend to render in an iframe or redirect
-		mock3dsURL := fmt.Sprintf("/mock-issuer/3ds2/challenge?payment_id=%s", p.ID)
 		return &domain.PaymentResponse{
 			PaymentID:   p.ID,
 			Status:      domain.StateRequiresAction,
 			Reason:      "SCA Challenge Required",
-			CheckoutURL: mock3dsURL,
+			CheckoutURL: p.CheckoutURL,
 		}, nil
 	}
 
@@ -283,7 +343,7 @@ func (o *PaymentOrchestratorImpl) ProcessPayment(ctx context.Context, req *domai
 	}
 
 	// 4. Update to INITIATED
-	if err := o.transitionState(ctx, p, domain.StateInitiated, "Risk evaluation passed", nil); err != nil {
+	if err := o.transitionState(ctx, p, domain.StateInitiated, passed, nil); err != nil {
 		return nil, err
 	}
 
@@ -301,7 +361,8 @@ func (o *PaymentOrchestratorImpl) ProcessPayment(ctx context.Context, req *domai
 	}
 	p.ProviderRef = provRes.ExternalRef
 	o.recordCollectionResult(p, provRes)
-	provStatus, checkoutURL := provRes.Status, provRes.RedirectURL
+	p.CheckoutURL = provRes.RedirectURL
+	provStatus := provRes.Status
 
 	switch provStatus {
 	case "SUCCESS":
@@ -323,7 +384,7 @@ func (o *PaymentOrchestratorImpl) ProcessPayment(ctx context.Context, req *domai
 			log.Printf("Failed to transition to PENDING: %v", err)
 			return nil, err
 		}
-		return &domain.PaymentResponse{PaymentID: p.ID, Status: domain.StatePending, Reason: "Pending provider callback", CheckoutURL: checkoutURL}, nil
+		return &domain.PaymentResponse{PaymentID: p.ID, Status: domain.StatePending, Reason: "Pending provider callback", CheckoutURL: p.CheckoutURL}, nil
 	default:
 		o.transitionState(ctx, p, domain.StateUnknown, "Unknown provider status", nil)
 		return &domain.PaymentResponse{PaymentID: p.ID, Status: domain.StateUnknown, Reason: provStatus}, nil
@@ -414,29 +475,50 @@ func (o *PaymentOrchestratorImpl) ResolvePaymentStatus(ctx context.Context, paym
 	return nil
 }
 
+// FailUnstarted ends a payment that never reached a provider, so nobody was debited.
+func (o *PaymentOrchestratorImpl) FailUnstarted(ctx context.Context, paymentID uuid.UUID) error {
+	p, err := o.repo.GetPaymentByID(ctx, paymentID, "")
+	if err != nil {
+		return err
+	}
+	if p.Status != domain.StateCreated || time.Since(p.CreatedAt) < domain.StartWithin {
+		return nil
+	}
+	return o.transitionState(ctx, p, domain.StateFailed, "The payment did not start", o.buildOutboxEvent(p, "PaymentStatusChanged"))
+}
+
 // QueryPendingPayment resolves a payment whose callback has not arrived by
 // asking the provider (status query). Only a final provider answer changes the
-// payment: PENDING or UNKNOWN leaves it waiting, so a lost callback can never
+// payment, or the provider's word that the request never arrived: PENDING or UNKNOWN leaves it waiting, so a lost callback can never
 // fail a payment the customer actually paid.
 func (o *PaymentOrchestratorImpl) QueryPendingPayment(ctx context.Context, paymentID uuid.UUID) error {
 	p, err := o.repo.GetPaymentByID(ctx, paymentID, "")
 	if err != nil {
 		return err
 	}
-	if p.Status != domain.StatePending && p.Status != domain.StateRequiresAction && p.Status != domain.StateUnknown {
+	switch p.Status {
+	case domain.StatePending, domain.StateRequiresAction, domain.StateUnknown, domain.StateProcessing:
+	default:
 		return nil
 	}
-	if p.ProviderID == nil || p.ProviderRef == "" {
-		return nil // never reached the provider, or the provider gave no reference
+	if p.ProviderID == nil {
+		return nil // never reached a provider
 	}
+	// Without the provider's reference (its answer was lost) the question is asked
+	// by ours, the payment ID. A provider that cannot look it up says UNKNOWN.
 	res, err := o.provider.QueryPaymentStatus(ctx, p.ID, *p.ProviderID, p.ProviderRef, p.Environment)
 	if err != nil {
 		return fmt.Errorf("status query for %s: %w", p.ID, err)
 	}
+	res = res.IfNeverArrived(p.UpdatedAt, p.ProviderRef)
 	switch res.Status {
 	case "SUCCESS", "FAILED":
 		log.Printf("[STATUS QUERY] payment %s resolved to %s by provider query", p.ID, res.Status)
-		return o.ResolvePaymentStatus(ctx, p.ID, res.Status, p.ProviderID.String(), "")
+		learned := ""
+		if p.ProviderRef == "" {
+			learned = res.ExternalRef // refunds and statements need it
+		}
+		return o.ResolvePaymentStatus(ctx, p.ID, res.Status, p.ProviderID.String(), learned)
 	default:
 		return nil
 	}
@@ -450,25 +532,26 @@ func (o *PaymentOrchestratorImpl) QueryPendingPayment(ctx context.Context, payme
 func (o *PaymentOrchestratorImpl) completePayment(ctx context.Context, p *domain.Payment) domain.PaymentState {
 	// Payments made before fees were fixed at creation are priced now.
 	if p.PricedAt == nil {
-		fee, err := o.price(ctx, p)
-		if err != nil {
+		if _, err := o.price(ctx, p); err != nil {
 			log.Printf("[COMPLETION] payment %s: pricing unavailable, will retry: %v", p.ID, err)
 			return domain.StateCompletionPending
 		}
-		p.FeeAmount = fee
 	}
 
 	provID := ""
 	if p.ProviderID != nil {
 		provID = p.ProviderID.String()
 	}
+	// Statements are matched to the ledger by this reference, also when no callback
+	// brought the provider's own one.
+	reference := p.CollectionRef()
 	if p.IsCrossBorder {
 		// Both currencies in one ledger transaction (source side through the
 		// FX position to the merchant's balance in the settlement currency).
 		credit, err := o.ledger.RecordCrossBorderEntry(ctx, domain.CrossBorderPosting{
 			PaymentID: p.ID, MerchantID: p.MerchantID, Environment: p.Environment,
-			ProviderID: provID, ProviderTxID: p.ProviderTxID,
-			SourceCurrency: p.Currency, SourceAmount: p.Amount, PlatformFee: p.FeeAmount,
+			ProviderID: provID, ProviderTxID: reference,
+			SourceCurrency: p.Currency, SourceAmount: p.Amount, PlatformFee: p.FeeAmount, TaxAmount: p.TaxAmount, TaxCountry: p.TaxCountry,
 			TargetCurrency: p.SettlementCurrency, TargetAmount: p.SettlementAmount, FxLockID: p.FxLockID,
 		})
 		if err != nil {
@@ -477,7 +560,10 @@ func (o *PaymentOrchestratorImpl) completePayment(ctx context.Context, p *domain
 		}
 		o.startSettlement(p, credit)
 	} else {
-		status, err := o.ledger.RecordJournalEntry(ctx, p.MerchantID, p.ID, provID, p.ProviderTxID, p.Amount, p.Amount-p.FeeAmount, p.FeeAmount, p.Currency, p.Environment)
+		status, err := o.ledger.RecordJournalEntry(ctx, domain.DomesticPosting{
+			PaymentID: p.ID, MerchantID: p.MerchantID, Environment: p.Environment, ProviderID: provID, ProviderTxID: reference,
+			Currency: p.Currency, Amount: p.Amount, PlatformFee: p.FeeAmount, TaxAmount: p.TaxAmount, TaxCountry: p.TaxCountry,
+		})
 		if err != nil || status == "TIMEOUT" {
 			log.Printf("[COMPLETION] payment %s: ledger not posted, will retry: status=%s err=%v", p.ID, status, err)
 			return domain.StateCompletionPending
@@ -515,8 +601,12 @@ func (o *PaymentOrchestratorImpl) transitionState(ctx context.Context, p *domain
 		Reason:     reason,
 	}
 	p.Status = nextState
+	switch nextState {
+	case domain.StateCompletionPending, domain.StateSucceeded, domain.StateFailed:
+		p.CheckoutURL = "" // nothing left for the payer to do
+	}
 	if nextState == domain.StateFailed {
-		p.FeeAmount = 0 // nothing was charged
+		p.FeeAmount, p.TaxAmount = 0, 0 // nothing was charged
 	}
 	o.trackCrossBorder(p, nextState)
 
@@ -641,7 +731,7 @@ func (o *PaymentOrchestratorImpl) GetPublicMerchantProfile(ctx context.Context, 
 		MerchantName:          profile.PublicName(),
 		Status:                profile.Status,
 		AllowedPaymentMethods: allowedMethods,
-		DefaultCurrency:       "ETB",
+		DefaultCurrency:       profile.DefaultCurrency,
 		QRMode:                "STATIC_MERCHANT",
 	}, nil
 }
@@ -810,11 +900,14 @@ func (o *PaymentOrchestratorImpl) ProcessPublicPayment(ctx context.Context, req 
 		p.ProviderID = &providerID
 	}
 	p.PaymentMethod = method
-	if req.PhoneNumber != "" {
-		p.PayerMsisdn = req.PhoneNumber
-	}
 	if req.PayerCountry != "" {
 		p.PayerCountry = strings.ToUpper(req.PayerCountry)
+	}
+	if req.PhoneNumber != "" {
+		if p.PayerMsisdn, err = domain.KeepMsisdn(ctx, p.PayerCountry, req.PhoneNumber); err != nil {
+			log.Printf("[CHECKOUT] payment %s: %v", p.ID, err)
+			return nil, errors.New(unavailable)
+		}
 	}
 
 	// 3b. Pick the rail that collects, and the ones to fall back to.
@@ -826,10 +919,33 @@ func (o *PaymentOrchestratorImpl) ProcessPublicPayment(ctx context.Context, req 
 
 	// 3c. Fix the fee for the chosen method.
 	if !fixed || p.PricedAt == nil {
-		if err := o.setPrice(ctx, p, nil); err != nil {
+		price, err := o.setPrice(ctx, p, nil)
+		if err == nil && p.CorridorID == "" { // a cross-border payment was checked when its rate was locked
+			err = o.checkMargin(ctx, p, price, 0)
+		}
+		if err != nil {
 			log.Printf("[PRICING] payment %s: %v", p.ID, err)
 			return nil, errors.New(priceFailure(err))
 		}
+	}
+
+	// 3d. Compliance. Nothing is collected before it said yes.
+	answer, err := o.comply(ctx, p, req.Payer, "")
+	if err != nil {
+		log.Printf("[COMPLIANCE] payment %s: %v", p.ID, err)
+		return nil, errors.New(unavailable)
+	}
+	switch answer.Action {
+	case domain.ComplianceRefuse: // the payer may add what is missing and try again
+		return nil, &domain.ComplianceRefusal{Code: answer.Code, Message: answer.Message, Missing: answer.Missing}
+	case domain.ComplianceReview:
+		if err := o.hold(ctx, p); err != nil {
+			if errors.Is(err, domain.ErrOptimisticLockFailed) {
+				return nil, domain.ErrPaymentNotPayable
+			}
+			return nil, fmt.Errorf("failed to hold payment: %w", err)
+		}
+		return &domain.PublicPaymentResponse{PaymentID: p.ID, Status: p.Status, ReturnURL: p.ReturnURL, CancelURL: p.CancelURL, Message: answer.Message}, nil
 	}
 
 	// 4. Transition to PROCESSING state (also persists provider, method and payer)
@@ -857,6 +973,7 @@ func (o *PaymentOrchestratorImpl) ProcessPublicPayment(ctx context.Context, req 
 
 	// 6. Check for H5 Redirect URL (e.g. Telebirr toPayUrl)
 	if checkoutURL := provRes.RedirectURL; checkoutURL != "" {
+		p.CheckoutURL = checkoutURL
 		_ = o.transitionState(ctx, p, domain.StateRequiresAction, "Redirecting to provider H5 checkout", nil)
 		return &domain.PublicPaymentResponse{
 			PaymentID:   p.ID,
@@ -1007,7 +1124,7 @@ func (o *PaymentOrchestratorImpl) routeCorridor(ctx context.Context, p *domain.P
 	providerID := domain.ProviderIDForCode(c.CollectProvider)
 	p.ProviderID = &providerID
 	p.PaymentMethod = c.CollectProvider
-	p.CorridorID, p.OfficialRates = c.ID, c.OfficialRates
+	p.CorridorID, p.OfficialRates, p.PayoutProvider = c.ID, c.OfficialRates, c.PayoutProvider
 	if c.CollectTimeoutMin > 0 {
 		until := time.Now().Add(time.Duration(c.CollectTimeoutMin) * time.Minute)
 		p.CollectUntil = &until
@@ -1018,19 +1135,20 @@ func (o *PaymentOrchestratorImpl) routeCorridor(ctx context.Context, p *domain.P
 
 // lockFX binds an exchange rate to the payment: the merchant's quote (fxLockID)
 // or, without one, the current rate. fx-service lets a lock fund one payment only.
-func (o *PaymentOrchestratorImpl) lockFX(ctx context.Context, p *domain.Payment, settlementCurrency, fxLockID string) error {
+// It returns the FX margin in the settlement currency.
+func (o *PaymentOrchestratorImpl) lockFX(ctx context.Context, p *domain.Payment, settlementCurrency, fxLockID string) (int64, error) {
 	tgt := strings.ToUpper(settlementCurrency)
 	lockID := fxLockID
 	if lockID == "" {
 		q, err := o.fx.LockRate(ctx, domain.FXRequest{Official: p.OfficialRates, CorridorID: p.CorridorID, Environment: p.Environment, Source: p.Currency, Target: tgt, Amount: p.Amount})
 		if err != nil {
-			return err
+			return 0, err
 		}
 		lockID = q.LockID
 	}
 	q, err := o.fx.ConsumeLock(ctx, lockID, p.CorridorID, p.Currency, tgt, p.Amount, p.ID)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	p.IsCrossBorder = true
 	p.SettlementCurrency = tgt
@@ -1040,16 +1158,16 @@ func (o *PaymentOrchestratorImpl) lockFX(ctx context.Context, p *domain.Payment,
 	p.SettlementStatus = domain.SettlementPending
 	p.RecordLeg(domain.PaymentLeg{
 		Leg: domain.LegFX, Status: domain.LegPending, ExternalRef: lockID,
-		Amount: q.ConvertedAmount, Currency: tgt, CostAmount: q.SpreadCost, CostCurrency: tgt,
+		Amount: q.ConvertedAmount, Currency: tgt, CostAmount: q.SpreadCost, CostCurrency: tgt, CostSource: domain.CostActual,
 	})
-	return nil
+	return q.SpreadCost, nil
 }
 
 // startSettlement opens the SETTLEMENT leg for what the merchant was credited.
 // It stays PENDING, and nothing is paid out, until liquidity-service has the
 // money for it in the merchant's country.
 func (o *PaymentOrchestratorImpl) startSettlement(p *domain.Payment, credit int64) {
-	p.RecordLeg(domain.PaymentLeg{Leg: domain.LegSettlement, Status: domain.LegPending, Amount: credit, Currency: p.SettlementCurrency})
+	p.StartLeg(domain.PaymentLeg{Leg: domain.LegSettlement, Status: domain.LegPending, Amount: credit, Currency: p.SettlementCurrency})
 }
 
 // recordCollectionResult stores the provider's reference and fee on the collection leg.
@@ -1057,10 +1175,14 @@ func (o *PaymentOrchestratorImpl) recordCollectionResult(p *domain.Payment, r do
 	if !p.IsCrossBorder {
 		return
 	}
-	p.RecordLeg(domain.PaymentLeg{
+	leg := domain.PaymentLeg{
 		Leg: domain.LegCollection, Status: domain.LegPending, ProviderCode: p.PaymentMethod,
-		ExternalRef: r.ExternalRef, Amount: p.Amount, Currency: p.Currency, CostAmount: r.Fee, CostCurrency: p.Currency,
-	})
+		ExternalRef: r.ExternalRef, Amount: p.Amount, Currency: p.Currency,
+	}
+	if r.Fee > 0 {
+		leg.CostAmount, leg.CostCurrency, leg.CostSource = r.Fee, p.Currency, domain.CostActual
+	}
+	p.RecordLeg(leg)
 }
 
 // trackCrossBorder keeps the legs in step with the payment state. Queued leg
@@ -1074,7 +1196,7 @@ func (o *PaymentOrchestratorImpl) trackCrossBorder(p *domain.Payment, next domai
 	switch next {
 	case domain.StateProcessing:
 		collection.Status = domain.LegPending
-		p.RecordLeg(collection)
+		p.StartLeg(collection)
 	case domain.StateSucceeded:
 		collection.Status, collection.CompletedAt = domain.LegCompleted, &now
 		collection.ExternalRef = p.ProviderTxID

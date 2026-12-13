@@ -13,11 +13,12 @@ export const CHECKOUT_POLL_MS = 3000;
 /** Digits in a national mobile number (after the country code). */
 export const NATIONAL_PHONE_DIGITS = 9;
 
-export type CheckoutPhase = 'pay' | 'waiting' | 'succeeded' | 'failed' | 'cancelled' | 'expired';
+export type CheckoutPhase = 'pay' | 'review' | 'waiting' | 'succeeded' | 'failed' | 'cancelled' | 'expired';
 
-const PHASES: Record<string, CheckoutPhase> = {
+export const PHASES: Record<string, CheckoutPhase> = {
   CREATED: 'pay',
   INITIATED: 'pay',
+  IN_REVIEW: 'review',
   PROCESSING: 'waiting',
   PENDING: 'waiting',
   REQUIRES_ACTION: 'waiting',
@@ -47,6 +48,8 @@ export interface CheckoutSession {
   initialMethod: string;
   returnUrl?: string;
   cancelUrl?: string;
+  /** Where the payer finishes it, when the provider asks for that after a check. */
+  continueUrl?: string;
   /** Cross-border only: what the merchant receives at the locked rate. */
   conversion?: Conversion;
 }
@@ -57,7 +60,7 @@ const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 const minor = (v: unknown) => (typeof v === 'number' && Number.isSafeInteger(v) && v > 0 ? v : null);
 const known = (currency: string) => currencyExponent(currency) !== undefined;
 
-function invalid(): never {
+export function invalidCheckout(): never {
   throw new Error('This payment link returned incomplete details. Please ask the merchant for a new link.');
 }
 
@@ -70,15 +73,15 @@ export function parseCheckout(raw: unknown): CheckoutSession {
   const environment = text(d.environment).toUpperCase();
   const merchantName = text(d.merchantName);
   const phase = PHASES[status];
-  if (!id || amount === null || !known(currency) || !phase || !merchantName) invalid();
-  if (environment !== 'TEST' && environment !== 'LIVE') invalid();
+  if (!id || amount === null || !known(currency) || !phase || !merchantName) invalidCheckout();
+  if (environment !== 'TEST' && environment !== 'LIVE') invalidCheckout();
 
   let conversion: Conversion | undefined;
   if (d.settlementCurrency !== undefined) {
     const c = text(d.settlementCurrency).toUpperCase();
     const a = minor(d.settlementAmount);
     const rate = text(d.fxRate);
-    if (!known(c) || a === null || !rate) invalid();
+    if (!known(c) || a === null || !rate) invalidCheckout();
     conversion = { currency: c, amount: a, rate };
   }
 
@@ -99,6 +102,7 @@ export function parseCheckout(raw: unknown): CheckoutSession {
     initialMethod: wallets.some((m) => m.code === initialMethodCode) ? initialMethodCode : (wallets[0]?.code ?? ''),
     returnUrl: text(d.returnUrl) || undefined,
     cancelUrl: text(d.cancelUrl) || undefined,
+    continueUrl: safeUrl(text(d.checkoutUrl)),
     conversion,
   };
 }
@@ -172,23 +176,4 @@ export async function getPublicMerchant(merchantId: string): Promise<PublicMerch
     throw new Error('This merchant QR returned incomplete details. Please ask the merchant for help.');
   }
   return { merchantId: text(d.merchantId) || merchantId, merchantName, currency };
-}
-
-/**
- * Creates the payment for an amount the payer typed. The idempotency key is
- * kept by the caller per amount, so a double tap cannot create two payments.
- */
-export async function createMerchantPayment(
-  merchantId: string,
-  body: { amount: number; currency: string; customerNote?: string },
-  idempotencyKey: string,
-): Promise<string> {
-  const d = (await publicJson(`/api/v1/checkout/merchants/${encodeURIComponent(merchantId)}/payments`, {
-    method: 'POST',
-    headers: { 'Idempotency-Key': idempotencyKey },
-    body: JSON.stringify(body),
-  })) as Raw;
-  const id = text(d.id);
-  if (!id) throw new Error('The payment could not be started. Please try again.');
-  return id;
 }

@@ -31,6 +31,7 @@ func (s *LedgerGrpcServer) RecordJournalEntry(ctx context.Context, req *pb.Recor
 			// A system account, resolved per currency by the repository.
 			lines[i] = domain.RecordLineRequest{
 				AccountGroup: l.AccountGroup,
+				Holder:       l.Holder,
 				Direction:    domain.JournalDirection(l.Direction),
 				Amount:       l.Amount,
 				NoOverdraft:  l.NoOverdraft,
@@ -428,6 +429,7 @@ func (s *LedgerGrpcServer) RecordCrossBorderEntry(ctx context.Context, req *pb.R
 		ProviderID: pID, ProviderTransactionID: pTxID,
 		SourceCurrency: strings.ToUpper(req.SourceCurrency), SourceAmount: req.SourceAmount, PlatformFee: req.PlatformFee,
 		TargetCurrency: strings.ToUpper(req.TargetCurrency), TargetAmount: req.TargetAmount, FxLockID: req.FxLockId,
+		TaxAmount: req.TaxAmount, TaxCountry: strings.ToUpper(req.TaxCountry),
 	})
 	if err != nil {
 		log.Printf("Ledger RecordCrossBorder %s failed: %v", req.PaymentId, err)
@@ -469,6 +471,44 @@ func (s *LedgerGrpcServer) RecordFxTrade(ctx context.Context, req *pb.RecordFxTr
 	}
 	log.Printf("Ledger RecordFxTrade %s failed: %v", req.TradeId, err)
 	return nil, status.Error(codes.Internal, "trade not booked")
+}
+
+// ListPayables returns what is owed to partners and tax offices.
+func (s *LedgerGrpcServer) ListPayables(ctx context.Context, req *pb.ListPayablesRequest) (*pb.ListPayablesResponse, error) {
+	if req.Environment != "TEST" && req.Environment != "LIVE" {
+		return nil, status.Error(codes.InvalidArgument, "environment must be TEST or LIVE")
+	}
+	accounts, err := s.service.Payables(ctx, req.Environment)
+	if err != nil {
+		log.Printf("Ledger ListPayables failed: %v", err)
+		return nil, status.Error(codes.Internal, "payables not available")
+	}
+	out := &pb.ListPayablesResponse{}
+	for _, a := range accounts {
+		out.Payables = append(out.Payables, &pb.Payable{AccountGroup: a.AccountGroup, Holder: a.Name, Currency: a.Currency, Balance: a.Balance})
+	}
+	return out, nil
+}
+
+// PayPayable books a bank payment to a partner or a tax office.
+func (s *LedgerGrpcServer) PayPayable(ctx context.Context, req *pb.PayPayableRequest) (*pb.PayPayableResponse, error) {
+	err := s.service.PayPayable(ctx, domain.PayablePayment{
+		ID: req.PaymentId, Environment: req.Environment, Group: req.AccountGroup, Holder: req.Holder,
+		Currency: req.Currency, Amount: req.Amount, BankReference: req.BankReference,
+	})
+	switch {
+	case err == nil:
+		log.Printf("Payable payment %s booked: %s %s %d %s (%s)", req.PaymentId, req.AccountGroup, req.Holder, req.Amount, req.Currency, req.Environment)
+		return &pb.PayPayableResponse{}, nil
+	case errors.Is(err, domain.ErrInvalidEntry):
+		return nil, status.Error(codes.InvalidArgument, err.Error())
+	case errors.Is(err, domain.ErrInsufficientFunds):
+		return nil, status.Error(codes.FailedPrecondition, "that is more than is owed")
+	case errors.Is(err, domain.ErrDuplicatePosting):
+		return nil, status.Error(codes.AlreadyExists, err.Error())
+	}
+	log.Printf("Ledger PayPayable %s failed: %v", req.PaymentId, err)
+	return nil, status.Error(codes.Internal, "payment not booked")
 }
 
 // RecordReturn books a cross-border payment going back to its payer.
@@ -538,4 +578,38 @@ func settlementError(err error) error {
 	default:
 		return status.Error(codes.Internal, err.Error())
 	}
+}
+
+// RecordPartnerEntries books lines of partners' statements, in order. When one
+// fails the ones before it stay; the caller repeats the request.
+func (s *LedgerGrpcServer) RecordPartnerEntries(ctx context.Context, req *pb.RecordPartnerEntriesRequest) (*pb.RecordPartnerEntriesResponse, error) {
+	if len(req.Entries) > maxPartnerEntries {
+		return nil, status.Errorf(codes.InvalidArgument, "at most %d entries at once", maxPartnerEntries)
+	}
+	for _, e := range req.Entries {
+		err := s.service.RecordPartnerEntry(ctx, domain.PartnerEntry{ReferenceID: e.ReferenceId, Environment: e.Environment, Partner: e.Partner,
+			Currency: e.Currency, Amount: e.Amount, Debit: e.DebitGroup, Credit: e.CreditGroup})
+		switch {
+		case err == nil:
+		case errors.Is(err, domain.ErrInvalidEntry):
+			return nil, status.Error(codes.InvalidArgument, err.Error())
+		case errors.Is(err, domain.ErrDuplicatePosting):
+			return nil, status.Error(codes.AlreadyExists, err.Error())
+		default:
+			log.Printf("Ledger partner entry %s failed: %v", e.ReferenceId, err)
+			return nil, status.Error(codes.Internal, "entry not booked")
+		}
+	}
+	return &pb.RecordPartnerEntriesResponse{}, nil
+}
+
+const maxPartnerEntries = 500
+
+func (s *LedgerGrpcServer) GetPartnerBalance(ctx context.Context, req *pb.GetPartnerBalanceRequest) (*pb.GetPartnerBalanceResponse, error) {
+	balance, err := s.service.PartnerBalance(ctx, req.Environment, req.Partner, req.Currency)
+	if err != nil {
+		log.Printf("Ledger balance of partner %s failed: %v", req.Partner, err)
+		return nil, status.Error(codes.Internal, "balance not available")
+	}
+	return &pb.GetPartnerBalanceResponse{Balance: balance}, nil
 }

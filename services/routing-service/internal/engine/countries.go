@@ -47,12 +47,15 @@ var (
 	fxRegimes       = []string{Unreviewed, "FREE", "MANAGED", FxControlled}
 	licenceRoutes   = []string{Unreviewed, "PARTNER", "OWN", "SPONSOR_BANK"}
 	dataResidencies = []string{Unreviewed, "NONE", "IN_COUNTRY", "REGION"}
+	weekDays        = []string{"MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"}
 	languageRe      = regexp.MustCompile(`^[a-z]{2,3}$`)
 )
 
 const (
 	maxCountryName     = 200
 	maxCountryNote     = 2000
+	maxHolidays        = 200
+	maxHolidayName     = 100
 	minReason          = 5
 	maxReason          = 500
 	maxActor           = 64
@@ -76,15 +79,24 @@ type Country struct {
 	FxRegime    string   `gorm:"size:20;not null" json:"fxRegime"`
 	// OfficialRateSource is the fx-service source whose rate the law wants on a
 	// quote in this country's currency; "" = not required.
-	OfficialRateSource string    `gorm:"size:64;not null;default:''" json:"officialRateSource"`
-	FxNotes            string    `gorm:"type:text;not null" json:"fxNotes"`
-	RepatriationRules  string    `gorm:"type:text;not null" json:"repatriationRules"`
-	LicenceRoute       string    `gorm:"size:20;not null" json:"licenceRoute"`
-	Licensee           string    `gorm:"size:200;not null" json:"licensee"`
-	DataResidency      string    `gorm:"size:20;not null" json:"dataResidency"`
-	Version            int64     `gorm:"not null" json:"version"`
-	UpdatedBy          string    `gorm:"size:64;not null" json:"updatedBy"` // admin user id; "" for a seeded row
-	UpdatedAt          time.Time `json:"updatedAt"`
+	OfficialRateSource string `gorm:"size:64;not null;default:''" json:"officialRateSource"`
+	FxNotes            string `gorm:"type:text;not null" json:"fxNotes"`
+	RepatriationRules  string `gorm:"type:text;not null" json:"repatriationRules"`
+	LicenceRoute       string `gorm:"size:20;not null" json:"licenceRoute"`
+	Licensee           string `gorm:"size:200;not null" json:"licensee"`
+	DataResidency      string `gorm:"size:20;not null" json:"dataResidency"`
+	// The days banks work, MON to SUN, and the dates they do not.
+	BusinessDays []string  `gorm:"type:text;serializer:json;not null;default:'[]'" json:"businessDays"`
+	Holidays     []Holiday `gorm:"type:text;serializer:json;not null;default:'[]'" json:"holidays"`
+	Version      int64     `gorm:"not null" json:"version"`
+	UpdatedBy    string    `gorm:"size:64;not null" json:"updatedBy"` // admin user id; "" for a seeded row
+	UpdatedAt    time.Time `json:"updatedAt"`
+}
+
+// Holiday is a day on which the country's banks are closed.
+type Holiday struct {
+	Date string `json:"date"` // 2006-01-02, in the country
+	Name string `json:"name"`
 }
 
 // FxControlled: money may leave or enter the country only on an approved route.
@@ -118,7 +130,7 @@ func SeedCountries() ([]Country, error) {
 	for i := range out {
 		c := &out[i]
 		c.PapssStatus, c.FxRegime, c.LicenceRoute, c.DataResidency = Unreviewed, Unreviewed, Unreviewed, Unreviewed
-		c.Version = 1
+		c.Version, c.Holidays = 1, []Holiday{} // holidays move from year to year: entered by an admin
 	}
 	return out, nil
 }
@@ -133,7 +145,56 @@ func MigrateCountries(db *gorm.DB) error {
 	if err != nil {
 		return err
 	}
-	return db.Clauses(clause.OnConflict{DoNothing: true}).Create(&seed).Error
+	if err := db.Clauses(clause.OnConflict{DoNothing: true}).Create(&seed).Error; err != nil {
+		return err
+	}
+	// Rows from before there were business days; an admin cannot save a row without.
+	for _, c := range seed {
+		if err := db.Model(&Country{}).Where("iso2 = ? AND business_days = '[]'", c.ISO2).
+			Select("BusinessDays").UpdateColumns(Country{BusinessDays: c.BusinessDays}).Error; err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// normCalendar puts the days in the order of the week and the holidays in the
+// order of their dates.
+func normCalendar(days []string, holidays []Holiday) ([]string, []Holiday) {
+	days = normList(days, strings.ToUpper)
+	slices.SortStableFunc(days, func(a, b string) int { return slices.Index(weekDays, a) - slices.Index(weekDays, b) })
+	out := make([]Holiday, 0, len(holidays))
+	for _, h := range holidays {
+		out = append(out, Holiday{Date: strings.TrimSpace(h.Date), Name: strings.TrimSpace(h.Name)})
+	}
+	slices.SortFunc(out, func(a, b Holiday) int { return strings.Compare(a.Date, b.Date) })
+	return days, out
+}
+
+func validateCalendar(c *Country) error {
+	if len(c.BusinessDays) == 0 {
+		return fmt.Errorf("%w: at least one business day is required", ErrInvalidCountry)
+	}
+	for _, d := range c.BusinessDays {
+		if !slices.Contains(weekDays, d) {
+			return fmt.Errorf("%w: business days must be among %s", ErrInvalidCountry, strings.Join(weekDays, ", "))
+		}
+	}
+	if len(c.Holidays) > maxHolidays {
+		return fmt.Errorf("%w: at most %d holidays", ErrInvalidCountry, maxHolidays)
+	}
+	for i, h := range c.Holidays {
+		if _, err := time.Parse(time.DateOnly, h.Date); err != nil {
+			return fmt.Errorf("%w: a holiday needs a date like 2026-12-25, got %q", ErrInvalidCountry, h.Date)
+		}
+		if n := utf8.RuneCountInString(h.Name); n == 0 || n > maxHolidayName {
+			return fmt.Errorf("%w: the holiday on %s needs a name of at most %d characters", ErrInvalidCountry, h.Date, maxHolidayName)
+		}
+		if i > 0 && c.Holidays[i-1].Date == h.Date {
+			return fmt.Errorf("%w: %s is listed twice as a holiday", ErrInvalidCountry, h.Date)
+		}
+	}
+	return nil
 }
 
 func (s *CorridorStore) ListCountries() ([]Country, error) {
@@ -183,11 +244,11 @@ func validateCountry(c *Country) error {
 	case tooLong(c.FxNotes, maxCountryNote) || tooLong(c.RepatriationRules, maxCountryNote):
 		return fmt.Errorf("%w: notes are at most %d characters", ErrInvalidCountry, maxCountryNote)
 	}
-	return nil
+	return validateCalendar(c)
 }
 
-// ready reports why a country cannot have its status yet.
-func ready(c *Country) error {
+// ready reports why a country cannot have its status yet. today is a date.
+func ready(c *Country, today string) error {
 	if c.Status == CountryDisabled {
 		return nil
 	}
@@ -211,6 +272,9 @@ func ready(c *Country) error {
 	}
 	if c.DataResidency == Unreviewed {
 		missing = append(missing, "data residency")
+	}
+	if !slices.ContainsFunc(c.Holidays, func(h Holiday) bool { return h.Date >= today }) {
+		missing = append(missing, "coming holidays")
 	}
 	if len(missing) > 0 {
 		return fmt.Errorf("%w: review first: %s", ErrCountryNotReady, strings.Join(missing, ", "))
@@ -261,10 +325,11 @@ func (s *CorridorStore) UpdateCountry(in Country, actor, reason string) (*Countr
 		out.FxNotes, out.RepatriationRules = strings.TrimSpace(in.FxNotes), strings.TrimSpace(in.RepatriationRules)
 		out.LicenceRoute, out.Licensee = in.LicenceRoute, strings.TrimSpace(in.Licensee)
 		out.DataResidency = in.DataResidency
+		out.BusinessDays, out.Holidays = normCalendar(in.BusinessDays, in.Holidays)
 		if err := validateCountry(&out); err != nil {
 			return err
 		}
-		if err := ready(&out); err != nil {
+		if err := ready(&out, s.now().UTC().Format(time.DateOnly)); err != nil {
 			return err
 		}
 		out.Version, out.UpdatedBy, out.UpdatedAt = before.Version+1, actor, s.now().UTC()

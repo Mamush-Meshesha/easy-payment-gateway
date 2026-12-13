@@ -444,6 +444,7 @@ type Instruction struct {
 	BankStatus    string                 `protobuf:"bytes,19,opt,name=bank_status,json=bankStatus,proto3" json:"bank_status,omitempty"`    // ISO 20022 status code, e.g. ACSP, ACSC or RJCT
 	BankReason    string                 `protobuf:"bytes,20,opt,name=bank_reason,json=bankReason,proto3" json:"bank_reason,omitempty"`    // why a bank refused it, also after it went to the next route
 	SendProblem   string                 `protobuf:"bytes,21,opt,name=send_problem,json=sendProblem,proto3" json:"send_problem,omitempty"` // why it could not be sent yet, e.g. a missing bank account
+	SettleAt      string                 `protobuf:"bytes,22,opt,name=settle_at,json=settleAt,proto3" json:"settle_at,omitempty"`          // RFC 3339; while it waits for the bank's next opening
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -625,15 +626,26 @@ func (x *Instruction) GetSendProblem() string {
 	return ""
 }
 
+func (x *Instruction) GetSettleAt() string {
+	if x != nil {
+		return x.SettleAt
+	}
+	return ""
+}
+
 type BankAccount struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Environment   string                 `protobuf:"bytes,1,opt,name=environment,proto3" json:"environment,omitempty"`
-	Country       string                 `protobuf:"bytes,2,opt,name=country,proto3" json:"country,omitempty"` // ISO 3166-1 alpha-2
-	Currency      string                 `protobuf:"bytes,3,opt,name=currency,proto3" json:"currency,omitempty"`
-	Name          string                 `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"` // the account holder
-	Bic           string                 `protobuf:"bytes,5,opt,name=bic,proto3" json:"bic,omitempty"`
-	Account       string                 `protobuf:"bytes,6,opt,name=account,proto3" json:"account,omitempty"`                // IBAN or the bank's own number
-	ActorId       string                 `protobuf:"bytes,7,opt,name=actor_id,json=actorId,proto3" json:"actor_id,omitempty"` // who changes it (input), who last did (output)
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Environment string                 `protobuf:"bytes,1,opt,name=environment,proto3" json:"environment,omitempty"`
+	Country     string                 `protobuf:"bytes,2,opt,name=country,proto3" json:"country,omitempty"` // ISO 3166-1 alpha-2
+	Currency    string                 `protobuf:"bytes,3,opt,name=currency,proto3" json:"currency,omitempty"`
+	Name        string                 `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"` // the account holder
+	Bic         string                 `protobuf:"bytes,5,opt,name=bic,proto3" json:"bic,omitempty"`
+	Account     string                 `protobuf:"bytes,6,opt,name=account,proto3" json:"account,omitempty"`                // IBAN or the bank's own number
+	ActorId     string                 `protobuf:"bytes,7,opt,name=actor_id,json=actorId,proto3" json:"actor_id,omitempty"` // who changes it (input), who last did (output)
+	// When the bank takes instructions, HH:MM in the country's time. LIVE needs
+	// both; a TEST account without them is never closed.
+	OpensAt       string `protobuf:"bytes,8,opt,name=opens_at,json=opensAt,proto3" json:"opens_at,omitempty"`
+	CutOff        string `protobuf:"bytes,9,opt,name=cut_off,json=cutOff,proto3" json:"cut_off,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -713,6 +725,20 @@ func (x *BankAccount) GetAccount() string {
 func (x *BankAccount) GetActorId() string {
 	if x != nil {
 		return x.ActorId
+	}
+	return ""
+}
+
+func (x *BankAccount) GetOpensAt() string {
+	if x != nil {
+		return x.OpensAt
+	}
+	return ""
+}
+
+func (x *BankAccount) GetCutOff() string {
+	if x != nil {
+		return x.CutOff
 	}
 	return ""
 }
@@ -1033,7 +1059,7 @@ const file_liquidity_proto_rawDesc = "" +
 	"\x14RecordBalanceRequest\x12\x17\n" +
 	"\apool_id\x18\x01 \x01(\tR\x06poolId\x12\x18\n" +
 	"\abalance\x18\x02 \x01(\x03R\abalance\x12\x19\n" +
-	"\bactor_id\x18\x03 \x01(\tR\aactorId\"\x92\x05\n" +
+	"\bactor_id\x18\x03 \x01(\tR\aactorId\"\xaf\x05\n" +
 	"\vInstruction\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12 \n" +
 	"\venvironment\x18\x02 \x01(\tR\venvironment\x12!\n" +
@@ -1065,7 +1091,8 @@ const file_liquidity_proto_rawDesc = "" +
 	"bankStatus\x12\x1f\n" +
 	"\vbank_reason\x18\x14 \x01(\tR\n" +
 	"bankReason\x12!\n" +
-	"\fsend_problem\x18\x15 \x01(\tR\vsendProblem\"\xc0\x01\n" +
+	"\fsend_problem\x18\x15 \x01(\tR\vsendProblem\x12\x1b\n" +
+	"\tsettle_at\x18\x16 \x01(\tR\bsettleAt\"\xf4\x01\n" +
 	"\vBankAccount\x12 \n" +
 	"\venvironment\x18\x01 \x01(\tR\venvironment\x12\x18\n" +
 	"\acountry\x18\x02 \x01(\tR\acountry\x12\x1a\n" +
@@ -1073,7 +1100,9 @@ const file_liquidity_proto_rawDesc = "" +
 	"\x04name\x18\x04 \x01(\tR\x04name\x12\x10\n" +
 	"\x03bic\x18\x05 \x01(\tR\x03bic\x12\x18\n" +
 	"\aaccount\x18\x06 \x01(\tR\aaccount\x12\x19\n" +
-	"\bactor_id\x18\a \x01(\tR\aactorId\";\n" +
+	"\bactor_id\x18\a \x01(\tR\aactorId\x12\x19\n" +
+	"\bopens_at\x18\b \x01(\tR\aopensAt\x12\x17\n" +
+	"\acut_off\x18\t \x01(\tR\x06cutOff\";\n" +
 	"\x17ListBankAccountsRequest\x12 \n" +
 	"\venvironment\x18\x01 \x01(\tR\venvironment\"N\n" +
 	"\x18ListBankAccountsResponse\x122\n" +

@@ -25,7 +25,7 @@ func registerValidators() {
 	}
 }
 
-func SetupRouter(paymentHandler *handlerhttp.PaymentHandler, linkHandlers ...*handlerhttp.PaymentLinkHandler) *gin.Engine {
+func SetupRouter(paymentHandler *handlerhttp.PaymentHandler, checkoutHandler *handlerhttp.CheckoutHandler, linkHandlers ...*handlerhttp.PaymentLinkHandler) *gin.Engine {
 	registerValidators()
 	r := gin.Default()
 
@@ -91,6 +91,13 @@ func SetupRouter(paymentHandler *handlerhttp.PaymentHandler, linkHandlers ...*ha
 			checkout.POST("/payments/:id/process", paymentHandler.HandleProcessPublicPayment)
 			checkout.GET("/merchants/:merchantId", paymentHandler.HandleGetPublicMerchant)
 			checkout.POST("/merchants/:merchantId/payments", paymentHandler.HandleCreatePublicMerchantPayment)
+			if checkoutHandler != nil {
+				checkout.POST("/merchants/:merchantId/sessions", checkoutHandler.CreatePublic)
+				checkout.POST("/sessions", checkoutHandler.Create)
+				checkout.GET("/sessions/:id", checkoutHandler.Get)
+				checkout.POST("/sessions/:id/quotes", checkoutHandler.Quote)
+				checkout.POST("/sessions/:id/payments", checkoutHandler.Pay)
+			}
 		}
 
 		// ── Payment Links & QR Codes ──

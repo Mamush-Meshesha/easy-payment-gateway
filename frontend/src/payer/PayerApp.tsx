@@ -1,6 +1,7 @@
 import { lazy, Suspense, type ReactNode } from 'react';
 import { PageLoader } from '@/components/patterns/PageLoader';
 import CheckoutPage from '@/pages/public/CheckoutPage';
+import CheckoutSessionPage from '@/pages/public/CheckoutSessionPage';
 import MerchantPayPage from '@/pages/public/MerchantPayPage';
 import { usePathname } from './navigation';
 
@@ -18,6 +19,7 @@ const param = (v: string | undefined) => {
 };
 
 const ROUTES: { path: RegExp; render: (m: RegExpMatchArray) => ReactNode }[] = [
+  { path: /^\/checkout\/s\/([^/]+)\/?$/, render: (m) => <CheckoutSessionPage sessionId={param(m[1])} /> },
   { path: /^\/checkout\/([^/]+)\/?$/, render: (m) => <CheckoutPage paymentId={param(m[1])} /> },
   { path: /^\/pay\/([^/]+)\/?$/, render: (m) => <MerchantPayPage merchantId={param(m[1])} /> },
   { path: /^\/qr(?:\/([^/]+))?\/?$/, render: (m) => <QrPayPage id={param(m[1])} /> },

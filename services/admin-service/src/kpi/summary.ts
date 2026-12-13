@@ -8,6 +8,10 @@ export interface MeasuredPayment {
   costPpm: number;
   paidOut: boolean;
   settlementSeconds: number;
+  /** Every partner told its cost; otherwise some of it is the expected cost. */
+  costActual: boolean;
+  /** Expected margin in minor units of the payer's currency; null when a cost was unknown. */
+  margin: number | null;
 }
 
 export interface Baseline {
@@ -30,8 +34,12 @@ export interface Sample {
   paidOut: number;
   /** Payments whose all-in cost could be measured exactly. */
   costKnown: number;
+  /** Of those, payments whose cost is what the partners charged, not what was expected. */
+  costActual: number;
   settlementSeconds: Spread | null;
   costPpm: Spread | null;
+  /** Expected margin before the partners' shares, over the payments where it is known. */
+  margin: { payments: number; total: number; ppm: number } | null;
 }
 
 /** Nearest-rank percentile of ascending values; p in (0, 1]. */
@@ -52,9 +60,19 @@ export function sample(payments: MeasuredPayment[]): Sample {
     payments: payments.length,
     paidOut: paid.length,
     costKnown: costed.length,
+    costActual: costed.filter((p) => p.costActual).length,
     settlementSeconds: spread(paid.map((p) => p.settlementSeconds)),
     costPpm: spread(costed.map((p) => p.costPpm)),
+    margin: margin(payments),
   };
+}
+
+function margin(payments: MeasuredPayment[]): Sample['margin'] {
+  const known = payments.filter((p) => p.margin !== null);
+  if (!known.length) return null;
+  const total = known.reduce((sum, p) => sum + (p.margin ?? 0), 0);
+  const volume = known.reduce((sum, p) => sum + p.amount, 0);
+  return { payments: known.length, total, ppm: Math.round((total / volume) * 1_000_000) };
 }
 
 const inBand = (b: Baseline) => (p: MeasuredPayment) => p.amount >= b.minAmount && (b.maxAmount === 0 || p.amount < b.maxAmount);

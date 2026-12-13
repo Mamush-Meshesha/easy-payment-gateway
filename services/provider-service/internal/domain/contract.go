@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 
 	"golang.org/x/text/unicode/norm"
@@ -91,6 +92,27 @@ type ResultParser interface {
 // float for us. Amounts are minor units.
 type BalanceReporter interface {
 	Balance(ctx context.Context) ([]Balance, error)
+}
+
+// StatementReporter is implemented by adapters whose partner's API lists the
+// bookings on our account.
+type StatementReporter interface {
+	Statement(ctx context.Context, currency string, from, to time.Time) (Statement, error)
+}
+
+// Statement is the partner's own record. Amounts are minor units.
+type Statement struct {
+	Opening, Closing int64
+	Lines            []StatementLine
+}
+
+type StatementLine struct {
+	References []string
+	Out        bool // the money left our account
+	Amount     int64
+	Fee        int64 // taken on top
+	At         time.Time
+	Text       string
 }
 
 type Balance struct {

@@ -3,8 +3,6 @@ package domain
 import (
 	"math/big"
 	"time"
-
-	money "payment-gateway/go-money"
 )
 
 // CorridorPayment is one collected cross-border payment, measured for the
@@ -16,6 +14,8 @@ type CorridorPayment struct {
 	Currency          string
 	CostKnown         bool
 	CostPPM           int64
+	CostBasis         string // see costBasis
+	Margin            *int64 // expected, see Economics
 	PaidOut           bool
 	SettlementSeconds int64
 	CreatedAt         time.Time
@@ -36,7 +36,7 @@ func MeasureCorridorPayment(p *Payment, legs []PaymentLeg) (m CorridorPayment, o
 	if collection == nil || collection.Status != LegCompleted || p.Amount <= 0 {
 		return m, false
 	}
-	m = CorridorPayment{PaymentID: p.ID.String(), CorridorID: p.CorridorID, Amount: p.Amount, Currency: p.Currency, CreatedAt: p.CreatedAt}
+	m = CorridorPayment{PaymentID: p.ID.String(), CorridorID: p.CorridorID, Amount: p.Amount, Currency: p.Currency, CreatedAt: p.CreatedAt, CostBasis: costBasis(legs), Margin: p.Margin}
 
 	if total, known := costInPaymentCurrency(p, legs); known {
 		share := new(big.Rat).Quo(new(big.Rat).Mul(total, big.NewRat(ppm, 1)), big.NewRat(p.Amount, 1))
@@ -49,6 +49,30 @@ func MeasureCorridorPayment(p *Payment, legs []PaymentLeg) (m CorridorPayment, o
 	return m, true
 }
 
+// Bases of a payment's cost.
+const (
+	BasisActual  = "ACTUAL"  // every leg's cost is what the partner charged
+	BasisModel   = "MODEL"   // at least one is the expected cost
+	BasisPartial = "PARTIAL" // at least one is missing
+)
+
+func costBasis(legs []PaymentLeg) string {
+	basis := BasisActual
+	for _, l := range legs {
+		if l.Leg == LegFX || l.Leg == LegReturn || l.Status != LegCompleted {
+			continue
+		}
+		switch l.CostSource {
+		case CostActual:
+		case CostModel:
+			basis = BasisModel
+		default:
+			return BasisPartial
+		}
+	}
+	return basis
+}
+
 // costInPaymentCurrency sums the legs' costs in minor units of the payment's
 // currency, converting settlement-currency costs at the payment's locked rate.
 func costInPaymentCurrency(p *Payment, legs []PaymentLeg) (*big.Rat, bool) {
@@ -57,24 +81,11 @@ func costInPaymentCurrency(p *Payment, legs []PaymentLeg) (*big.Rat, bool) {
 		if l.CostAmount == 0 {
 			continue
 		}
-		cost := big.NewRat(l.CostAmount, 1)
-		switch {
-		case l.CostCurrency == p.Currency:
-			total.Add(total, cost)
-		case l.CostCurrency != "" && l.CostCurrency == p.SettlementCurrency:
-			rate, ok := new(big.Rat).SetString(p.FxRate)
-			es, err1 := money.Exponent(p.Currency)
-			ed, err2 := money.Exponent(p.SettlementCurrency)
-			if !ok || rate.Sign() <= 0 || err1 != nil || err2 != nil {
-				return nil, false
-			}
-			// cost_dst_minor / 10^ed = cost in major units; ÷ rate = source major; × 10^es = source minor.
-			converted := new(big.Rat).Quo(cost, rate)
-			converted.Mul(converted, pow10(es-ed))
-			total.Add(total, converted)
-		default:
+		cost, ok := inPaymentCurrency(p, l.CostAmount, l.CostCurrency)
+		if !ok {
 			return nil, false
 		}
+		total.Add(total, cost)
 	}
 	return total, true
 }

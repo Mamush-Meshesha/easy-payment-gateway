@@ -13,6 +13,10 @@ import (
 )
 
 // Mock Repo
+func (m *mockPayoutRepo) ListEndedPayouts(context.Context, string, time.Time, string, time.Time, int) ([]*domain.Payout, error) {
+	return nil, nil
+}
+
 type mockPayoutRepo struct {
 	payouts  map[uuid.UUID]*domain.Payout
 	taxRates []domain.TaxRate
@@ -178,7 +182,7 @@ func (m *mockLedger) CompleteSettlement(ctx context.Context, merchantID uuid.UUI
 	return nil
 }
 
-func (m *mockPayoutRepo) ListPayoutsToResolve(ctx context.Context, states []domain.PayoutState, notBefore, notAfter time.Time, limit int) ([]*domain.Payout, error) {
+func (m *mockPayoutRepo) ListPayoutsToResolve(ctx context.Context, states []domain.PayoutState, notBefore, notAfter time.Time, after uuid.UUID, limit int) ([]*domain.Payout, error) {
 	var res []*domain.Payout
 	for _, p := range m.payouts {
 		for _, s := range states {
@@ -439,6 +443,26 @@ func TestPayout_FailedResultReleasesFunds(t *testing.T) {
 	}
 	if payout.Status != domain.StateReleased || !ledger.released || ledger.completed {
 		t.Fatalf("status=%s ledger=%+v", payout.Status, ledger)
+	}
+}
+
+// The provider never got the payout: the money is released, but only when the
+// request cannot be on its way any more, or the merchant could be paid twice.
+func TestPayout_ThatNeverArrivedIsReleasedLater(t *testing.T) {
+	repo := &mockPayoutRepo{payouts: make(map[uuid.UUID]*domain.Payout)}
+	ledger := &mockLedger{}
+	provider := &mockProvider{err: errors.New("deadline exceeded"), result: domain.PayoutResult{Status: domain.ProviderStatusUnknown}, query: domain.PayoutResult{Status: domain.ProviderStatusNotFound}}
+	svc := service.NewSettlementService(repo, ledger, &mockMerchant{}, provider, "TEST")
+	payout, _ := svc.CreateSettlement(context.Background(), uuid.New(), "KES", 100, "idem-lost")
+	svc.ProcessSettlement(context.Background(), payout.ID)
+
+	payout.UpdatedAt = time.Now().Add(-time.Minute)
+	if err := svc.ResolvePayout(context.Background(), payout.ID); err != nil || payout.Status != domain.StateUnknown || ledger.released {
+		t.Fatalf("too early: err=%v status=%s", err, payout.Status)
+	}
+	payout.UpdatedAt = time.Now().Add(-10 * time.Minute)
+	if err := svc.ResolvePayout(context.Background(), payout.ID); err != nil || !ledger.released {
+		t.Fatalf("err=%v status=%s", err, payout.Status)
 	}
 }
 

@@ -35,13 +35,15 @@ export function healthTargets(): HealthTarget[] {
     { id: 'provider-service', name: 'Providers', group: 'service', critical: true, check: { kind: 'tcp', address: env('PROVIDER_SERVICE_ADDR', 'provider-service:50055') } },
     { id: 'risk-service', name: 'Risk', group: 'service', critical: true, check: { kind: 'tcp', address: env('RISK_SERVICE_ADDR', 'risk-service:50054') } },
     { id: 'routing-service', name: 'Routing', group: 'service', critical: true, check: { kind: 'tcp', address: env('ROUTING_SERVICE_ADDR', 'routing-service:50066') } },
+    // Every payment is checked by it before it is collected.
+    { id: 'compliance-service', name: 'Compliance', group: 'service', critical: true, check: { kind: 'tcp', address: env('COMPLIANCE_SERVICE_ADDR', 'compliance-service:50070') } },
     // Without it collected cross-border payments wait and nobody is paid out.
     { id: 'liquidity-service', name: 'Liquidity', group: 'service', critical: false, check: { kind: 'tcp', address: env('LIQUIDITY_SERVICE_ADDR', 'liquidity-service:50069') } },
     { id: 'fx-service', name: 'FX', group: 'service', critical: false, check: { kind: 'tcp', address: env('FX_SERVICE_ADDR', 'fx-service:50067') } },
     { id: 'pricing-service', name: 'Pricing', group: 'service', critical: true, check: { kind: 'tcp', address: env('PRICING_SERVICE_ADDR', 'pricing-service:50064') } },
     { id: 'webhook-service', name: 'Webhooks', group: 'service', critical: false, check: { kind: 'tcp', address: env('WEBHOOK_SERVICE_ADDR', 'webhook-service:50056') } },
     { id: 'settlement-service', name: 'Settlements', group: 'service', critical: false, check: http('settlement-service', 'settlement-service:3010') },
-    { id: 'reconciliation-service', name: 'Reconciliation', group: 'service', critical: false, check: http('reconciliation-service', 'reconciliation-service:3011') },
+    { id: 'reconciliation-service', name: 'Reconciliation', group: 'service', critical: false, check: { kind: 'tcp', address: env('RECONCILIATION_SERVICE_ADDR', 'reconciliation-service:50071') } },
     { id: 'dispute-service', name: 'Disputes', group: 'service', critical: false, check: http('dispute-service', 'dispute-service:3017') },
     { id: 'billing-service', name: 'Billing', group: 'service', critical: false, check: http('billing-service', 'billing-service:3016') },
     { id: 'notification-service', name: 'Notifications', group: 'service', critical: false, check: http('notification-service', 'notification-service:3007') },

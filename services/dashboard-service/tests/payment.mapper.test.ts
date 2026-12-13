@@ -1,4 +1,4 @@
-import { csvCell, toPayment, toRefund, toStats } from '../src/payments/payment.mapper';
+import { csvCell, toInvoice, toPayment, toRefund, toStats } from '../src/payments/payment.mapper';
 import { toDispute } from '../src/disputes/disputes.controller';
 import { toDelivery } from '../src/controller/webhook-read.controller';
 
@@ -22,6 +22,17 @@ describe('payment mapper', () => {
     expect(s.currencies[0].succeededAmount).toBe(10);
     expect(s.daily[0].totalCount).toBe(2);
     expect(s.statuses).toEqual([]);
+  });
+});
+
+describe('toInvoice', () => {
+  it('turns int64 strings into numbers and empty fields into null', () => {
+    const line = { currency: 'ETB', tax_country: '', payments: '2', returned: '0', volume: '10000', fee: '320', tax: '0' };
+    expect(toInvoice({ id: 'i1', number: 'INV-2026-000001', period: '2026-11', issued_at: 't', seller: { name: 'S', tax_id: 'T' }, buyer: { name: 'B' }, lines: [line] })).toEqual({
+      id: 'i1', number: 'INV-2026-000001', period: '2026-11', issuedAt: 't',
+      seller: { name: 'S', country: null, taxId: 'T', address: null }, buyer: { name: 'B', country: null, taxId: null, address: null },
+      lines: [{ currency: 'ETB', taxCountry: null, payments: 2, returned: 0, volume: 10000, fee: 320, tax: 0 }],
+    });
   });
 });
 

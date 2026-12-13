@@ -54,6 +54,8 @@ type LiquidityRepository interface {
 	ListSettlementsDue(ctx context.Context, environment string, after uuid.UUID, limit int) ([]SettlementDue, error)
 	// CompleteSettlement lets the payment's payout start. ErrInvalidState: nothing is pending.
 	CompleteSettlement(ctx context.Context, paymentID uuid.UUID, partner, reference string) error
+	// ExpectSettlement notes on a pending SETTLEMENT leg when its money can next come.
+	ExpectSettlement(ctx context.Context, paymentID uuid.UUID, at time.Time) error
 	PayoutOutcomes(ctx context.Context, paymentIDs []uuid.UUID) ([]PayoutOutcome, error)
 }
 
@@ -69,8 +71,9 @@ type SettlementRepository interface {
 	// RecordPayout writes the PAYOUT leg and the payment's settlement status together.
 	// ErrInvalidState: the payment is not waiting for this payout.
 	RecordPayout(ctx context.Context, u PayoutUpdate) error
-	// ListReturnsDue returns payments whose return to the payer has to start or go on.
-	ListReturnsDue(ctx context.Context, limit int) ([]uuid.UUID, error)
+	// ListReturnsDue returns payments whose return to the payer has to start or go on,
+	// by ID after the given one.
+	ListReturnsDue(ctx context.Context, after uuid.UUID, limit int) ([]uuid.UUID, error)
 }
 
 // settlementStatusFor is the payment's settlement status while its PAYOUT leg has the given status.

@@ -14,12 +14,13 @@ import (
 
 type PricingGrpcHandler struct {
 	pb.UnimplementedPricingServiceServer
-	engine domain.PricingEngine
-	admin  *service.PriceAdmin
+	engine   domain.PricingEngine
+	admin    *service.PriceAdmin
+	settings *service.Settings
 }
 
-func NewPricingGrpcHandler(engine domain.PricingEngine, admin *service.PriceAdmin) *PricingGrpcHandler {
-	return &PricingGrpcHandler{engine: engine, admin: admin}
+func NewPricingGrpcHandler(engine domain.PricingEngine, admin *service.PriceAdmin, settings *service.Settings) *PricingGrpcHandler {
+	return &PricingGrpcHandler{engine: engine, admin: admin, settings: settings}
 }
 
 func (h *PricingGrpcHandler) CalculateFee(ctx context.Context, req *pb.CalculateFeeRequest) (*pb.CalculateFeeResponse, error) {
@@ -29,6 +30,8 @@ func (h *PricingGrpcHandler) CalculateFee(ctx context.Context, req *pb.Calculate
 		Amount:        req.Amount,
 		Currency:      req.Currency,
 		RollingVolume: req.RollingVolume,
+		CorridorID:    req.CorridorId,
+		TaxCountry:    req.TaxCountry,
 	})
 	switch {
 	case errors.Is(err, domain.ErrNoPrice):
@@ -44,5 +47,6 @@ func (h *PricingGrpcHandler) CalculateFee(ctx context.Context, req *pb.Calculate
 		PlatformCut:  resp.PlatformCut,
 		MerchantCut:  resp.MerchantCut,
 		AppliedRules: resp.AppliedRules,
+		Tax:          resp.Tax, AllowBelowCost: resp.AllowBelowCost,
 	}, nil
 }

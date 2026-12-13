@@ -33,10 +33,15 @@ func (o *PaymentOrchestratorImpl) CreateQuote(ctx context.Context, req *domain.Q
 	if !ok {
 		return nil, domain.ErrInvalidAPIKey
 	}
+	return o.quote(ctx, merchantID, env, req)
+}
+
+func (o *PaymentOrchestratorImpl) quote(ctx context.Context, merchantID uuid.UUID, env string, req *domain.QuoteRequest) (*domain.Quote, error) {
 	p := &domain.Payment{
-		ID: uuid.Must(uuid.NewV7()), MerchantID: merchantID, Environment: env, Amount: req.Amount,
+		ID: uuid.Must(uuid.NewV7()), MerchantID: merchantID, Environment: env, Amount: req.Amount, Scheme: req.Scheme,
 		Currency: strings.ToUpper(req.Currency), PaymentMethod: req.PaymentMethod, PayerCountry: strings.ToUpper(req.PayerCountry),
 	}
+	var lock *domain.FXQuote
 	settlement := strings.ToUpper(req.SettlementCurrency)
 	if settlement != "" && settlement != p.Currency {
 		if o.fx == nil || o.routing == nil {
@@ -47,6 +52,20 @@ func (o *PaymentOrchestratorImpl) CreateQuote(ctx context.Context, req *domain.Q
 		}
 		if err := o.routeCorridor(ctx, p, settlement, true); err != nil {
 			return nil, err
+		}
+		var err error
+		if lock, err = o.fx.LockRate(ctx, domain.FXRequest{Official: p.OfficialRates, CorridorID: p.CorridorID, Environment: p.Environment, Source: p.Currency, Target: settlement, Amount: req.Amount, Receive: req.Receive}); err != nil {
+			return nil, err
+		}
+		if req.Receive > 0 { // the amount is known only now: check the corridor's limits
+			p.Amount = lock.Amount
+			corridor := p.CorridorID
+			if err := o.routeCorridor(ctx, p, settlement, true); err != nil {
+				return nil, err
+			}
+			if p.CorridorID != corridor {
+				return nil, domain.ErrNoCorridor
+			}
 		}
 	} else {
 		settlement = p.Currency
@@ -65,75 +84,131 @@ func (o *PaymentOrchestratorImpl) CreateQuote(ctx context.Context, req *domain.Q
 		return nil, err
 	}
 	p.PaymentMethod = method // the corridor's own method sets the price, whichever rail collects
-	fee, err := o.price(ctx, p)
+	price, err := o.price(ctx, p)
 	if err != nil {
 		return nil, err
 	}
+	fee := p.FeeAmount
 	q := &domain.Quote{
 		ID: p.ID, MerchantID: merchantID, Environment: env,
 		PayerAmount: p.Amount, PayerCurrency: p.Currency, PayerCountry: p.PayerCountry, PaymentMethod: p.PaymentMethod,
-		MerchantAmount: p.Amount, MerchantCurrency: settlement, FeeAmount: fee,
-		CorridorID: p.CorridorID, ExpiresAt: time.Now().Add(o.quoteTTL).UTC(),
+		MerchantAmount: p.Amount, MerchantCurrency: settlement, FeeAmount: fee, TaxAmount: p.TaxAmount, TaxCountry: p.TaxCountry,
+		CorridorID: p.CorridorID, CheckoutSessionID: req.SessionID, Scheme: p.Scheme, ExpiresAt: time.Now().Add(o.quoteTTL).UTC(),
 	}
-	if q.CrossBorder() {
-		lock, err := o.fx.LockRate(ctx, domain.FXRequest{Official: p.OfficialRates, CorridorID: p.CorridorID, Environment: p.Environment, Source: p.Currency, Target: settlement, Amount: p.Amount})
-		if err != nil {
-			return nil, err
-		}
+	limit := domain.LimitRequest{Environment: env, MerchantID: merchantID, MerchantCurrency: settlement}
+	if lock != nil {
 		q.MerchantAmount, q.FxRate, q.FxPivot, q.FxMargin = lock.ConvertedAmount, lock.Rate, lock.Pivot, lock.SpreadCost
+		p.SettlementCurrency, p.SettlementAmount, p.FxRate = settlement, lock.ConvertedAmount, lock.Rate
 		q.FxLockID, q.ExpiresAt, q.OfficialRates = lock.LockID, lock.ExpiresAt, lock.OfficialRates
+	}
+	limit.MerchantAmount = q.MerchantAmount
+	if q.CrossBorder() {
+		limit.PayerCountry, limit.Amount, limit.Currency = p.PayerCountry, p.Amount, p.Currency
+	}
+	if q.PayerDetails, err = o.withinLimit(ctx, limit); err != nil {
+		return nil, err
 	}
 	if q.MerchantAmount = money.AfterFee(q.MerchantAmount, p.Amount, fee); q.MerchantAmount <= 0 {
 		return nil, domain.ErrAmountTooSmall
 	}
+	if err := o.checkMargin(ctx, p, price, q.FxMargin); err != nil {
+		return nil, err
+	}
+	q.Economics = p.Economics
 	if err := o.quotes.CreateQuote(ctx, q); err != nil {
 		return nil, fmt.Errorf("store quote: %w", err)
 	}
 	return q, nil
 }
 
-// price returns the platform fee of a payment, in its currency.
-func (o *PaymentOrchestratorImpl) price(ctx context.Context, p *domain.Payment) (int64, error) {
+// price sets the platform fee of a payment and the tax in it, in its currency.
+func (o *PaymentOrchestratorImpl) price(ctx context.Context, p *domain.Payment) (*domain.PricingResponse, error) {
 	var volume int64
 	if o.volumeWindow > 0 {
 		v, err := o.repo.SucceededVolume(ctx, p.MerchantID, p.Environment, p.Currency, time.Now().Add(-o.volumeWindow))
 		if err != nil {
-			return 0, fmt.Errorf("volume for pricing: %w", err)
+			return nil, fmt.Errorf("volume for pricing: %w", err)
 		}
 		volume = v
 	}
-	fee, err := o.pricing.CalculateFee(ctx, p.MerchantID, p.PaymentMethod, p.Amount, p.Currency, volume)
+	merchant, err := o.merchant.GetMerchantProfile(ctx, p.MerchantID)
 	if err != nil {
-		return 0, err
+		return nil, fmt.Errorf("merchant country for tax: %w", err)
 	}
-	return fee.PlatformCut, nil
+	fee, err := o.pricing.CalculateFee(ctx, domain.FeeRequest{
+		MerchantID: p.MerchantID, CorridorID: p.CorridorID, PaymentMethod: p.PaymentMethod, Amount: p.Amount, Currency: p.Currency,
+		RollingVolume: volume, TaxCountry: merchant.Country,
+	})
+	if err != nil {
+		return nil, err
+	}
+	p.FeeAmount, p.TaxAmount, p.TaxCountry = fee.TotalFee, fee.Tax, ""
+	if fee.Tax > 0 {
+		p.TaxCountry = merchant.Country
+	}
+	return fee, nil
+}
+
+// checkMargin works out what the payment is expected to cost and leave us, and
+// refuses one that would cost more than it earns, unless its price allows that.
+// fxMargin is in the settlement currency. When a partner's cost is not
+// configured the margin is unknown; that refuses LIVE cross-border payments.
+func (o *PaymentOrchestratorImpl) checkMargin(ctx context.Context, p *domain.Payment, price *domain.PricingResponse, fxMargin int64) error {
+	legs := []domain.LegCost{{Leg: domain.LegCollection, Partner: p.PaymentMethod, Currency: p.Currency, Amount: p.Amount}}
+	crossBorder := p.CorridorID != ""
+	if crossBorder {
+		legs = append(legs,
+			// The route is picked later, so the dearest one counts.
+			domain.LegCost{Leg: domain.LegSettlement, Currency: p.Currency, Amount: p.Amount - p.FeeAmount},
+			domain.LegCost{Leg: domain.LegPayout, Partner: p.PayoutProvider, Currency: p.SettlementCurrency, Amount: money.AfterFee(p.SettlementAmount, p.Amount, p.FeeAmount)})
+	}
+	estimates, err := o.pricing.EstimateCosts(ctx, legs)
+	if err != nil {
+		return fmt.Errorf("expected costs: %w", err)
+	}
+	var known []domain.LegCost
+	for i, c := range estimates {
+		if c != nil {
+			known = append(known, *c)
+		} else if crossBorder && !strings.EqualFold(p.Environment, "TEST") {
+			return fmt.Errorf("%w: %s", domain.ErrCostUnknown, legs[i].Leg)
+		}
+	}
+	p.ExpectedCosts = known
+	if len(known) < len(legs) {
+		return nil
+	}
+	if err := p.SetMargin(known, fxMargin); err != nil {
+		return err
+	}
+	if *p.Margin < 0 && !price.AllowBelowCost {
+		return domain.ErrBelowCost
+	}
+	return nil
 }
 
 // setPrice fixes the payment's fee before anything is collected, so a payment
 // without a price never charges the payer. With a quote the fee is the quote's,
-// and the quote is used up.
-func (o *PaymentOrchestratorImpl) setPrice(ctx context.Context, p *domain.Payment, q *domain.Quote) error {
+// and the quote is used up; its margin was checked when it was made, so the
+// price returned is nil.
+func (o *PaymentOrchestratorImpl) setPrice(ctx context.Context, p *domain.Payment, q *domain.Quote) (price *domain.PricingResponse, err error) {
 	now := time.Now().UTC()
-	fee := int64(0)
 	if q != nil {
 		if p.CorridorID != q.CorridorID {
-			return fmt.Errorf("%w: its corridor changed", domain.ErrQuoteMismatch)
+			return nil, fmt.Errorf("%w: its corridor changed", domain.ErrQuoteMismatch)
 		}
 		if err := o.quotes.UseQuote(ctx, q.ID, p.ID, now); err != nil {
-			return err
+			return nil, err
 		}
-		fee, p.QuoteID = q.FeeAmount, &q.ID
-	} else {
-		var err error
-		if fee, err = o.price(ctx, p); err != nil {
-			return err
-		}
+		p.FeeAmount, p.TaxAmount, p.TaxCountry, p.Economics, p.QuoteID = q.FeeAmount, q.TaxAmount, q.TaxCountry, q.Economics, &q.ID
+	} else if price, err = o.price(ctx, p); err != nil {
+		return nil, err
 	}
-	if fee >= p.Amount {
-		return domain.ErrAmountTooSmall
+	if p.FeeAmount >= p.Amount {
+		return nil, domain.ErrAmountTooSmall
 	}
-	p.FeeAmount, p.PricedAt = fee, &now
-	return nil
+	p.PricedAt = &now
+	return price, nil
 }
 
 // quoteFor returns the quote a payment request names, after checking that the
@@ -150,7 +225,7 @@ func (o *PaymentOrchestratorImpl) quoteFor(ctx context.Context, req *domain.Paym
 	if err != nil {
 		return nil, fmt.Errorf("get quote: %w", err)
 	}
-	if q == nil || (q.PaymentID == nil && !time.Now().Before(q.ExpiresAt)) {
+	if q == nil || !sameSession(q.CheckoutSessionID, req.SessionID) || (q.PaymentID == nil && !time.Now().Before(q.ExpiresAt)) {
 		return nil, domain.ErrQuoteInvalid
 	}
 	settlement := req.SettlementCurrency
@@ -176,9 +251,13 @@ func (o *PaymentOrchestratorImpl) quoteFor(ctx context.Context, req *domain.Paym
 	return q, nil
 }
 
+func sameSession(a, b *uuid.UUID) bool {
+	return a == nil && b == nil || a != nil && b != nil && *a == *b
+}
+
 // priceFailure is the reason stored on a payment that could not be priced.
 func priceFailure(err error) string {
-	for _, known := range []error{domain.ErrNoPrice, domain.ErrAmountTooSmall, domain.ErrQuoteInvalid, domain.ErrQuoteMismatch} {
+	for _, known := range []error{domain.ErrNoPrice, domain.ErrAmountTooSmall, domain.ErrBelowCost, domain.ErrCostUnknown, domain.ErrQuoteInvalid, domain.ErrQuoteMismatch} {
 		if errors.Is(err, known) {
 			return known.Error()
 		}

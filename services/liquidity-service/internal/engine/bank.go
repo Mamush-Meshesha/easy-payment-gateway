@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -51,12 +53,12 @@ func (e *Engine) adopt(ctx context.Context, env string) error {
 	if err := e.db.WithContext(ctx).Where("environment = ? AND route = ? AND status = ? AND bank_status = ''", env, RouteHold, StatusOpen).Find(&held).Error; err != nil || len(held) == 0 {
 		return err
 	}
-	papss, err := e.network.PapssLive(ctx)
+	countries, err := e.network.Countries(ctx)
 	if err != nil {
 		return err
 	}
 	for _, i := range held {
-		route := e.route(env, papss, i.FromCountry, i.ToCountry)
+		route := e.route(env, countries, i.FromCountry, i.ToCountry)
 		if route == RouteHold {
 			continue
 		}
@@ -72,7 +74,11 @@ func (e *Engine) adopt(ctx context.Context, env string) error {
 // instruction counts as sent.
 func (e *Engine) write(ctx context.Context, env, route string, bank Bank) error {
 	var open []Instruction
-	if err := e.db.WithContext(ctx).Where("environment = ? AND route = ? AND status = ?", env, route, StatusOpen).Order("id").Find(&open).Error; err != nil {
+	if err := e.db.WithContext(ctx).Where("environment = ? AND route = ? AND status = ?", env, route, StatusOpen).Order("id").Find(&open).Error; err != nil || len(open) == 0 {
+		return err
+	}
+	countries, err := e.network.Countries(ctx)
+	if err != nil {
 		return err
 	}
 	for _, i := range open {
@@ -92,11 +98,22 @@ func (e *Engine) write(ctx context.Context, env, route string, bank Bank) error 
 				return err
 			}
 			now := e.now().UTC()
+			at, err := e.next(tx, now, env, countries, end{i.FromCountry, i.FromCurrency}, end{i.ToCountry, i.ToCurrency})
+			if err != nil {
+				return err
+			}
+			if at.After(now) {
+				if i.SettleAt == nil || !i.SettleAt.Equal(at) {
+					log.Printf("[LIQUIDITY] %s instruction %s waits for the bank's next opening: %s", env, i.ID, at.Format(time.RFC3339))
+				}
+				i.SettleAt, i.SendProblem = &at, ""
+				return tx.Save(&i).Error
+			}
 			id := uuid.Must(uuid.NewV7())
 			t := iso20022.Transfer{
 				// 32 characters: banks allow 35 and no dashes everywhere.
 				Kind: bank.Kind, MessageID: plain(id), EndToEndID: plain(i.ID), UETR: uuid.NewString(),
-				CreatedAt: now, SettleOn: now, Amount: i.ToAmount, Currency: i.ToCurrency, // what has to arrive
+				CreatedAt: now, SettleOn: bankDay(now, countries[i.FromCountry]), Amount: i.ToAmount, Currency: i.ToCurrency, // what has to arrive
 				Debtor:         iso20022.Party{Name: from.Name, BIC: from.BIC, Account: from.Account, Country: i.FromCountry},
 				Creditor:       iso20022.Party{Name: to.Name, BIC: to.BIC, Account: to.Account, Country: i.ToCountry},
 				ClearingSystem: bank.ClearingSystem, Text: "Net settlement " + plain(i.ID),
@@ -111,7 +128,7 @@ func (e *Engine) write(ctx context.Context, env, route string, bank Bank) error 
 			}).Error; err != nil {
 				return err
 			}
-			i.Status, i.MessageID, i.SentAt, i.BankStatus, i.SendProblem = StatusSent, t.MessageID, &now, "", ""
+			i.Status, i.MessageID, i.SentAt, i.BankStatus, i.SendProblem, i.SettleAt = StatusSent, t.MessageID, &now, "", "", nil
 			return tx.Save(&i).Error
 		})
 		if err != nil {
@@ -125,6 +142,14 @@ func (e *Engine) write(ctx context.Context, env, route string, bank Bank) error 
 		}
 	}
 	return nil
+}
+
+// bankDay is the date at the sending bank.
+func bankDay(now time.Time, c Country) time.Time {
+	if c.Zone != nil {
+		now = now.In(c.Zone)
+	}
+	return time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
 }
 
 func plain(id uuid.UUID) string { return strings.ReplaceAll(id.String(), "-", "") }
@@ -365,8 +390,20 @@ func (e *Engine) alertLate(ctx context.Context) {
 		log.Printf("[LIQUIDITY] late instructions: %v", err)
 		return
 	}
+	late = slices.DeleteFunc(late, func(i Instruction) bool { return e.late[i.ID.String()] })
+	if len(late) == 0 {
+		return
+	}
+	countries, err := e.network.Countries(ctx)
+	if err != nil {
+		log.Printf("[LIQUIDITY] late instructions: %v", err)
+		return
+	}
+	now := e.now().UTC()
 	for _, i := range late {
-		if !e.late[i.ID.String()] {
+		// A closed bank is not late: the alert waits until it works again.
+		at, err := e.next(e.db.WithContext(ctx), now, i.Environment, countries, end{i.FromCountry, i.FromCurrency}, end{i.ToCountry, i.ToCurrency})
+		if err != nil || !at.After(now) {
 			e.late[i.ID.String()] = true
 			log.Printf("[LIQUIDITY] ALERT %s instruction %s is with the bank since %s without an end (last status %q)", i.Environment, i.ID, i.SentAt.Format("2006-01-02 15:04"), i.BankStatus)
 		}

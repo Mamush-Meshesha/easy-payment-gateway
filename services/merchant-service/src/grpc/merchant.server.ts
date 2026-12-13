@@ -16,15 +16,21 @@ import { ConflictError, NotFoundError } from '../services/errors';
 const S2S_POLICY: Record<string, string[]> = {
   '/merchant.MerchantService/ValidateApiKey': ['payment-service', 'settlement-service'],
   '/merchant.MerchantService/GetMerchantConfig': ['payment-service'],
-  '/merchant.MerchantService/GetMerchant': ['payment-service', 'admin-service', 'auth-service', 'settlement-service'], // auth-service: merchant names for the login workspace list; settlement-service: country for statement VAT
+  '/merchant.MerchantService/GetMerchant': ['payment-service', 'admin-service', 'auth-service', 'settlement-service', 'compliance-service'], // auth-service: merchant names for the login workspace list; settlement-service: country for statement VAT
   '/merchant.MerchantService/GetWebhookConfig': ['webhook-service'],
-  '/merchant.MerchantService/GetPayoutDestination': ['settlement-service'],
-  '/merchant.MerchantService/ListMerchants': ['admin-service', 'compliance-worker'],
-  '/merchant.MerchantService/SuspendMerchant': ['admin-service', 'compliance-worker'],
+  '/merchant.MerchantService/GetPayoutDestination': ['settlement-service', 'compliance-service'],
+  '/merchant.MerchantService/ListMerchants': ['admin-service', 'compliance-service'],
+  '/merchant.MerchantService/SuspendMerchant': ['admin-service', 'compliance-service'],
   '/merchant.MerchantService/ApproveMerchant': ['admin-service'],
   '/merchant.MerchantService/UpdateMerchantLimit': ['admin-service'],
   '/merchant.MerchantService/ProvisionMerchant': ['auth-service'],
 };
+
+/** Who stands for the business, for screening. */
+const representative = (p: { representativeName: string | null; representativeDob: string | null } | null) => ({
+  representativeName: p?.representativeName ?? '',
+  representativeBirthDate: p?.representativeDob ?? '',
+});
 
 function authPolicy(identity: { environment: string; serviceName: string }, fullMethod: string): boolean {
   const allowed = S2S_POLICY[fullMethod];
@@ -67,7 +73,7 @@ const merchantServiceHandler: MerchantServiceServer = {
       const merchantId = call.request.merchantId;
       const merchant = await prisma.merchant.findUnique({
         where: { id: merchantId },
-        include: { kycProfile: { select: { status: true, tier: true } } }
+        include: { kycProfile: { select: { status: true, tier: true, taxId: true, representativeName: true, representativeDob: true } } }
       });
       if (!merchant) {
         callback({ code: grpc.status.NOT_FOUND, message: 'Merchant not found' }, null);
@@ -82,6 +88,9 @@ const merchantServiceHandler: MerchantServiceServer = {
         kycTier: kycTier(merchant.kycProfile),
         // ISO alpha-2; stored values may be alpha-3. Empty when unknown.
         country: countryCode(merchant.country) ?? '',
+        taxId: merchant.kycProfile?.taxId ?? '',
+        defaultCurrency: merchant.defaultCurrency,
+        ...representative(merchant.kycProfile),
       });
     } catch (error) {
       callback({ code: grpc.status.INTERNAL, message: 'Internal error' }, null);
@@ -193,7 +202,8 @@ const merchantServiceHandler: MerchantServiceServer = {
       const merchants = await prisma.merchant.findMany({
         take: limit,
         skip: offset,
-        orderBy: { createdAt: 'desc' }
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], // pages never overlap
+        include: { kycProfile: { select: { representativeName: true, representativeDob: true } } }
       });
       const total = await prisma.merchant.count();
       
@@ -202,7 +212,10 @@ const merchantServiceHandler: MerchantServiceServer = {
           id: m.id,
           legalName: m.legalName,
           status: m.status,
-          createdAt: m.createdAt.toISOString()
+          createdAt: m.createdAt.toISOString(),
+          displayName: m.displayName,
+          country: countryCode(m.country) ?? '',
+          ...representative(m.kycProfile),
         })),
         total
       };

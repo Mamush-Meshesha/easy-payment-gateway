@@ -24,6 +24,48 @@ export interface CorridorPayment {
     settlementSeconds: number;
     /** RFC 3339 */
     createdAt: string;
+    /**
+     * ACTUAL: every partner told its cost; MODEL: at least one is the expected
+     * cost; PARTIAL: at least one is not known at all.
+     */
+    costBasis: string;
+    marginKnown: boolean;
+    /** expected when it was priced, before the partners' shares; minor units of currency */
+    margin: number;
+}
+export interface ListInvoicesRequest {
+    merchantId: string;
+}
+export interface InvoiceParty {
+    name: string;
+    country: string;
+    taxId: string;
+    address: string;
+}
+/** The fees of a month in one currency, less those given back for returned payments. */
+export interface InvoiceLine {
+    currency: string;
+    taxCountry: string;
+    payments: number;
+    returned: number;
+    volume: number;
+    /** without tax, minor units */
+    fee: number;
+    tax: number;
+}
+export interface Invoice {
+    id: string;
+    number: string;
+    /** YYYY-MM */
+    period: string;
+    /** RFC 3339 */
+    issuedAt: string;
+    seller: InvoiceParty | undefined;
+    buyer: InvoiceParty | undefined;
+    lines: InvoiceLine[];
+}
+export interface ListInvoicesResponse {
+    invoices: Invoice[];
 }
 export interface GetCorridorPaymentsResponse {
     payments: CorridorPayment[];
@@ -129,6 +171,8 @@ export interface PaymentSummary {
     feeAmount: number;
     settlementStatus: string;
     payerCountry: string;
+    /** the part of fee_amount that is tax */
+    taxAmount: number;
 }
 /** One step of a payment's journey: COLLECTION, FX, PAYOUT. */
 export interface PaymentLegSummary {
@@ -137,11 +181,14 @@ export interface PaymentLegSummary {
     providerCode: string;
     amount: number;
     currency: string;
+    /** merchants see only the FX margin, not what partners charge us */
     costAmount: number;
     costCurrency: string;
     startedAt: string;
     /** empty until completed */
     completedAt: string;
+    /** a SETTLEMENT that missed the banks' cut-off: when it can next go on */
+    expectedAt: string;
 }
 export interface GetPaymentsResponse {
     payments: PaymentSummary[];
@@ -197,6 +244,11 @@ export interface GetRefundsResponse {
 }
 export declare const GetCorridorPaymentsRequest: MessageFns<GetCorridorPaymentsRequest>;
 export declare const CorridorPayment: MessageFns<CorridorPayment>;
+export declare const ListInvoicesRequest: MessageFns<ListInvoicesRequest>;
+export declare const InvoiceParty: MessageFns<InvoiceParty>;
+export declare const InvoiceLine: MessageFns<InvoiceLine>;
+export declare const Invoice: MessageFns<Invoice>;
+export declare const ListInvoicesResponse: MessageFns<ListInvoicesResponse>;
 export declare const GetCorridorPaymentsResponse: MessageFns<GetCorridorPaymentsResponse>;
 export declare const GetPaymentStatsRequest: MessageFns<GetPaymentStatsRequest>;
 export declare const CurrencyStats: MessageFns<CurrencyStats>;
@@ -283,6 +335,16 @@ export declare const PaymentReadServiceService: {
         readonly responseSerialize: (value: GetCorridorPaymentsResponse) => Buffer;
         readonly responseDeserialize: (value: Buffer) => GetCorridorPaymentsResponse;
     };
+    /** The merchant's monthly invoices for our fees, newest first. */
+    readonly listInvoices: {
+        readonly path: "/payment_read.PaymentReadService/ListInvoices";
+        readonly requestStream: false;
+        readonly responseStream: false;
+        readonly requestSerialize: (value: ListInvoicesRequest) => Buffer;
+        readonly requestDeserialize: (value: Buffer) => ListInvoicesRequest;
+        readonly responseSerialize: (value: ListInvoicesResponse) => Buffer;
+        readonly responseDeserialize: (value: Buffer) => ListInvoicesResponse;
+    };
 };
 export interface PaymentReadServiceServer extends UntypedServiceImplementation {
     getPayments: handleUnaryCall<GetPaymentsRequest, GetPaymentsResponse>;
@@ -295,6 +357,8 @@ export interface PaymentReadServiceServer extends UntypedServiceImplementation {
      * Platform-wide: super admins only.
      */
     getCorridorPayments: handleUnaryCall<GetCorridorPaymentsRequest, GetCorridorPaymentsResponse>;
+    /** The merchant's monthly invoices for our fees, newest first. */
+    listInvoices: handleUnaryCall<ListInvoicesRequest, ListInvoicesResponse>;
 }
 export interface PaymentReadServiceClient extends Client {
     getPayments(request: GetPaymentsRequest, callback: (error: ServiceError | null, response: GetPaymentsResponse) => void): ClientUnaryCall;
@@ -319,6 +383,10 @@ export interface PaymentReadServiceClient extends Client {
     getCorridorPayments(request: GetCorridorPaymentsRequest, callback: (error: ServiceError | null, response: GetCorridorPaymentsResponse) => void): ClientUnaryCall;
     getCorridorPayments(request: GetCorridorPaymentsRequest, metadata: Metadata, callback: (error: ServiceError | null, response: GetCorridorPaymentsResponse) => void): ClientUnaryCall;
     getCorridorPayments(request: GetCorridorPaymentsRequest, metadata: Metadata, options: Partial<CallOptions>, callback: (error: ServiceError | null, response: GetCorridorPaymentsResponse) => void): ClientUnaryCall;
+    /** The merchant's monthly invoices for our fees, newest first. */
+    listInvoices(request: ListInvoicesRequest, callback: (error: ServiceError | null, response: ListInvoicesResponse) => void): ClientUnaryCall;
+    listInvoices(request: ListInvoicesRequest, metadata: Metadata, callback: (error: ServiceError | null, response: ListInvoicesResponse) => void): ClientUnaryCall;
+    listInvoices(request: ListInvoicesRequest, metadata: Metadata, options: Partial<CallOptions>, callback: (error: ServiceError | null, response: ListInvoicesResponse) => void): ClientUnaryCall;
 }
 export declare const PaymentReadServiceClient: {
     new (address: string, credentials: ChannelCredentials, options?: Partial<ClientOptions>): PaymentReadServiceClient;

@@ -1700,6 +1700,226 @@ func (x *QueryStatusResponse) GetResult() *ProviderResult {
 	return nil
 }
 
+type GetStatementRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ProviderId    string                 `protobuf:"bytes,1,opt,name=provider_id,json=providerId,proto3" json:"provider_id,omitempty"` // UUID or code
+	Environment   string                 `protobuf:"bytes,2,opt,name=environment,proto3" json:"environment,omitempty"`
+	Currency      string                 `protobuf:"bytes,3,opt,name=currency,proto3" json:"currency,omitempty"`
+	From          string                 `protobuf:"bytes,4,opt,name=from,proto3" json:"from,omitempty"` // RFC 3339; `to` is not included
+	To            string                 `protobuf:"bytes,5,opt,name=to,proto3" json:"to,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetStatementRequest) Reset() {
+	*x = GetStatementRequest{}
+	mi := &file_provider_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetStatementRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetStatementRequest) ProtoMessage() {}
+
+func (x *GetStatementRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_provider_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetStatementRequest.ProtoReflect.Descriptor instead.
+func (*GetStatementRequest) Descriptor() ([]byte, []int) {
+	return file_provider_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *GetStatementRequest) GetProviderId() string {
+	if x != nil {
+		return x.ProviderId
+	}
+	return ""
+}
+
+func (x *GetStatementRequest) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+func (x *GetStatementRequest) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *GetStatementRequest) GetFrom() string {
+	if x != nil {
+		return x.From
+	}
+	return ""
+}
+
+func (x *GetStatementRequest) GetTo() string {
+	if x != nil {
+		return x.To
+	}
+	return ""
+}
+
+type StatementLine struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	References    []string               `protobuf:"bytes,1,rep,name=references,proto3" json:"references,omitempty"`
+	Out           bool                   `protobuf:"varint,2,opt,name=out,proto3" json:"out,omitempty"`       // the money left our account
+	Amount        int64                  `protobuf:"varint,3,opt,name=amount,proto3" json:"amount,omitempty"` // minor units, without the fee
+	Fee           int64                  `protobuf:"varint,4,opt,name=fee,proto3" json:"fee,omitempty"`       // what the partner took for it
+	At            string                 `protobuf:"bytes,5,opt,name=at,proto3" json:"at,omitempty"`
+	Text          string                 `protobuf:"bytes,6,opt,name=text,proto3" json:"text,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StatementLine) Reset() {
+	*x = StatementLine{}
+	mi := &file_provider_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StatementLine) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StatementLine) ProtoMessage() {}
+
+func (x *StatementLine) ProtoReflect() protoreflect.Message {
+	mi := &file_provider_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StatementLine.ProtoReflect.Descriptor instead.
+func (*StatementLine) Descriptor() ([]byte, []int) {
+	return file_provider_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *StatementLine) GetReferences() []string {
+	if x != nil {
+		return x.References
+	}
+	return nil
+}
+
+func (x *StatementLine) GetOut() bool {
+	if x != nil {
+		return x.Out
+	}
+	return false
+}
+
+func (x *StatementLine) GetAmount() int64 {
+	if x != nil {
+		return x.Amount
+	}
+	return 0
+}
+
+func (x *StatementLine) GetFee() int64 {
+	if x != nil {
+		return x.Fee
+	}
+	return 0
+}
+
+func (x *StatementLine) GetAt() string {
+	if x != nil {
+		return x.At
+	}
+	return ""
+}
+
+func (x *StatementLine) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+type GetStatementResponse struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	OpeningBalance int64                  `protobuf:"varint,1,opt,name=opening_balance,json=openingBalance,proto3" json:"opening_balance,omitempty"` // minor units
+	ClosingBalance int64                  `protobuf:"varint,2,opt,name=closing_balance,json=closingBalance,proto3" json:"closing_balance,omitempty"`
+	Lines          []*StatementLine       `protobuf:"bytes,3,rep,name=lines,proto3" json:"lines,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *GetStatementResponse) Reset() {
+	*x = GetStatementResponse{}
+	mi := &file_provider_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetStatementResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetStatementResponse) ProtoMessage() {}
+
+func (x *GetStatementResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_provider_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetStatementResponse.ProtoReflect.Descriptor instead.
+func (*GetStatementResponse) Descriptor() ([]byte, []int) {
+	return file_provider_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *GetStatementResponse) GetOpeningBalance() int64 {
+	if x != nil {
+		return x.OpeningBalance
+	}
+	return 0
+}
+
+func (x *GetStatementResponse) GetClosingBalance() int64 {
+	if x != nil {
+		return x.ClosingBalance
+	}
+	return 0
+}
+
+func (x *GetStatementResponse) GetLines() []*StatementLine {
+	if x != nil {
+		return x.Lines
+	}
+	return nil
+}
+
 var File_provider_proto protoreflect.FileDescriptor
 
 const file_provider_proto_rawDesc = "" +
@@ -1858,7 +2078,27 @@ const file_provider_proto_rawDesc = "" +
 	"\fexternal_ref\x18\x04 \x01(\tR\vexternalRef\x12 \n" +
 	"\venvironment\x18\x05 \x01(\tR\venvironment\"G\n" +
 	"\x13QueryStatusResponse\x120\n" +
-	"\x06result\x18\x01 \x01(\v2\x18.provider.ProviderResultR\x06result2\xb5\x06\n" +
+	"\x06result\x18\x01 \x01(\v2\x18.provider.ProviderResultR\x06result\"\x98\x01\n" +
+	"\x13GetStatementRequest\x12\x1f\n" +
+	"\vprovider_id\x18\x01 \x01(\tR\n" +
+	"providerId\x12 \n" +
+	"\venvironment\x18\x02 \x01(\tR\venvironment\x12\x1a\n" +
+	"\bcurrency\x18\x03 \x01(\tR\bcurrency\x12\x12\n" +
+	"\x04from\x18\x04 \x01(\tR\x04from\x12\x0e\n" +
+	"\x02to\x18\x05 \x01(\tR\x02to\"\x8f\x01\n" +
+	"\rStatementLine\x12\x1e\n" +
+	"\n" +
+	"references\x18\x01 \x03(\tR\n" +
+	"references\x12\x10\n" +
+	"\x03out\x18\x02 \x01(\bR\x03out\x12\x16\n" +
+	"\x06amount\x18\x03 \x01(\x03R\x06amount\x12\x10\n" +
+	"\x03fee\x18\x04 \x01(\x03R\x03fee\x12\x0e\n" +
+	"\x02at\x18\x05 \x01(\tR\x02at\x12\x12\n" +
+	"\x04text\x18\x06 \x01(\tR\x04text\"\x97\x01\n" +
+	"\x14GetStatementResponse\x12'\n" +
+	"\x0fopening_balance\x18\x01 \x01(\x03R\x0eopeningBalance\x12'\n" +
+	"\x0fclosing_balance\x18\x02 \x01(\x03R\x0eclosingBalance\x12-\n" +
+	"\x05lines\x18\x03 \x03(\v2\x17.provider.StatementLineR\x05lines2\x84\a\n" +
 	"\x0fProviderService\x12V\n" +
 	"\x11GetProviderStatus\x12\x1f.provider.ProviderStatusRequest\x1a .provider.ProviderStatusResponse\x12V\n" +
 	"\x0fInitiatePayment\x12 .provider.InitiatePaymentRequest\x1a!.provider.InitiatePaymentResponse\x12S\n" +
@@ -1866,7 +2106,8 @@ const file_provider_proto_rawDesc = "" +
 	"\x06Payout\x12\x17.provider.PayoutRequest\x1a\x18.provider.PayoutResponse\x12J\n" +
 	"\vQueryStatus\x12\x1c.provider.QueryStatusRequest\x1a\x1d.provider.QueryStatusResponse\x12G\n" +
 	"\n" +
-	"GetBalance\x12\x1b.provider.GetBalanceRequest\x1a\x1c.provider.GetBalanceResponse\x12S\n" +
+	"GetBalance\x12\x1b.provider.GetBalanceRequest\x1a\x1c.provider.GetBalanceResponse\x12M\n" +
+	"\fGetStatement\x12\x1d.provider.GetStatementRequest\x1a\x1e.provider.GetStatementResponse\x12S\n" +
 	"\x0eVerifyCallback\x12\x1f.provider.VerifyCallbackRequest\x1a .provider.VerifyCallbackResponse\x12S\n" +
 	"\x0eRunConformance\x12\x1f.provider.RunConformanceRequest\x1a .provider.RunConformanceResponse\x12P\n" +
 	"\rListProviders\x12\x1e.provider.ListProvidersRequest\x1a\x1f.provider.ListProvidersResponse\x12O\n" +
@@ -1885,7 +2126,7 @@ func file_provider_proto_rawDescGZIP() []byte {
 }
 
 var file_provider_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_provider_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
+var file_provider_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
 var file_provider_proto_goTypes = []any{
 	(VerifyCallbackResponse_Outcome)(0), // 0: provider.VerifyCallbackResponse.Outcome
 	(*ProviderInfo)(nil),                // 1: provider.ProviderInfo
@@ -1911,41 +2152,47 @@ var file_provider_proto_goTypes = []any{
 	(*PayoutResponse)(nil),              // 21: provider.PayoutResponse
 	(*QueryStatusRequest)(nil),          // 22: provider.QueryStatusRequest
 	(*QueryStatusResponse)(nil),         // 23: provider.QueryStatusResponse
-	nil,                                 // 24: provider.VerifyCallbackRequest.HeadersEntry
+	(*GetStatementRequest)(nil),         // 24: provider.GetStatementRequest
+	(*StatementLine)(nil),               // 25: provider.StatementLine
+	(*GetStatementResponse)(nil),        // 26: provider.GetStatementResponse
+	nil,                                 // 27: provider.VerifyCallbackRequest.HeadersEntry
 }
 var file_provider_proto_depIdxs = []int32{
 	3,  // 0: provider.GetBalanceResponse.balances:type_name -> provider.CurrencyBalance
 	6,  // 1: provider.RunConformanceResponse.checks:type_name -> provider.ConformanceCheck
-	24, // 2: provider.VerifyCallbackRequest.headers:type_name -> provider.VerifyCallbackRequest.HeadersEntry
+	27, // 2: provider.VerifyCallbackRequest.headers:type_name -> provider.VerifyCallbackRequest.HeadersEntry
 	0,  // 3: provider.VerifyCallbackResponse.outcome:type_name -> provider.VerifyCallbackResponse.Outcome
 	1,  // 4: provider.ListProvidersResponse.providers:type_name -> provider.ProviderInfo
 	13, // 5: provider.PayoutResponse.result:type_name -> provider.ProviderResult
 	13, // 6: provider.QueryStatusResponse.result:type_name -> provider.ProviderResult
-	14, // 7: provider.ProviderService.GetProviderStatus:input_type -> provider.ProviderStatusRequest
-	16, // 8: provider.ProviderService.InitiatePayment:input_type -> provider.InitiatePaymentRequest
-	18, // 9: provider.ProviderService.InitiateRefund:input_type -> provider.InitiateRefundRequest
-	20, // 10: provider.ProviderService.Payout:input_type -> provider.PayoutRequest
-	22, // 11: provider.ProviderService.QueryStatus:input_type -> provider.QueryStatusRequest
-	2,  // 12: provider.ProviderService.GetBalance:input_type -> provider.GetBalanceRequest
-	8,  // 13: provider.ProviderService.VerifyCallback:input_type -> provider.VerifyCallbackRequest
-	5,  // 14: provider.ProviderService.RunConformance:input_type -> provider.RunConformanceRequest
-	10, // 15: provider.ProviderService.ListProviders:input_type -> provider.ListProvidersRequest
-	12, // 16: provider.ProviderService.SetProviderStatus:input_type -> provider.SetProviderStatusRequest
-	15, // 17: provider.ProviderService.GetProviderStatus:output_type -> provider.ProviderStatusResponse
-	17, // 18: provider.ProviderService.InitiatePayment:output_type -> provider.InitiatePaymentResponse
-	19, // 19: provider.ProviderService.InitiateRefund:output_type -> provider.InitiateRefundResponse
-	21, // 20: provider.ProviderService.Payout:output_type -> provider.PayoutResponse
-	23, // 21: provider.ProviderService.QueryStatus:output_type -> provider.QueryStatusResponse
-	4,  // 22: provider.ProviderService.GetBalance:output_type -> provider.GetBalanceResponse
-	9,  // 23: provider.ProviderService.VerifyCallback:output_type -> provider.VerifyCallbackResponse
-	7,  // 24: provider.ProviderService.RunConformance:output_type -> provider.RunConformanceResponse
-	11, // 25: provider.ProviderService.ListProviders:output_type -> provider.ListProvidersResponse
-	1,  // 26: provider.ProviderService.SetProviderStatus:output_type -> provider.ProviderInfo
-	17, // [17:27] is the sub-list for method output_type
-	7,  // [7:17] is the sub-list for method input_type
-	7,  // [7:7] is the sub-list for extension type_name
-	7,  // [7:7] is the sub-list for extension extendee
-	0,  // [0:7] is the sub-list for field type_name
+	25, // 7: provider.GetStatementResponse.lines:type_name -> provider.StatementLine
+	14, // 8: provider.ProviderService.GetProviderStatus:input_type -> provider.ProviderStatusRequest
+	16, // 9: provider.ProviderService.InitiatePayment:input_type -> provider.InitiatePaymentRequest
+	18, // 10: provider.ProviderService.InitiateRefund:input_type -> provider.InitiateRefundRequest
+	20, // 11: provider.ProviderService.Payout:input_type -> provider.PayoutRequest
+	22, // 12: provider.ProviderService.QueryStatus:input_type -> provider.QueryStatusRequest
+	2,  // 13: provider.ProviderService.GetBalance:input_type -> provider.GetBalanceRequest
+	24, // 14: provider.ProviderService.GetStatement:input_type -> provider.GetStatementRequest
+	8,  // 15: provider.ProviderService.VerifyCallback:input_type -> provider.VerifyCallbackRequest
+	5,  // 16: provider.ProviderService.RunConformance:input_type -> provider.RunConformanceRequest
+	10, // 17: provider.ProviderService.ListProviders:input_type -> provider.ListProvidersRequest
+	12, // 18: provider.ProviderService.SetProviderStatus:input_type -> provider.SetProviderStatusRequest
+	15, // 19: provider.ProviderService.GetProviderStatus:output_type -> provider.ProviderStatusResponse
+	17, // 20: provider.ProviderService.InitiatePayment:output_type -> provider.InitiatePaymentResponse
+	19, // 21: provider.ProviderService.InitiateRefund:output_type -> provider.InitiateRefundResponse
+	21, // 22: provider.ProviderService.Payout:output_type -> provider.PayoutResponse
+	23, // 23: provider.ProviderService.QueryStatus:output_type -> provider.QueryStatusResponse
+	4,  // 24: provider.ProviderService.GetBalance:output_type -> provider.GetBalanceResponse
+	26, // 25: provider.ProviderService.GetStatement:output_type -> provider.GetStatementResponse
+	9,  // 26: provider.ProviderService.VerifyCallback:output_type -> provider.VerifyCallbackResponse
+	7,  // 27: provider.ProviderService.RunConformance:output_type -> provider.RunConformanceResponse
+	11, // 28: provider.ProviderService.ListProviders:output_type -> provider.ListProvidersResponse
+	1,  // 29: provider.ProviderService.SetProviderStatus:output_type -> provider.ProviderInfo
+	19, // [19:30] is the sub-list for method output_type
+	8,  // [8:19] is the sub-list for method input_type
+	8,  // [8:8] is the sub-list for extension type_name
+	8,  // [8:8] is the sub-list for extension extendee
+	0,  // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_provider_proto_init() }
@@ -1960,7 +2207,7 @@ func file_provider_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_provider_proto_rawDesc), len(file_provider_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   24,
+			NumMessages:   27,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

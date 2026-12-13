@@ -229,6 +229,18 @@ func (s *providerServiceImpl) Balance(ctx context.Context, providerID, environme
 	return r.Balance(ctx)
 }
 
+func (s *providerServiceImpl) Statement(ctx context.Context, providerID, environment, currency string, from, to time.Time) (domain.Statement, error) {
+	adapter, err := s.adapterFor(ctx, providerID, environment, false)
+	if err != nil {
+		return domain.Statement{}, err
+	}
+	r, ok := adapter.(domain.StatementReporter)
+	if !ok {
+		return domain.Statement{}, fmt.Errorf("%w: statement", domain.ErrNotSupported)
+	}
+	return r.Statement(ctx, currency, from, to)
+}
+
 // QueryStatus never reports FAILED because the provider could not be resolved:
 // the original operation may have happened, so that is UNKNOWN.
 func (s *providerServiceImpl) QueryStatus(ctx context.Context, providerID string, req domain.QueryRequest) (domain.Result, error) {

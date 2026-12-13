@@ -28,7 +28,8 @@ type QuoteResponse struct {
 	PayerCurrency    string    `json:"payerCurrency"`
 	MerchantAmount   int64     `json:"merchantAmount"` // credited, after the fee
 	MerchantCurrency string    `json:"merchantCurrency"`
-	Fee              int64     `json:"fee"` // in payerCurrency
+	Fee              int64     `json:"fee"`           // in payerCurrency, with tax
+	Tax              int64     `json:"tax,omitempty"` // the part of fee that is tax
 	// Cross-border only. fxMargin is in merchantCurrency and already in fxRate.
 	FxRate     string `json:"fxRate,omitempty"`
 	FxPivot    string `json:"fxPivot,omitempty"` // no direct rate: the currency it was priced through
@@ -48,6 +49,8 @@ var quoteErrors = []struct {
 	{domain.ErrQuoteMismatch, "quote_mismatch"},
 	{domain.ErrNoPrice, "price_unavailable"},
 	{domain.ErrAmountTooSmall, "amount_too_small"},
+	{domain.ErrBelowCost, "amount_too_small"},
+	{domain.ErrCostUnknown, "price_unavailable"},
 	{domain.ErrMethodNotEnabled, "method_not_enabled"},
 	{domain.ErrRailRefused, "method_not_available"},
 	{domain.ErrNoCorridor, "corridor_unavailable"},
@@ -55,8 +58,25 @@ var quoteErrors = []struct {
 	{domain.ErrCrossBorderUnavailable, "cross_border_unavailable"},
 }
 
+// complianceRefused answers a compliance refusal with 422; false for any other error.
+func complianceRefused(c *gin.Context, err error) bool {
+	var r *domain.ComplianceRefusal
+	if !errors.As(err, &r) {
+		return false
+	}
+	body := gin.H{"error": r.Code, "message": r.Message}
+	if len(r.Missing) > 0 {
+		body["missing"] = r.Missing
+	}
+	c.JSON(http.StatusUnprocessableEntity, body)
+	return true
+}
+
 // quoteRefused answers a known refusal with 422; false for any other error.
 func quoteRefused(c *gin.Context, err error) bool {
+	if complianceRefused(c, err) {
+		return true
+	}
 	for _, e := range quoteErrors {
 		if errors.Is(err, e.err) {
 			message := e.err.Error()
@@ -93,7 +113,7 @@ func (h *PaymentHandler) HandleCreateQuote(c *gin.Context) {
 	case err == nil:
 		c.JSON(http.StatusCreated, QuoteResponse{
 			QuoteID: q.ID, PayerAmount: q.PayerAmount, PayerCurrency: q.PayerCurrency,
-			MerchantAmount: q.MerchantAmount, MerchantCurrency: q.MerchantCurrency, Fee: q.FeeAmount,
+			MerchantAmount: q.MerchantAmount, MerchantCurrency: q.MerchantCurrency, Fee: q.FeeAmount, Tax: q.TaxAmount,
 			FxRate: q.FxRate, FxPivot: q.FxPivot, FxMargin: q.FxMargin, CorridorID: q.CorridorID, OfficialRates: q.OfficialRates, ExpiresAt: q.ExpiresAt,
 		})
 	case errors.Is(err, domain.ErrInvalidAPIKey):

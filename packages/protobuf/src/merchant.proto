@@ -43,6 +43,11 @@ message ListMerchantsResponse {
     string legal_name = 2;
     string status = 3;
     string created_at = 4;
+    // For screening. The representative's are empty until the business gave them.
+    string display_name = 5;
+    string representative_name = 6;
+    string representative_birth_date = 7;
+    string country = 8; // ISO 3166-1 alpha-2; empty when unknown
   }
   repeated MerchantInfo merchants = 1;
   int32 total = 2;
@@ -90,6 +95,10 @@ message GetMerchantResponse {
   bool live_enabled = 5; // business verified (KYC), so LIVE payments are allowed
   string country = 6;    // ISO 3166-1 alpha-2 of the business (e.g. for VAT)
   int32 kyc_tier = 7;    // how deeply it was verified, 1 to 3; 0 = not verified
+  string tax_id = 8;     // as given for its verification, for invoices; may be empty
+  string representative_name = 9;       // for screening; may be empty
+  string representative_birth_date = 10;
+  string default_currency = 11; // ISO 4217
 }
 
 message ValidateApiKeyRequest {

@@ -1,0 +1,948 @@
+{
+ "uid": "corridors",
+ "title": "EasyPay: corridors and rails",
+ "schemaVersion": 39,
+ "time": {
+  "from": "now-6h",
+  "to": "now"
+ },
+ "refresh": "1m",
+ "panels": [
+  {
+   "id": 1,
+   "title": "Alerts now",
+   "type": "stat",
+   "description": "",
+   "datasource": {
+    "type": "prometheus"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "count(ALERTS{alertstate=\"firing\"}) or vector(0)",
+     "legendFormat": "",
+     "instant": true,
+     "range": false,
+     "format": "time_series",
+     "datasource": {
+      "type": "prometheus"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 1
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "noValue": "none"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "graphMode": "none",
+    "colorMode": "value"
+   }
+  },
+  {
+   "id": 2,
+   "title": "Oldest open leg",
+   "type": "stat",
+   "description": "",
+   "datasource": {
+    "type": "prometheus"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "max(easypay_leg_open_oldest_seconds{environment=\"$environment\"}) or vector(0)",
+     "legendFormat": "",
+     "instant": true,
+     "range": false,
+     "format": "time_series",
+     "datasource": {
+      "type": "prometheus"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 7200
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "noValue": "none"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "x": 4,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "graphMode": "none",
+    "colorMode": "value"
+   }
+  },
+  {
+   "id": 3,
+   "title": "Waiting for netting",
+   "type": "stat",
+   "description": "",
+   "datasource": {
+    "type": "prometheus"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "max(easypay_netting_oldest_seconds{environment=\"$environment\"}) or vector(0)",
+     "legendFormat": "",
+     "instant": true,
+     "range": false,
+     "format": "time_series",
+     "datasource": {
+      "type": "prometheus"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 7200
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "noValue": "none"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "x": 8,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "graphMode": "none",
+    "colorMode": "value"
+   }
+  },
+  {
+   "id": 4,
+   "title": "Held for compliance",
+   "type": "stat",
+   "description": "",
+   "datasource": {
+    "type": "prometheus"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum(easypay_compliance_case_held{environment=\"$environment\"}) or vector(0)",
+     "legendFormat": "",
+     "instant": true,
+     "range": false,
+     "format": "time_series",
+     "datasource": {
+      "type": "prometheus"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 1
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "noValue": "none"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "graphMode": "none",
+    "colorMode": "value"
+   }
+  },
+  {
+   "id": 5,
+   "title": "Returns refused",
+   "type": "stat",
+   "description": "",
+   "datasource": {
+    "type": "prometheus"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum(easypay_returns_stuck{environment=\"$environment\"}) or vector(0)",
+     "legendFormat": "",
+     "instant": true,
+     "range": false,
+     "format": "time_series",
+     "datasource": {
+      "type": "prometheus"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 1
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "noValue": "none"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "x": 16,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "graphMode": "none",
+    "colorMode": "value"
+   }
+  },
+  {
+   "id": 6,
+   "title": "Open differences",
+   "type": "stat",
+   "description": "",
+   "datasource": {
+    "type": "prometheus"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum(easypay_recon_break_open{environment=\"$environment\"}) or vector(0)",
+     "legendFormat": "",
+     "instant": true,
+     "range": false,
+     "format": "time_series",
+     "datasource": {
+      "type": "prometheus"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 1
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "noValue": "none"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "x": 20,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "graphMode": "none",
+    "colorMode": "value"
+   }
+  },
+  {
+   "id": 7,
+   "title": "Collection: 95% within",
+   "type": "timeseries",
+   "description": "Over the last hour. The dashed line is the target.",
+   "datasource": {
+    "type": "prometheus"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "max by (corridor) (easypay_leg_p95_seconds{environment=\"$environment\",corridor=~\"$corridor\",leg=\"COLLECTION\"})",
+     "legendFormat": "{{corridor}}",
+     "instant": false,
+     "range": true,
+     "format": "time_series",
+     "datasource": {
+      "type": "prometheus"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "transparent",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 300
+       }
+      ]
+     },
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": false,
+      "thresholdsStyle": {
+       "mode": "dashed"
+      }
+     },
+     "min": 0
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 4,
+    "w": 8,
+    "h": 8
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   }
+  },
+  {
+   "id": 8,
+   "title": "Settlement: 95% within",
+   "type": "timeseries",
+   "description": "Over the last hour. The dashed line is the target.",
+   "datasource": {
+    "type": "prometheus"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "max by (corridor) (easypay_leg_p95_seconds{environment=\"$environment\",corridor=~\"$corridor\",leg=\"SETTLEMENT\"})",
+     "legendFormat": "{{corridor}}",
+     "instant": false,
+     "range": true,
+     "format": "time_series",
+     "datasource": {
+      "type": "prometheus"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "transparent",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 7200
+       }
+      ]
+     },
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": false,
+      "thresholdsStyle": {
+       "mode": "dashed"
+      }
+     },
+     "min": 0
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "x": 8,
+    "y": 4,
+    "w": 8,
+    "h": 8
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   }
+  },
+  {
+   "id": 9,
+   "title": "Payout: 95% within",
+   "type": "timeseries",
+   "description": "Over the last hour. The dashed line is the target.",
+   "datasource": {
+    "type": "prometheus"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "max by (corridor) (easypay_leg_p95_seconds{environment=\"$environment\",corridor=~\"$corridor\",leg=\"PAYOUT\"})",
+     "legendFormat": "{{corridor}}",
+     "instant": false,
+     "range": true,
+     "format": "time_series",
+     "datasource": {
+      "type": "prometheus"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "transparent",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 900
+       }
+      ]
+     },
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": false,
+      "thresholdsStyle": {
+       "mode": "dashed"
+      }
+     },
+     "min": 0
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "x": 16,
+    "y": 4,
+    "w": 8,
+    "h": 8
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   }
+  },
+  {
+   "id": 10,
+   "title": "Corridors, last hour",
+   "type": "table",
+   "description": "",
+   "datasource": {
+    "type": "prometheus"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum by (corridor, leg) (easypay_leg_completed{environment=\"$environment\",corridor=~\"$corridor\"})",
+     "legendFormat": "",
+     "instant": true,
+     "range": false,
+     "format": "table",
+     "datasource": {
+      "type": "prometheus"
+     }
+    },
+    {
+     "refId": "B",
+     "expr": "sum by (corridor, leg) (easypay_leg_failed{environment=\"$environment\",corridor=~\"$corridor\"})",
+     "legendFormat": "",
+     "instant": true,
+     "range": false,
+     "format": "table",
+     "datasource": {
+      "type": "prometheus"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 12,
+    "w": 12,
+    "h": 8
+   },
+   "options": {},
+   "transformations": [
+    {
+     "id": "merge",
+     "options": {}
+    },
+    {
+     "id": "organize",
+     "options": {
+      "excludeByName": {
+       "Time": true
+      },
+      "renameByName": {
+       "corridor": "Corridor",
+       "leg": "Leg",
+       "Value #A": "Completed",
+       "Value #B": "Failed"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": 11,
+   "title": "Rails: failed calls, last 15 minutes",
+   "type": "timeseries",
+   "description": "",
+   "datasource": {
+    "type": "prometheus"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "easypay_rail_failures{environment=\"$environment\"} / easypay_rail_calls",
+     "legendFormat": "{{rail}} {{direction}}",
+     "instant": false,
+     "range": true,
+     "format": "time_series",
+     "datasource": {
+      "type": "prometheus"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "transparent",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 0.5
+       }
+      ]
+     },
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": false,
+      "thresholdsStyle": {
+       "mode": "dashed"
+      }
+     },
+     "min": 0,
+     "max": 1
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 12,
+    "w": 12,
+    "h": 8
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   }
+  },
+  {
+   "id": 12,
+   "title": "Pools: balance as a multiple of the minimum",
+   "type": "timeseries",
+   "description": "Below 1 treasury has to add money.",
+   "datasource": {
+    "type": "prometheus"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "easypay_pool_balance{environment=\"$environment\"} / easypay_pool_minimum",
+     "legendFormat": "{{currency}} {{partner}}",
+     "instant": false,
+     "range": true,
+     "format": "time_series",
+     "datasource": {
+      "type": "prometheus"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "transparent",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 1
+       }
+      ]
+     },
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": false,
+      "thresholdsStyle": {
+       "mode": "dashed"
+      },
+      "scaleDistribution": {
+       "type": "log",
+       "log": 10
+      }
+     }
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 20,
+    "w": 8,
+    "h": 8
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   }
+  },
+  {
+   "id": 13,
+   "title": "Oldest rates",
+   "type": "bargauge",
+   "description": "Payments stop at 72 hours.",
+   "datasource": {
+    "type": "prometheus"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "topk(8, easypay_fx_rate_age_seconds)",
+     "legendFormat": "{{pair}}",
+     "instant": true,
+     "range": false,
+     "format": "time_series",
+     "datasource": {
+      "type": "prometheus"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 86400
+       },
+       {
+        "color": "red",
+        "value": 216000
+       }
+      ]
+     },
+     "min": 0
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "x": 8,
+    "y": 20,
+    "w": 8,
+    "h": 8
+   },
+   "options": {
+    "orientation": "horizontal",
+    "displayMode": "basic",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    }
+   }
+  },
+  {
+   "id": 14,
+   "title": "Sanction lists: age against the limit",
+   "type": "bargauge",
+   "description": "At 100% payments stop.",
+   "datasource": {
+    "type": "prometheus"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "easypay_compliance_list_age_seconds / easypay_compliance_list_max_age_seconds",
+     "legendFormat": "{{list}}",
+     "instant": true,
+     "range": false,
+     "format": "time_series",
+     "datasource": {
+      "type": "prometheus"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 0.5
+       },
+       {
+        "color": "red",
+        "value": 1
+       }
+      ]
+     },
+     "min": 0,
+     "max": 1
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "x": 16,
+    "y": 20,
+    "w": 8,
+    "h": 8
+   },
+   "options": {
+    "orientation": "horizontal",
+    "displayMode": "basic",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    }
+   }
+  }
+ ],
+ "templating": {
+  "list": [
+   {
+    "name": "environment",
+    "type": "custom",
+    "query": "LIVE,TEST",
+    "current": {
+     "text": "LIVE",
+     "value": "LIVE"
+    },
+    "options": [
+     {
+      "text": "LIVE",
+      "value": "LIVE",
+      "selected": true
+     },
+     {
+      "text": "TEST",
+      "value": "TEST",
+      "selected": false
+     }
+    ]
+   },
+   {
+    "name": "corridor",
+    "type": "query",
+    "datasource": {
+     "type": "prometheus"
+    },
+    "query": {
+     "query": "label_values(easypay_leg_completed{environment=\"$environment\"}, corridor)",
+     "refId": "c"
+    },
+    "refresh": 2,
+    "includeAll": true,
+    "multi": true,
+    "allValue": ".*",
+    "current": {
+     "text": "All",
+     "value": "$__all"
+    }
+   }
+  ]
+ }
+}

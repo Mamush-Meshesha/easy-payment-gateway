@@ -125,12 +125,12 @@ locals {
     }
     "reconciliation-service" = {
       tier         = "tier3_private"
-      port         = 3011
-      grpc_port    = 0
-      path_pattern = ["/api/v1/reconciliation*"]
-      priority     = 90
-      health_path  = "/health"
-      is_public    = true
+      port         = 0
+      grpc_port    = 50071
+      path_pattern = [] # admins reach it through admin-service
+      priority     = 0
+      health_path  = ""
+      is_public    = false
     }
     "notification-service" = {
       tier         = "tier3_private"
@@ -178,6 +178,15 @@ locals {
       tier         = "tier3_private"
       port         = 0
       grpc_port    = 50069
+      path_pattern = []
+      priority     = 0
+      health_path  = ""
+      is_public    = false
+    }
+    "compliance-service" = {
+      tier         = "tier3_private"
+      port         = 0
+      grpc_port    = 50070
       path_pattern = []
       priority     = 0
       health_path  = ""
@@ -294,6 +303,23 @@ resource "aws_secretsmanager_secret_version" "jwt" {
   secret_string = random_password.jwt.result
 }
 
+# Seals payers' personal data in the database. Data sealed with a lost key
+# cannot be read again, so the secret can be recovered for the longest time.
+resource "random_bytes" "pii" {
+  length = 32
+}
+
+resource "aws_secretsmanager_secret" "pii" {
+  name                    = "${var.project_name}/${var.environment}/pii-encryption-key"
+  description             = "Encrypts personal data of payers (payment- and compliance-service)"
+  recovery_window_in_days = 30
+}
+
+resource "aws_secretsmanager_secret_version" "pii" {
+  secret_id     = aws_secretsmanager_secret.pii.id
+  secret_string = random_bytes.pii.base64
+}
+
 resource "aws_iam_role" "ecs_execution" {
   name = "${var.project_name}-${var.environment}-ecs-execution-role"
 
@@ -339,8 +365,9 @@ resource "aws_iam_role_policy" "ecs_execution_secrets" {
           "${var.database_credentials_secret_arn}*",
           var.redis_auth_secret_arn,
           "${var.redis_auth_secret_arn}*",
-          aws_secretsmanager_secret.jwt.arn
-        ], [for s in aws_secretsmanager_secret.mtls : s.arn])
+          aws_secretsmanager_secret.jwt.arn,
+          aws_secretsmanager_secret.pii.arn
+        ], [for s in aws_secretsmanager_secret.mtls : s.arn], values(var.service_secret_arns))
       },
       {
         Effect = "Allow"
@@ -537,15 +564,18 @@ resource "aws_ecs_task_definition" "services" {
           { name = "PRICING_SERVICE_ADDR", value = "pricing-service.payment-gateway.internal:50064" },
           { name = "FX_SERVICE_ADDR", value = "fx-service.payment-gateway.internal:50067" },
           { name = "ROUTING_SERVICE_ADDR", value = "routing-service.payment-gateway.internal:50066" },
-          { name = "LIQUIDITY_SERVICE_ADDR", value = "liquidity-service.payment-gateway.internal:50069" }
+          { name = "LIQUIDITY_SERVICE_ADDR", value = "liquidity-service.payment-gateway.internal:50069" },
+          { name = "COMPLIANCE_SERVICE_ADDR", value = "compliance-service.payment-gateway.internal:50070" },
+          { name = "RECONCILIATION_SERVICE_ADDR", value = "reconciliation-service.payment-gateway.internal:50071" }
           ],
-          # fx-, routing- and liquidity-service read their gRPC port from SERVICE_PORT.
-          contains(["fx-service", "routing-service", "liquidity-service"], each.key) ? [
+          # These read their gRPC port from SERVICE_PORT.
+          contains(["fx-service", "routing-service", "liquidity-service", "compliance-service", "reconciliation-service"], each.key) ? [
             { name = "SERVICE_PORT", value = tostring(each.value.grpc_port) }
-          ] : []
+          ] : [],
+          [for name, value in var.service_settings : { name = name, value = value }]
         )
 
-        secrets = [
+        secrets = concat([
           {
             name      = "JWT_SECRET"
             valueFrom = aws_secretsmanager_secret.jwt.arn
@@ -571,7 +601,12 @@ resource "aws_ecs_task_definition" "services" {
           { name = "MTLS_CA_CERT", valueFrom = "${aws_secretsmanager_secret.mtls[each.key].arn}:ca::" },
           { name = "MTLS_SERVER_CERT", valueFrom = "${aws_secretsmanager_secret.mtls[each.key].arn}:cert::" },
           { name = "MTLS_SERVER_KEY", valueFrom = "${aws_secretsmanager_secret.mtls[each.key].arn}:key::" }
-        ]
+          ],
+          contains(["payment-service", "compliance-service"], each.key) ? [
+            { name = "PII_ENCRYPTION_KEY", valueFrom = aws_secretsmanager_secret.pii.arn }
+          ] : [],
+          [for name, arn in var.service_secret_arns : { name = name, valueFrom = arn }]
+        )
 
         logConfiguration = {
           logDriver = "awslogs"

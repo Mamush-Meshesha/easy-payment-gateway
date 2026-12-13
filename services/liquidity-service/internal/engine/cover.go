@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"slices"
+	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -78,18 +79,57 @@ func (e *Engine) coverWaiting(ctx context.Context, env string) error {
 	if err := e.db.WithContext(ctx).Where("environment = ? AND covered_at IS NULL", env).Order("id").Limit(1000).Find(&waiting).Error; err != nil {
 		return err
 	}
+	short := waiting[:0]
 	for _, p := range waiting {
-		if err := e.cover(ctx, p); err != nil {
+		covered, err := e.cover(ctx, p)
+		if err != nil {
 			return fmt.Errorf("payment %s: %w", p.ID, err)
+		}
+		if !covered {
+			short = append(short, p)
+		}
+	}
+	return e.expect(ctx, env, short)
+}
+
+// expect tells the payments that still wait when money can next come to their
+// country. While the banks work that can be any time, and nothing is said.
+func (e *Engine) expect(ctx context.Context, env string, waiting []Payment) error {
+	if len(waiting) == 0 {
+		return nil
+	}
+	countries, err := e.network.Countries(ctx)
+	if err != nil {
+		return err
+	}
+	now, known := e.now().UTC(), map[[2]end]time.Time{}
+	for _, p := range waiting {
+		from, to := end{p.SrcCountry, p.SrcCurrency}, end{p.DstCountry, p.DstCurrency}
+		at, ok := known[[2]end{from, to}]
+		if !ok {
+			if at, err = e.next(e.db.WithContext(ctx), now, env, countries, from, to); err != nil {
+				log.Printf("[LIQUIDITY] %s: next settlement: %v", env, err)
+			}
+			known[[2]end{from, to}] = at
+		}
+		if !at.After(now) || (p.ExpectedAt != nil && p.ExpectedAt.Equal(at)) {
+			continue
+		}
+		if err := e.payments.ExpectSettlement(ctx, p.ID, at); err != nil {
+			return fmt.Errorf("payment %s: next settlement: %w", p.ID, err)
+		}
+		if err := e.db.WithContext(ctx).Model(&Payment{}).Where("id = ?", p.ID).Update("expected_at", at).Error; err != nil {
+			return err
 		}
 	}
 	return nil
 }
 
-// cover promises a pool's money to the payment. The pools are locked, so two
+// cover promises a pool's money to the payment, and reports whether there was
+// enough. The pools are locked, so two
 // payments cannot get the same money.
-func (e *Engine) cover(ctx context.Context, p Payment) error {
-	return e.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+func (e *Engine) cover(ctx context.Context, p Payment) (covered bool, err error) {
+	err = e.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var pools []Pool
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 			Where("environment = ? AND country = ? AND currency = ?", p.Environment, p.DstCountry, p.DstCurrency).
@@ -135,8 +175,10 @@ func (e *Engine) cover(ctx context.Context, p Payment) error {
 			})
 			set["pool_id"] = views[0].ID
 		}
+		covered = true
 		return tx.Model(&Payment{}).Where("id = ? AND covered_at IS NULL", p.ID).Updates(set).Error
 	})
+	return covered && err == nil, err
 }
 
 // tellSettled lets the payouts of covered payments start.

@@ -42,6 +42,9 @@ func main() {
 	if err != nil {
 		log.Fatalf("failed to connect to database: %v", err)
 	}
+	if err := observability.LimitDB(db); err != nil {
+		log.Fatalf("database connections: %v", err)
+	}
 
 	// Auto Migrate (Will be replaced with raw SQL migrations in Phase 13/v2)
 	db.AutoMigrate(&domain.Account{}, &domain.JournalEntry{}, &domain.JournalLine{}, &domain.OutboxEvent{})

@@ -334,6 +334,7 @@ var PaymentDisputeService_ServiceDesc = grpc.ServiceDesc{
 const (
 	PaymentLiquidityService_ListSettlementsDue_FullMethodName = "/payment_settlement.PaymentLiquidityService/ListSettlementsDue"
 	PaymentLiquidityService_CompleteSettlement_FullMethodName = "/payment_settlement.PaymentLiquidityService/CompleteSettlement"
+	PaymentLiquidityService_ExpectSettlement_FullMethodName   = "/payment_settlement.PaymentLiquidityService/ExpectSettlement"
 	PaymentLiquidityService_GetPayoutOutcomes_FullMethodName  = "/payment_settlement.PaymentLiquidityService/GetPayoutOutcomes"
 )
 
@@ -349,6 +350,9 @@ type PaymentLiquidityServiceClient interface {
 	// The money for the payment is there: its payout may start. Repeating is harmless.
 	// FAILED_PRECONDITION: the payment has no pending settlement.
 	CompleteSettlement(ctx context.Context, in *CompleteSettlementRequest, opts ...grpc.CallOption) (*CompleteSettlementResponse, error)
+	// When money for a payment that waits can next arrive; shown on its leg. Harmless
+	// when it does not wait any more.
+	ExpectSettlement(ctx context.Context, in *ExpectSettlementRequest, opts ...grpc.CallOption) (*ExpectSettlementResponse, error)
 	// What became of settled payments.
 	GetPayoutOutcomes(ctx context.Context, in *GetPayoutOutcomesRequest, opts ...grpc.CallOption) (*GetPayoutOutcomesResponse, error)
 }
@@ -381,6 +385,16 @@ func (c *paymentLiquidityServiceClient) CompleteSettlement(ctx context.Context, 
 	return out, nil
 }
 
+func (c *paymentLiquidityServiceClient) ExpectSettlement(ctx context.Context, in *ExpectSettlementRequest, opts ...grpc.CallOption) (*ExpectSettlementResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ExpectSettlementResponse)
+	err := c.cc.Invoke(ctx, PaymentLiquidityService_ExpectSettlement_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *paymentLiquidityServiceClient) GetPayoutOutcomes(ctx context.Context, in *GetPayoutOutcomesRequest, opts ...grpc.CallOption) (*GetPayoutOutcomesResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GetPayoutOutcomesResponse)
@@ -403,6 +417,9 @@ type PaymentLiquidityServiceServer interface {
 	// The money for the payment is there: its payout may start. Repeating is harmless.
 	// FAILED_PRECONDITION: the payment has no pending settlement.
 	CompleteSettlement(context.Context, *CompleteSettlementRequest) (*CompleteSettlementResponse, error)
+	// When money for a payment that waits can next arrive; shown on its leg. Harmless
+	// when it does not wait any more.
+	ExpectSettlement(context.Context, *ExpectSettlementRequest) (*ExpectSettlementResponse, error)
 	// What became of settled payments.
 	GetPayoutOutcomes(context.Context, *GetPayoutOutcomesRequest) (*GetPayoutOutcomesResponse, error)
 	mustEmbedUnimplementedPaymentLiquidityServiceServer()
@@ -420,6 +437,9 @@ func (UnimplementedPaymentLiquidityServiceServer) ListSettlementsDue(context.Con
 }
 func (UnimplementedPaymentLiquidityServiceServer) CompleteSettlement(context.Context, *CompleteSettlementRequest) (*CompleteSettlementResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CompleteSettlement not implemented")
+}
+func (UnimplementedPaymentLiquidityServiceServer) ExpectSettlement(context.Context, *ExpectSettlementRequest) (*ExpectSettlementResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ExpectSettlement not implemented")
 }
 func (UnimplementedPaymentLiquidityServiceServer) GetPayoutOutcomes(context.Context, *GetPayoutOutcomesRequest) (*GetPayoutOutcomesResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetPayoutOutcomes not implemented")
@@ -482,6 +502,24 @@ func _PaymentLiquidityService_CompleteSettlement_Handler(srv interface{}, ctx co
 	return interceptor(ctx, in, info, handler)
 }
 
+func _PaymentLiquidityService_ExpectSettlement_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ExpectSettlementRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PaymentLiquidityServiceServer).ExpectSettlement(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PaymentLiquidityService_ExpectSettlement_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PaymentLiquidityServiceServer).ExpectSettlement(ctx, req.(*ExpectSettlementRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _PaymentLiquidityService_GetPayoutOutcomes_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GetPayoutOutcomesRequest)
 	if err := dec(in); err != nil {
@@ -516,8 +554,163 @@ var PaymentLiquidityService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _PaymentLiquidityService_CompleteSettlement_Handler,
 		},
 		{
+			MethodName: "ExpectSettlement",
+			Handler:    _PaymentLiquidityService_ExpectSettlement_Handler,
+		},
+		{
 			MethodName: "GetPayoutOutcomes",
 			Handler:    _PaymentLiquidityService_GetPayoutOutcomes_Handler,
+		},
+	},
+	Streams:  []grpc.StreamDesc{},
+	Metadata: "payment_settlement.proto",
+}
+
+const (
+	PaymentComplianceService_ResolveReview_FullMethodName      = "/payment_settlement.PaymentComplianceService/ResolveReview"
+	PaymentComplianceService_GetPaymentStatuses_FullMethodName = "/payment_settlement.PaymentComplianceService/GetPaymentStatuses"
+)
+
+// PaymentComplianceServiceClient is the client API for PaymentComplianceService service.
+//
+// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
+// compliance-service applies the decisions of its cases and learns how the
+// payments it checked ended.
+type PaymentComplianceServiceClient interface {
+	// Releases a held payment (it is collected now) or refuses it. Deciding a
+	// payment that is no longer held changes nothing.
+	ResolveReview(ctx context.Context, in *ResolveReviewRequest, opts ...grpc.CallOption) (*ResolveReviewResponse, error)
+	GetPaymentStatuses(ctx context.Context, in *GetPaymentStatusesRequest, opts ...grpc.CallOption) (*GetPaymentStatusesResponse, error)
+}
+
+type paymentComplianceServiceClient struct {
+	cc grpc.ClientConnInterface
+}
+
+func NewPaymentComplianceServiceClient(cc grpc.ClientConnInterface) PaymentComplianceServiceClient {
+	return &paymentComplianceServiceClient{cc}
+}
+
+func (c *paymentComplianceServiceClient) ResolveReview(ctx context.Context, in *ResolveReviewRequest, opts ...grpc.CallOption) (*ResolveReviewResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ResolveReviewResponse)
+	err := c.cc.Invoke(ctx, PaymentComplianceService_ResolveReview_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *paymentComplianceServiceClient) GetPaymentStatuses(ctx context.Context, in *GetPaymentStatusesRequest, opts ...grpc.CallOption) (*GetPaymentStatusesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetPaymentStatusesResponse)
+	err := c.cc.Invoke(ctx, PaymentComplianceService_GetPaymentStatuses_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// PaymentComplianceServiceServer is the server API for PaymentComplianceService service.
+// All implementations must embed UnimplementedPaymentComplianceServiceServer
+// for forward compatibility.
+//
+// compliance-service applies the decisions of its cases and learns how the
+// payments it checked ended.
+type PaymentComplianceServiceServer interface {
+	// Releases a held payment (it is collected now) or refuses it. Deciding a
+	// payment that is no longer held changes nothing.
+	ResolveReview(context.Context, *ResolveReviewRequest) (*ResolveReviewResponse, error)
+	GetPaymentStatuses(context.Context, *GetPaymentStatusesRequest) (*GetPaymentStatusesResponse, error)
+	mustEmbedUnimplementedPaymentComplianceServiceServer()
+}
+
+// UnimplementedPaymentComplianceServiceServer must be embedded to have
+// forward compatible implementations.
+//
+// NOTE: this should be embedded by value instead of pointer to avoid a nil
+// pointer dereference when methods are called.
+type UnimplementedPaymentComplianceServiceServer struct{}
+
+func (UnimplementedPaymentComplianceServiceServer) ResolveReview(context.Context, *ResolveReviewRequest) (*ResolveReviewResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ResolveReview not implemented")
+}
+func (UnimplementedPaymentComplianceServiceServer) GetPaymentStatuses(context.Context, *GetPaymentStatusesRequest) (*GetPaymentStatusesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetPaymentStatuses not implemented")
+}
+func (UnimplementedPaymentComplianceServiceServer) mustEmbedUnimplementedPaymentComplianceServiceServer() {
+}
+func (UnimplementedPaymentComplianceServiceServer) testEmbeddedByValue() {}
+
+// UnsafePaymentComplianceServiceServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to PaymentComplianceServiceServer will
+// result in compilation errors.
+type UnsafePaymentComplianceServiceServer interface {
+	mustEmbedUnimplementedPaymentComplianceServiceServer()
+}
+
+func RegisterPaymentComplianceServiceServer(s grpc.ServiceRegistrar, srv PaymentComplianceServiceServer) {
+	// If the following call panics, it indicates UnimplementedPaymentComplianceServiceServer was
+	// embedded by pointer and is nil.  This will cause panics if an
+	// unimplemented method is ever invoked, so we test this at initialization
+	// time to prevent it from happening at runtime later due to I/O.
+	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
+		t.testEmbeddedByValue()
+	}
+	s.RegisterService(&PaymentComplianceService_ServiceDesc, srv)
+}
+
+func _PaymentComplianceService_ResolveReview_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ResolveReviewRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PaymentComplianceServiceServer).ResolveReview(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PaymentComplianceService_ResolveReview_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PaymentComplianceServiceServer).ResolveReview(ctx, req.(*ResolveReviewRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PaymentComplianceService_GetPaymentStatuses_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetPaymentStatusesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PaymentComplianceServiceServer).GetPaymentStatuses(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PaymentComplianceService_GetPaymentStatuses_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PaymentComplianceServiceServer).GetPaymentStatuses(ctx, req.(*GetPaymentStatusesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+// PaymentComplianceService_ServiceDesc is the grpc.ServiceDesc for PaymentComplianceService service.
+// It's only intended for direct use with grpc.RegisterService,
+// and not to be introspected or modified (even as a copy)
+var PaymentComplianceService_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "payment_settlement.PaymentComplianceService",
+	HandlerType: (*PaymentComplianceServiceServer)(nil),
+	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "ResolveReview",
+			Handler:    _PaymentComplianceService_ResolveReview_Handler,
+		},
+		{
+			MethodName: "GetPaymentStatuses",
+			Handler:    _PaymentComplianceService_GetPaymentStatuses_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

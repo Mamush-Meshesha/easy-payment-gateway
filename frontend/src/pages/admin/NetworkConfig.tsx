@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch';
 import { CurrencySelect } from '@/components/common/CurrencySelect';
 import { KycTierSelect } from '@/components/common/KycTierSelect';
+import { saidDone } from '@/lib/approvals';
 import { describeError } from '@/lib/errors';
 import { formatDateTime, formatPercent, toMajorUnits, toMinorUnits } from '@/lib/format';
 import {
@@ -565,8 +566,7 @@ function RateDialog({ current, rates, onClose }: { current: FxRate | null; rates
 
   const submit = async () => {
     try {
-      await save({ source, target, rate: rate.trim(), from: from.trim() }).unwrap();
-      toast.success(`1 ${source} = ${rate.trim()} ${target} saved.`);
+      saidDone(await save({ source, target, rate: rate.trim(), from: from.trim() }).unwrap(), `1 ${source} = ${rate.trim()} ${target} saved.`);
       onClose();
     } catch (err) {
       toast.error(describeError(err).message);

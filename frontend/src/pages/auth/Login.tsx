@@ -208,7 +208,7 @@ export default function Login() {
   );
 }
 
-const PANEL_POINTS = ['Telebirr, M-Pesa and CBE Birr in one API', 'Test keys straight away, no real money', 'Every payment, refund and payout in one ledger'];
+const PANEL_POINTS = ['Payers in other countries pay in their own currency', 'Test keys straight away, no real money', 'Every payment, refund and payout in one ledger'];
 
 /** The blue side panel on wide screens: what EasyPay does, and a payment going through. */
 function BrandPanel({ signup }: { signup: boolean }) {
@@ -219,7 +219,7 @@ function BrandPanel({ signup }: { signup: boolean }) {
 
       <div>
         <p className="text-sm font-semibold tracking-wide uppercase">{signup ? 'Start in test mode' : 'EasyPay'}</p>
-        <h2 className="mt-4 max-w-md text-4xl font-semibold tracking-tight text-balance">Payments for Ethiopia, made simple.</h2>
+        <h2 className="mt-4 max-w-md text-4xl font-semibold tracking-tight text-balance">Payments for Africa, made simple.</h2>
         <ul className="mt-8 space-y-3">
           {PANEL_POINTS.map((p) => (
             <li key={p} className="flex items-center gap-3">

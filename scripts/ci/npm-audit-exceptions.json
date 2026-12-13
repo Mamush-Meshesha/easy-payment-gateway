@@ -1,0 +1,10 @@
+{
+  "GHSA-ggr8-5vv4-36mx": {
+    "reason": "deepmerge-ts is used only by the Prisma command line, which reads our own schema files when it migrates. No request reaches it. Goes with the upgrade to Prisma 7.",
+    "until": "2027-03-31"
+  },
+  "GHSA-7589-6fvf-x4pw": {
+    "reason": "effect is used only by the Prisma command line, as above.",
+    "until": "2027-03-31"
+  }
+}

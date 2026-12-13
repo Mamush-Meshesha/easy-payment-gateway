@@ -4,6 +4,7 @@ import { Toaster } from 'react-hot-toast';
 import { ThemeProvider } from '@/components/theme/ThemeProvider';
 import { TOAST_OPTIONS } from '@/components/theme/toast';
 import '@/index.css';
+import { startLanguage } from './i18n';
 import { PayerApp } from './PayerApp';
 
 /**
@@ -11,11 +12,13 @@ import { PayerApp } from './PayerApp';
  * the Redux store and the app shell so checkout loads fast on slow networks;
  * see pay.html and the rewrites in vite.config.ts and vercel.json.
  */
-createRoot(document.getElementById('root')!).render(
+void startLanguage().then(() =>
+  createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ThemeProvider>
       <PayerApp />
       <Toaster position="bottom-center" toastOptions={TOAST_OPTIONS} />
     </ThemeProvider>
   </StrictMode>,
+  ),
 );

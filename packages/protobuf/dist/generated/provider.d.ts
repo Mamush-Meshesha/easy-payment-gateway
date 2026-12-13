@@ -228,6 +228,32 @@ export interface QueryStatusRequest {
 export interface QueryStatusResponse {
     result: ProviderResult | undefined;
 }
+export interface GetStatementRequest {
+    /** UUID or code */
+    providerId: string;
+    environment: string;
+    currency: string;
+    /** RFC 3339; `to` is not included */
+    from: string;
+    to: string;
+}
+export interface StatementLine {
+    references: string[];
+    /** the money left our account */
+    out: boolean;
+    /** minor units, without the fee */
+    amount: number;
+    /** what the partner took for it */
+    fee: number;
+    at: string;
+    text: string;
+}
+export interface GetStatementResponse {
+    /** minor units */
+    openingBalance: number;
+    closingBalance: number;
+    lines: StatementLine[];
+}
 export declare const ProviderInfo: MessageFns<ProviderInfo>;
 export declare const GetBalanceRequest: MessageFns<GetBalanceRequest>;
 export declare const CurrencyBalance: MessageFns<CurrencyBalance>;
@@ -252,6 +278,9 @@ export declare const PayoutRequest: MessageFns<PayoutRequest>;
 export declare const PayoutResponse: MessageFns<PayoutResponse>;
 export declare const QueryStatusRequest: MessageFns<QueryStatusRequest>;
 export declare const QueryStatusResponse: MessageFns<QueryStatusResponse>;
+export declare const GetStatementRequest: MessageFns<GetStatementRequest>;
+export declare const StatementLine: MessageFns<StatementLine>;
+export declare const GetStatementResponse: MessageFns<GetStatementResponse>;
 export type ProviderServiceService = typeof ProviderServiceService;
 export declare const ProviderServiceService: {
     readonly getProviderStatus: {
@@ -313,6 +342,16 @@ export declare const ProviderServiceService: {
         readonly requestDeserialize: (value: Buffer) => GetBalanceRequest;
         readonly responseSerialize: (value: GetBalanceResponse) => Buffer;
         readonly responseDeserialize: (value: Buffer) => GetBalanceResponse;
+    };
+    /** The partner's own record of our account from its API. UNIMPLEMENTED: it has none. */
+    readonly getStatement: {
+        readonly path: "/provider.ProviderService/GetStatement";
+        readonly requestStream: false;
+        readonly responseStream: false;
+        readonly requestSerialize: (value: GetStatementRequest) => Buffer;
+        readonly requestDeserialize: (value: Buffer) => GetStatementRequest;
+        readonly responseSerialize: (value: GetStatementResponse) => Buffer;
+        readonly responseDeserialize: (value: Buffer) => GetStatementResponse;
     };
     /**
      * VerifyCallback authenticates a provider's payment callback and reads it. The
@@ -378,6 +417,8 @@ export interface ProviderServiceServer extends UntypedServiceImplementation {
      * UNIMPLEMENTED: the partner's API does not offer it.
      */
     getBalance: handleUnaryCall<GetBalanceRequest, GetBalanceResponse>;
+    /** The partner's own record of our account from its API. UNIMPLEMENTED: it has none. */
+    getStatement: handleUnaryCall<GetStatementRequest, GetStatementResponse>;
     /**
      * VerifyCallback authenticates a provider's payment callback and reads it. The
      * caller must still compare the paid amount with its own payment.
@@ -422,6 +463,10 @@ export interface ProviderServiceClient extends Client {
     getBalance(request: GetBalanceRequest, callback: (error: ServiceError | null, response: GetBalanceResponse) => void): ClientUnaryCall;
     getBalance(request: GetBalanceRequest, metadata: Metadata, callback: (error: ServiceError | null, response: GetBalanceResponse) => void): ClientUnaryCall;
     getBalance(request: GetBalanceRequest, metadata: Metadata, options: Partial<CallOptions>, callback: (error: ServiceError | null, response: GetBalanceResponse) => void): ClientUnaryCall;
+    /** The partner's own record of our account from its API. UNIMPLEMENTED: it has none. */
+    getStatement(request: GetStatementRequest, callback: (error: ServiceError | null, response: GetStatementResponse) => void): ClientUnaryCall;
+    getStatement(request: GetStatementRequest, metadata: Metadata, callback: (error: ServiceError | null, response: GetStatementResponse) => void): ClientUnaryCall;
+    getStatement(request: GetStatementRequest, metadata: Metadata, options: Partial<CallOptions>, callback: (error: ServiceError | null, response: GetStatementResponse) => void): ClientUnaryCall;
     /**
      * VerifyCallback authenticates a provider's payment callback and reads it. The
      * caller must still compare the paid amount with its own payment.

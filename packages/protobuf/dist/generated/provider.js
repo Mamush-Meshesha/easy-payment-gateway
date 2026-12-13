@@ -5,7 +5,7 @@
 //   protoc               v3.21.12
 // source: provider.proto
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.ProviderServiceClient = exports.ProviderServiceService = exports.QueryStatusResponse = exports.QueryStatusRequest = exports.PayoutResponse = exports.PayoutRequest = exports.InitiateRefundResponse = exports.InitiateRefundRequest = exports.InitiatePaymentResponse = exports.InitiatePaymentRequest = exports.ProviderStatusResponse = exports.ProviderStatusRequest = exports.ProviderResult = exports.SetProviderStatusRequest = exports.ListProvidersResponse = exports.ListProvidersRequest = exports.VerifyCallbackResponse = exports.VerifyCallbackRequest_HeadersEntry = exports.VerifyCallbackRequest = exports.RunConformanceResponse = exports.ConformanceCheck = exports.RunConformanceRequest = exports.GetBalanceResponse = exports.CurrencyBalance = exports.GetBalanceRequest = exports.ProviderInfo = exports.VerifyCallbackResponse_Outcome = exports.protobufPackage = void 0;
+exports.ProviderServiceClient = exports.ProviderServiceService = exports.GetStatementResponse = exports.StatementLine = exports.GetStatementRequest = exports.QueryStatusResponse = exports.QueryStatusRequest = exports.PayoutResponse = exports.PayoutRequest = exports.InitiateRefundResponse = exports.InitiateRefundRequest = exports.InitiatePaymentResponse = exports.InitiatePaymentRequest = exports.ProviderStatusResponse = exports.ProviderStatusRequest = exports.ProviderResult = exports.SetProviderStatusRequest = exports.ListProvidersResponse = exports.ListProvidersRequest = exports.VerifyCallbackResponse = exports.VerifyCallbackRequest_HeadersEntry = exports.VerifyCallbackRequest = exports.RunConformanceResponse = exports.ConformanceCheck = exports.RunConformanceRequest = exports.GetBalanceResponse = exports.CurrencyBalance = exports.GetBalanceRequest = exports.ProviderInfo = exports.VerifyCallbackResponse_Outcome = exports.protobufPackage = void 0;
 exports.verifyCallbackResponse_OutcomeFromJSON = verifyCallbackResponse_OutcomeFromJSON;
 exports.verifyCallbackResponse_OutcomeToJSON = verifyCallbackResponse_OutcomeToJSON;
 /* eslint-disable */
@@ -2984,6 +2984,374 @@ exports.QueryStatusResponse = {
         return message;
     },
 };
+function createBaseGetStatementRequest() {
+    return { providerId: "", environment: "", currency: "", from: "", to: "" };
+}
+exports.GetStatementRequest = {
+    encode(message, writer = new wire_1.BinaryWriter()) {
+        if (message.providerId !== "") {
+            writer.uint32(10).string(message.providerId);
+        }
+        if (message.environment !== "") {
+            writer.uint32(18).string(message.environment);
+        }
+        if (message.currency !== "") {
+            writer.uint32(26).string(message.currency);
+        }
+        if (message.from !== "") {
+            writer.uint32(34).string(message.from);
+        }
+        if (message.to !== "") {
+            writer.uint32(42).string(message.to);
+        }
+        return writer;
+    },
+    decode(input, length) {
+        const reader = input instanceof wire_1.BinaryReader ? input : new wire_1.BinaryReader(input);
+        const previousRecursionDepth = reader.__tsProtoDecodeDepth ?? 0;
+        if (previousRecursionDepth >= 100) {
+            throw new globalThis.Error("protobuf decode recursion limit exceeded");
+        }
+        reader.__tsProtoDecodeDepth = previousRecursionDepth + 1;
+        try {
+            const end = length === undefined ? reader.len : reader.pos + length;
+            const message = createBaseGetStatementRequest();
+            while (reader.pos < end) {
+                const tag = reader.uint32();
+                switch (tag >>> 3) {
+                    case 1: {
+                        if (tag !== 10) {
+                            break;
+                        }
+                        message.providerId = reader.string();
+                        continue;
+                    }
+                    case 2: {
+                        if (tag !== 18) {
+                            break;
+                        }
+                        message.environment = reader.string();
+                        continue;
+                    }
+                    case 3: {
+                        if (tag !== 26) {
+                            break;
+                        }
+                        message.currency = reader.string();
+                        continue;
+                    }
+                    case 4: {
+                        if (tag !== 34) {
+                            break;
+                        }
+                        message.from = reader.string();
+                        continue;
+                    }
+                    case 5: {
+                        if (tag !== 42) {
+                            break;
+                        }
+                        message.to = reader.string();
+                        continue;
+                    }
+                }
+                if ((tag & 7) === 4 || tag === 0) {
+                    break;
+                }
+                reader.skip(tag & 7);
+            }
+            return message;
+        }
+        finally {
+            reader.__tsProtoDecodeDepth = previousRecursionDepth;
+        }
+    },
+    fromJSON(object) {
+        return {
+            providerId: isSet(object.providerId)
+                ? globalThis.String(object.providerId)
+                : isSet(object.provider_id)
+                    ? globalThis.String(object.provider_id)
+                    : "",
+            environment: isSet(object.environment) ? globalThis.String(object.environment) : "",
+            currency: isSet(object.currency) ? globalThis.String(object.currency) : "",
+            from: isSet(object.from) ? globalThis.String(object.from) : "",
+            to: isSet(object.to) ? globalThis.String(object.to) : "",
+        };
+    },
+    toJSON(message) {
+        const obj = {};
+        if (message.providerId !== "") {
+            obj.providerId = message.providerId;
+        }
+        if (message.environment !== "") {
+            obj.environment = message.environment;
+        }
+        if (message.currency !== "") {
+            obj.currency = message.currency;
+        }
+        if (message.from !== "") {
+            obj.from = message.from;
+        }
+        if (message.to !== "") {
+            obj.to = message.to;
+        }
+        return obj;
+    },
+    create(base) {
+        return exports.GetStatementRequest.fromPartial(base ?? {});
+    },
+    fromPartial(object) {
+        const message = createBaseGetStatementRequest();
+        message.providerId = object.providerId ?? "";
+        message.environment = object.environment ?? "";
+        message.currency = object.currency ?? "";
+        message.from = object.from ?? "";
+        message.to = object.to ?? "";
+        return message;
+    },
+};
+function createBaseStatementLine() {
+    return { references: [], out: false, amount: 0, fee: 0, at: "", text: "" };
+}
+exports.StatementLine = {
+    encode(message, writer = new wire_1.BinaryWriter()) {
+        for (const v of message.references) {
+            writer.uint32(10).string(v);
+        }
+        if (message.out !== false) {
+            writer.uint32(16).bool(message.out);
+        }
+        if (message.amount !== 0) {
+            writer.uint32(24).int64(message.amount);
+        }
+        if (message.fee !== 0) {
+            writer.uint32(32).int64(message.fee);
+        }
+        if (message.at !== "") {
+            writer.uint32(42).string(message.at);
+        }
+        if (message.text !== "") {
+            writer.uint32(50).string(message.text);
+        }
+        return writer;
+    },
+    decode(input, length) {
+        const reader = input instanceof wire_1.BinaryReader ? input : new wire_1.BinaryReader(input);
+        const previousRecursionDepth = reader.__tsProtoDecodeDepth ?? 0;
+        if (previousRecursionDepth >= 100) {
+            throw new globalThis.Error("protobuf decode recursion limit exceeded");
+        }
+        reader.__tsProtoDecodeDepth = previousRecursionDepth + 1;
+        try {
+            const end = length === undefined ? reader.len : reader.pos + length;
+            const message = createBaseStatementLine();
+            while (reader.pos < end) {
+                const tag = reader.uint32();
+                switch (tag >>> 3) {
+                    case 1: {
+                        if (tag !== 10) {
+                            break;
+                        }
+                        message.references.push(reader.string());
+                        continue;
+                    }
+                    case 2: {
+                        if (tag !== 16) {
+                            break;
+                        }
+                        message.out = reader.bool();
+                        continue;
+                    }
+                    case 3: {
+                        if (tag !== 24) {
+                            break;
+                        }
+                        message.amount = longToNumber(reader.int64());
+                        continue;
+                    }
+                    case 4: {
+                        if (tag !== 32) {
+                            break;
+                        }
+                        message.fee = longToNumber(reader.int64());
+                        continue;
+                    }
+                    case 5: {
+                        if (tag !== 42) {
+                            break;
+                        }
+                        message.at = reader.string();
+                        continue;
+                    }
+                    case 6: {
+                        if (tag !== 50) {
+                            break;
+                        }
+                        message.text = reader.string();
+                        continue;
+                    }
+                }
+                if ((tag & 7) === 4 || tag === 0) {
+                    break;
+                }
+                reader.skip(tag & 7);
+            }
+            return message;
+        }
+        finally {
+            reader.__tsProtoDecodeDepth = previousRecursionDepth;
+        }
+    },
+    fromJSON(object) {
+        return {
+            references: globalThis.Array.isArray(object?.references)
+                ? object.references.map((e) => globalThis.String(e))
+                : [],
+            out: isSet(object.out) ? globalThis.Boolean(object.out) : false,
+            amount: isSet(object.amount) ? globalThis.Number(object.amount) : 0,
+            fee: isSet(object.fee) ? globalThis.Number(object.fee) : 0,
+            at: isSet(object.at) ? globalThis.String(object.at) : "",
+            text: isSet(object.text) ? globalThis.String(object.text) : "",
+        };
+    },
+    toJSON(message) {
+        const obj = {};
+        if (message.references?.length) {
+            obj.references = message.references;
+        }
+        if (message.out !== false) {
+            obj.out = message.out;
+        }
+        if (message.amount !== 0) {
+            obj.amount = Math.round(message.amount);
+        }
+        if (message.fee !== 0) {
+            obj.fee = Math.round(message.fee);
+        }
+        if (message.at !== "") {
+            obj.at = message.at;
+        }
+        if (message.text !== "") {
+            obj.text = message.text;
+        }
+        return obj;
+    },
+    create(base) {
+        return exports.StatementLine.fromPartial(base ?? {});
+    },
+    fromPartial(object) {
+        const message = createBaseStatementLine();
+        message.references = object.references?.map((e) => e) || [];
+        message.out = object.out ?? false;
+        message.amount = object.amount ?? 0;
+        message.fee = object.fee ?? 0;
+        message.at = object.at ?? "";
+        message.text = object.text ?? "";
+        return message;
+    },
+};
+function createBaseGetStatementResponse() {
+    return { openingBalance: 0, closingBalance: 0, lines: [] };
+}
+exports.GetStatementResponse = {
+    encode(message, writer = new wire_1.BinaryWriter()) {
+        if (message.openingBalance !== 0) {
+            writer.uint32(8).int64(message.openingBalance);
+        }
+        if (message.closingBalance !== 0) {
+            writer.uint32(16).int64(message.closingBalance);
+        }
+        for (const v of message.lines) {
+            exports.StatementLine.encode(v, writer.uint32(26).fork()).join();
+        }
+        return writer;
+    },
+    decode(input, length) {
+        const reader = input instanceof wire_1.BinaryReader ? input : new wire_1.BinaryReader(input);
+        const previousRecursionDepth = reader.__tsProtoDecodeDepth ?? 0;
+        if (previousRecursionDepth >= 100) {
+            throw new globalThis.Error("protobuf decode recursion limit exceeded");
+        }
+        reader.__tsProtoDecodeDepth = previousRecursionDepth + 1;
+        try {
+            const end = length === undefined ? reader.len : reader.pos + length;
+            const message = createBaseGetStatementResponse();
+            while (reader.pos < end) {
+                const tag = reader.uint32();
+                switch (tag >>> 3) {
+                    case 1: {
+                        if (tag !== 8) {
+                            break;
+                        }
+                        message.openingBalance = longToNumber(reader.int64());
+                        continue;
+                    }
+                    case 2: {
+                        if (tag !== 16) {
+                            break;
+                        }
+                        message.closingBalance = longToNumber(reader.int64());
+                        continue;
+                    }
+                    case 3: {
+                        if (tag !== 26) {
+                            break;
+                        }
+                        message.lines.push(exports.StatementLine.decode(reader, reader.uint32()));
+                        continue;
+                    }
+                }
+                if ((tag & 7) === 4 || tag === 0) {
+                    break;
+                }
+                reader.skip(tag & 7);
+            }
+            return message;
+        }
+        finally {
+            reader.__tsProtoDecodeDepth = previousRecursionDepth;
+        }
+    },
+    fromJSON(object) {
+        return {
+            openingBalance: isSet(object.openingBalance)
+                ? globalThis.Number(object.openingBalance)
+                : isSet(object.opening_balance)
+                    ? globalThis.Number(object.opening_balance)
+                    : 0,
+            closingBalance: isSet(object.closingBalance)
+                ? globalThis.Number(object.closingBalance)
+                : isSet(object.closing_balance)
+                    ? globalThis.Number(object.closing_balance)
+                    : 0,
+            lines: globalThis.Array.isArray(object?.lines) ? object.lines.map((e) => exports.StatementLine.fromJSON(e)) : [],
+        };
+    },
+    toJSON(message) {
+        const obj = {};
+        if (message.openingBalance !== 0) {
+            obj.openingBalance = Math.round(message.openingBalance);
+        }
+        if (message.closingBalance !== 0) {
+            obj.closingBalance = Math.round(message.closingBalance);
+        }
+        if (message.lines?.length) {
+            obj.lines = message.lines.map((e) => exports.StatementLine.toJSON(e));
+        }
+        return obj;
+    },
+    create(base) {
+        return exports.GetStatementResponse.fromPartial(base ?? {});
+    },
+    fromPartial(object) {
+        const message = createBaseGetStatementResponse();
+        message.openingBalance = object.openingBalance ?? 0;
+        message.closingBalance = object.closingBalance ?? 0;
+        message.lines = object.lines?.map((e) => exports.StatementLine.fromPartial(e)) || [];
+        return message;
+    },
+};
 exports.ProviderServiceService = {
     getProviderStatus: {
         path: "/provider.ProviderService/GetProviderStatus",
@@ -3044,6 +3412,16 @@ exports.ProviderServiceService = {
         requestDeserialize: (value) => exports.GetBalanceRequest.decode(value),
         responseSerialize: (value) => Buffer.from(exports.GetBalanceResponse.encode(value).finish()),
         responseDeserialize: (value) => exports.GetBalanceResponse.decode(value),
+    },
+    /** The partner's own record of our account from its API. UNIMPLEMENTED: it has none. */
+    getStatement: {
+        path: "/provider.ProviderService/GetStatement",
+        requestStream: false,
+        responseStream: false,
+        requestSerialize: (value) => Buffer.from(exports.GetStatementRequest.encode(value).finish()),
+        requestDeserialize: (value) => exports.GetStatementRequest.decode(value),
+        responseSerialize: (value) => Buffer.from(exports.GetStatementResponse.encode(value).finish()),
+        responseDeserialize: (value) => exports.GetStatementResponse.decode(value),
     },
     /**
      * VerifyCallback authenticates a provider's payment callback and reads it. The

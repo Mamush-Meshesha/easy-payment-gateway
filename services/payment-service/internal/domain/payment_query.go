@@ -15,11 +15,13 @@ type PaymentQuery struct {
 	Currency      string
 	PaymentMethod string
 	// Reference matches the payment id exactly when it is a UUID, otherwise the merchant reference.
-	Reference   string
-	CreatedFrom *time.Time
-	CreatedTo   *time.Time
-	Limit       int
-	After       *PaymentCursor
+	Reference string
+	// SettlementStatus of a cross-border payment; SettlementReturn means any of a return.
+	SettlementStatus string
+	CreatedFrom      *time.Time
+	CreatedTo        *time.Time
+	Limit            int
+	After            *PaymentCursor
 }
 
 // PaymentCursor is the position after the last payment of a page. Payments

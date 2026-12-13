@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A made-up sample, not a real statement. -->
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.054.001.08">
+  <BkToCstmrDbtCdtNtfctn>
+    <GrpHdr><MsgId>SAMPLE-PAPSS-1</MsgId><CreDtTm>2026-12-01T20:00:00Z</CreDtTm></GrpHdr>
+    <Ntfctn>
+      <Id>SAMPLE-PAPSS-1-1</Id>
+      <CreDtTm>2026-12-01T20:00:00Z</CreDtTm>
+      <Acct><Id><Othr><Id>0000000000</Id></Othr></Id></Acct>
+      <Ntry>
+        <Amt Ccy="KES">81977.50</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2026-12-01</Dt></BookgDt><AcctSvcrRef>PAPSS0001</AcctSvcrRef>
+        <BkTxCd><Prtry><Cd>TRF</Cd></Prtry></BkTxCd><NtryDtls><TxDtls><Refs><EndToEndId>0190b00911117aaa8bbb000000000001</EndToEndId></Refs></TxDtls></NtryDtls>
+      </Ntry>
+    </Ntfctn>
+  </BkToCstmrDbtCdtNtfctn>
+</Document>

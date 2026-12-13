@@ -104,6 +104,13 @@ export interface CompleteSettlementRequest {
 }
 export interface CompleteSettlementResponse {
 }
+export interface ExpectSettlementRequest {
+    paymentId: string;
+    /** RFC 3339 */
+    expectedAt: string;
+}
+export interface ExpectSettlementResponse {
+}
 export interface GetPayoutOutcomesRequest {
     /** at most 100 */
     paymentIds: string[];
@@ -117,6 +124,24 @@ export interface PayoutOutcome {
 }
 export interface GetPayoutOutcomesResponse {
     outcomes: PayoutOutcome[];
+}
+export interface ResolveReviewRequest {
+    paymentId: string;
+    release: boolean;
+}
+export interface ResolveReviewResponse {
+    status: string;
+}
+export interface GetPaymentStatusesRequest {
+    /** at most 500 */
+    paymentIds: string[];
+}
+export interface PaymentStatusEntry {
+    paymentId: string;
+    status: string;
+}
+export interface GetPaymentStatusesResponse {
+    payments: PaymentStatusEntry[];
 }
 export declare const ListPayoutsDueRequest: MessageFns<ListPayoutsDueRequest>;
 export declare const PayoutDue: MessageFns<PayoutDue>;
@@ -132,9 +157,16 @@ export declare const SettlementDue: MessageFns<SettlementDue>;
 export declare const ListSettlementsDueResponse: MessageFns<ListSettlementsDueResponse>;
 export declare const CompleteSettlementRequest: MessageFns<CompleteSettlementRequest>;
 export declare const CompleteSettlementResponse: MessageFns<CompleteSettlementResponse>;
+export declare const ExpectSettlementRequest: MessageFns<ExpectSettlementRequest>;
+export declare const ExpectSettlementResponse: MessageFns<ExpectSettlementResponse>;
 export declare const GetPayoutOutcomesRequest: MessageFns<GetPayoutOutcomesRequest>;
 export declare const PayoutOutcome: MessageFns<PayoutOutcome>;
 export declare const GetPayoutOutcomesResponse: MessageFns<GetPayoutOutcomesResponse>;
+export declare const ResolveReviewRequest: MessageFns<ResolveReviewRequest>;
+export declare const ResolveReviewResponse: MessageFns<ResolveReviewResponse>;
+export declare const GetPaymentStatusesRequest: MessageFns<GetPaymentStatusesRequest>;
+export declare const PaymentStatusEntry: MessageFns<PaymentStatusEntry>;
+export declare const GetPaymentStatusesResponse: MessageFns<GetPaymentStatusesResponse>;
 /**
  * The payout side of cross-border payments, for settlement-service. Payouts are
  * created from payments whose SETTLEMENT leg completed; settlement-service
@@ -294,6 +326,19 @@ export declare const PaymentLiquidityServiceService: {
         readonly responseSerialize: (value: CompleteSettlementResponse) => Buffer;
         readonly responseDeserialize: (value: Buffer) => CompleteSettlementResponse;
     };
+    /**
+     * When money for a payment that waits can next arrive; shown on its leg. Harmless
+     * when it does not wait any more.
+     */
+    readonly expectSettlement: {
+        readonly path: "/payment_settlement.PaymentLiquidityService/ExpectSettlement";
+        readonly requestStream: false;
+        readonly responseStream: false;
+        readonly requestSerialize: (value: ExpectSettlementRequest) => Buffer;
+        readonly requestDeserialize: (value: Buffer) => ExpectSettlementRequest;
+        readonly responseSerialize: (value: ExpectSettlementResponse) => Buffer;
+        readonly responseDeserialize: (value: Buffer) => ExpectSettlementResponse;
+    };
     /** What became of settled payments. */
     readonly getPayoutOutcomes: {
         readonly path: "/payment_settlement.PaymentLiquidityService/GetPayoutOutcomes";
@@ -313,6 +358,11 @@ export interface PaymentLiquidityServiceServer extends UntypedServiceImplementat
      * FAILED_PRECONDITION: the payment has no pending settlement.
      */
     completeSettlement: handleUnaryCall<CompleteSettlementRequest, CompleteSettlementResponse>;
+    /**
+     * When money for a payment that waits can next arrive; shown on its leg. Harmless
+     * when it does not wait any more.
+     */
+    expectSettlement: handleUnaryCall<ExpectSettlementRequest, ExpectSettlementResponse>;
     /** What became of settled payments. */
     getPayoutOutcomes: handleUnaryCall<GetPayoutOutcomesRequest, GetPayoutOutcomesResponse>;
 }
@@ -328,6 +378,13 @@ export interface PaymentLiquidityServiceClient extends Client {
     completeSettlement(request: CompleteSettlementRequest, callback: (error: ServiceError | null, response: CompleteSettlementResponse) => void): ClientUnaryCall;
     completeSettlement(request: CompleteSettlementRequest, metadata: Metadata, callback: (error: ServiceError | null, response: CompleteSettlementResponse) => void): ClientUnaryCall;
     completeSettlement(request: CompleteSettlementRequest, metadata: Metadata, options: Partial<CallOptions>, callback: (error: ServiceError | null, response: CompleteSettlementResponse) => void): ClientUnaryCall;
+    /**
+     * When money for a payment that waits can next arrive; shown on its leg. Harmless
+     * when it does not wait any more.
+     */
+    expectSettlement(request: ExpectSettlementRequest, callback: (error: ServiceError | null, response: ExpectSettlementResponse) => void): ClientUnaryCall;
+    expectSettlement(request: ExpectSettlementRequest, metadata: Metadata, callback: (error: ServiceError | null, response: ExpectSettlementResponse) => void): ClientUnaryCall;
+    expectSettlement(request: ExpectSettlementRequest, metadata: Metadata, options: Partial<CallOptions>, callback: (error: ServiceError | null, response: ExpectSettlementResponse) => void): ClientUnaryCall;
     /** What became of settled payments. */
     getPayoutOutcomes(request: GetPayoutOutcomesRequest, callback: (error: ServiceError | null, response: GetPayoutOutcomesResponse) => void): ClientUnaryCall;
     getPayoutOutcomes(request: GetPayoutOutcomesRequest, metadata: Metadata, callback: (error: ServiceError | null, response: GetPayoutOutcomesResponse) => void): ClientUnaryCall;
@@ -336,6 +393,60 @@ export interface PaymentLiquidityServiceClient extends Client {
 export declare const PaymentLiquidityServiceClient: {
     new (address: string, credentials: ChannelCredentials, options?: Partial<ClientOptions>): PaymentLiquidityServiceClient;
     service: typeof PaymentLiquidityServiceService;
+    serviceName: string;
+};
+/**
+ * compliance-service applies the decisions of its cases and learns how the
+ * payments it checked ended.
+ */
+export type PaymentComplianceServiceService = typeof PaymentComplianceServiceService;
+export declare const PaymentComplianceServiceService: {
+    /**
+     * Releases a held payment (it is collected now) or refuses it. Deciding a
+     * payment that is no longer held changes nothing.
+     */
+    readonly resolveReview: {
+        readonly path: "/payment_settlement.PaymentComplianceService/ResolveReview";
+        readonly requestStream: false;
+        readonly responseStream: false;
+        readonly requestSerialize: (value: ResolveReviewRequest) => Buffer;
+        readonly requestDeserialize: (value: Buffer) => ResolveReviewRequest;
+        readonly responseSerialize: (value: ResolveReviewResponse) => Buffer;
+        readonly responseDeserialize: (value: Buffer) => ResolveReviewResponse;
+    };
+    readonly getPaymentStatuses: {
+        readonly path: "/payment_settlement.PaymentComplianceService/GetPaymentStatuses";
+        readonly requestStream: false;
+        readonly responseStream: false;
+        readonly requestSerialize: (value: GetPaymentStatusesRequest) => Buffer;
+        readonly requestDeserialize: (value: Buffer) => GetPaymentStatusesRequest;
+        readonly responseSerialize: (value: GetPaymentStatusesResponse) => Buffer;
+        readonly responseDeserialize: (value: Buffer) => GetPaymentStatusesResponse;
+    };
+};
+export interface PaymentComplianceServiceServer extends UntypedServiceImplementation {
+    /**
+     * Releases a held payment (it is collected now) or refuses it. Deciding a
+     * payment that is no longer held changes nothing.
+     */
+    resolveReview: handleUnaryCall<ResolveReviewRequest, ResolveReviewResponse>;
+    getPaymentStatuses: handleUnaryCall<GetPaymentStatusesRequest, GetPaymentStatusesResponse>;
+}
+export interface PaymentComplianceServiceClient extends Client {
+    /**
+     * Releases a held payment (it is collected now) or refuses it. Deciding a
+     * payment that is no longer held changes nothing.
+     */
+    resolveReview(request: ResolveReviewRequest, callback: (error: ServiceError | null, response: ResolveReviewResponse) => void): ClientUnaryCall;
+    resolveReview(request: ResolveReviewRequest, metadata: Metadata, callback: (error: ServiceError | null, response: ResolveReviewResponse) => void): ClientUnaryCall;
+    resolveReview(request: ResolveReviewRequest, metadata: Metadata, options: Partial<CallOptions>, callback: (error: ServiceError | null, response: ResolveReviewResponse) => void): ClientUnaryCall;
+    getPaymentStatuses(request: GetPaymentStatusesRequest, callback: (error: ServiceError | null, response: GetPaymentStatusesResponse) => void): ClientUnaryCall;
+    getPaymentStatuses(request: GetPaymentStatusesRequest, metadata: Metadata, callback: (error: ServiceError | null, response: GetPaymentStatusesResponse) => void): ClientUnaryCall;
+    getPaymentStatuses(request: GetPaymentStatusesRequest, metadata: Metadata, options: Partial<CallOptions>, callback: (error: ServiceError | null, response: GetPaymentStatusesResponse) => void): ClientUnaryCall;
+}
+export declare const PaymentComplianceServiceClient: {
+    new (address: string, credentials: ChannelCredentials, options?: Partial<ClientOptions>): PaymentComplianceServiceClient;
+    service: typeof PaymentComplianceServiceService;
     serviceName: string;
 };
 type Builtin = Date | Function | Uint8Array | string | number | boolean | undefined;

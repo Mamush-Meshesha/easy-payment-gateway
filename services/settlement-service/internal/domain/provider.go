@@ -13,6 +13,9 @@ const (
 	ProviderStatusPending PayoutResultStatus = "PENDING"
 	ProviderStatusFailed  PayoutResultStatus = "FAILED"
 	ProviderStatusUnknown PayoutResultStatus = "UNKNOWN"
+	// ProviderStatusNotFound answers a query only: the provider is certain that
+	// our reference never reached it.
+	ProviderStatusNotFound PayoutResultStatus = "NOT_FOUND"
 )
 
 // Payout destination methods. A LIVE bank payout needs a certified rail of the

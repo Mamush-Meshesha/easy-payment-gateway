@@ -161,6 +161,12 @@ export interface LockExchangeRateRequest {
   officialRates: OfficialRate[];
   /** TEST or LIVE: whose currency positions count; anything but TEST is LIVE */
   environment: string;
+  /**
+   * Instead of amount: what the conversion must bring, in minor units of
+   * target_currency. The amount is then the least that does, in whole units of
+   * source_currency, because some wallets take no cents.
+   */
+  targetAmount: number;
 }
 
 /**
@@ -191,6 +197,8 @@ export interface LockExchangeRateResponse {
   /** set when no source gives the pair: the currency it was priced through */
   pivot: string;
   officialRates: OfficialRate[];
+  /** what is converted, in source minor units */
+  amount: number;
 }
 
 export interface ConsumeExchangeRateLockRequest {
@@ -1879,7 +1887,15 @@ export const GetExchangeRateResponse: MessageFns<GetExchangeRateResponse> = {
 };
 
 function createBaseLockExchangeRateRequest(): LockExchangeRateRequest {
-  return { sourceCurrency: "", targetCurrency: "", amount: 0, corridorId: "", officialRates: [], environment: "" };
+  return {
+    sourceCurrency: "",
+    targetCurrency: "",
+    amount: 0,
+    corridorId: "",
+    officialRates: [],
+    environment: "",
+    targetAmount: 0,
+  };
 }
 
 export const LockExchangeRateRequest: MessageFns<LockExchangeRateRequest> = {
@@ -1901,6 +1917,9 @@ export const LockExchangeRateRequest: MessageFns<LockExchangeRateRequest> = {
     }
     if (message.environment !== "") {
       writer.uint32(42).string(message.environment);
+    }
+    if (message.targetAmount !== 0) {
+      writer.uint32(56).int64(message.targetAmount);
     }
     return writer;
   },
@@ -1966,6 +1985,14 @@ export const LockExchangeRateRequest: MessageFns<LockExchangeRateRequest> = {
             message.environment = reader.string();
             continue;
           }
+          case 7: {
+            if (tag !== 56) {
+              break;
+            }
+
+            message.targetAmount = longToNumber(reader.int64());
+            continue;
+          }
         }
         if ((tag & 7) === 4 || tag === 0) {
           break;
@@ -2002,6 +2029,11 @@ export const LockExchangeRateRequest: MessageFns<LockExchangeRateRequest> = {
         ? object.official_rates.map((e: any) => OfficialRate.fromJSON(e))
         : [],
       environment: isSet(object.environment) ? globalThis.String(object.environment) : "",
+      targetAmount: isSet(object.targetAmount)
+        ? globalThis.Number(object.targetAmount)
+        : isSet(object.target_amount)
+        ? globalThis.Number(object.target_amount)
+        : 0,
     };
   },
 
@@ -2025,6 +2057,9 @@ export const LockExchangeRateRequest: MessageFns<LockExchangeRateRequest> = {
     if (message.environment !== "") {
       obj.environment = message.environment;
     }
+    if (message.targetAmount !== 0) {
+      obj.targetAmount = Math.round(message.targetAmount);
+    }
     return obj;
   },
 
@@ -2039,6 +2074,7 @@ export const LockExchangeRateRequest: MessageFns<LockExchangeRateRequest> = {
     message.corridorId = object.corridorId ?? "";
     message.officialRates = object.officialRates?.map((e) => OfficialRate.fromPartial(e)) || [];
     message.environment = object.environment ?? "";
+    message.targetAmount = object.targetAmount ?? 0;
     return message;
   },
 };
@@ -2154,6 +2190,7 @@ function createBaseLockExchangeRateResponse(): LockExchangeRateResponse {
     spreadCost: 0,
     pivot: "",
     officialRates: [],
+    amount: 0,
   };
 }
 
@@ -2182,6 +2219,9 @@ export const LockExchangeRateResponse: MessageFns<LockExchangeRateResponse> = {
     }
     for (const v of message.officialRates) {
       OfficialRate.encode(v!, writer.uint32(66).fork()).join();
+    }
+    if (message.amount !== 0) {
+      writer.uint32(72).int64(message.amount);
     }
     return writer;
   },
@@ -2263,6 +2303,14 @@ export const LockExchangeRateResponse: MessageFns<LockExchangeRateResponse> = {
             message.officialRates.push(OfficialRate.decode(reader, reader.uint32()));
             continue;
           }
+          case 9: {
+            if (tag !== 72) {
+              break;
+            }
+
+            message.amount = longToNumber(reader.int64());
+            continue;
+          }
         }
         if ((tag & 7) === 4 || tag === 0) {
           break;
@@ -2309,6 +2357,7 @@ export const LockExchangeRateResponse: MessageFns<LockExchangeRateResponse> = {
         : globalThis.Array.isArray(object?.official_rates)
         ? object.official_rates.map((e: any) => OfficialRate.fromJSON(e))
         : [],
+      amount: isSet(object.amount) ? globalThis.Number(object.amount) : 0,
     };
   },
 
@@ -2338,6 +2387,9 @@ export const LockExchangeRateResponse: MessageFns<LockExchangeRateResponse> = {
     if (message.officialRates?.length) {
       obj.officialRates = message.officialRates.map((e) => OfficialRate.toJSON(e));
     }
+    if (message.amount !== 0) {
+      obj.amount = Math.round(message.amount);
+    }
     return obj;
   },
 
@@ -2354,6 +2406,7 @@ export const LockExchangeRateResponse: MessageFns<LockExchangeRateResponse> = {
     message.spreadCost = object.spreadCost ?? 0;
     message.pivot = object.pivot ?? "";
     message.officialRates = object.officialRates?.map((e) => OfficialRate.fromPartial(e)) || [];
+    message.amount = object.amount ?? 0;
     return message;
   },
 };

@@ -91,12 +91,12 @@ func (r *PayoutRepositoryImpl) CountPayouts(ctx context.Context, merchantID uuid
 	return count, err
 }
 
-func (r *PayoutRepositoryImpl) ListPayoutsToResolve(ctx context.Context, states []domain.PayoutState, notBefore, notAfter time.Time, limit int) ([]*domain.Payout, error) {
+func (r *PayoutRepositoryImpl) ListPayoutsToResolve(ctx context.Context, states []domain.PayoutState, notBefore, notAfter time.Time, after uuid.UUID, limit int) ([]*domain.Payout, error) {
 	var payouts []*domain.Payout
 	err := r.db.WithContext(ctx).
-		Where("status IN ? AND updated_at <= ?", states, notAfter).
+		Where("status IN ? AND updated_at <= ? AND id > ?", states, notAfter, after).
 		Where("status = ? OR resolve_until >= ? OR (resolve_until IS NULL AND updated_at >= ?)", domain.StateReleasing, time.Now(), notBefore).
-		Order("updated_at ASC").
+		Order("id").
 		Limit(limit).
 		Find(&payouts).Error
 	return payouts, err
@@ -174,4 +174,13 @@ func (r *PayoutRepositoryImpl) ListUnreportedPayouts(ctx context.Context, after 
 func (r *PayoutRepositoryImpl) SetReportedState(ctx context.Context, id uuid.UUID, state domain.PayoutState) error {
 	// UpdateColumn keeps updated_at: the status worker goes by it.
 	return r.db.WithContext(ctx).Model(&domain.Payout{}).Where("id = ?", id).UpdateColumn("reported_state", state).Error
+}
+
+func (r *PayoutRepositoryImpl) ListEndedPayouts(ctx context.Context, environment string, after time.Time, afterID string, before time.Time, limit int) ([]*domain.Payout, error) {
+	var out []*domain.Payout
+	err := r.db.WithContext(ctx).
+		Where("environment = ? AND status IN ? AND updated_at < ?", environment, []domain.PayoutState{domain.StateCompleted, domain.StateFailed, domain.StateReleased}, before).
+		Where("updated_at > ? OR (updated_at = ? AND CAST(id AS text) > ?)", after, after, afterID).
+		Order("updated_at, id").Limit(limit).Find(&out).Error
+	return out, err
 }

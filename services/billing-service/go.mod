@@ -22,6 +22,22 @@ require (
 )
 
 require (
+	github.com/beorn7/perks v1.0.1 // indirect
+	github.com/cenkalti/backoff/v5 v5.0.3 // indirect
+	github.com/grpc-ecosystem/grpc-gateway/v2 v2.30.0 // indirect
+	github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 // indirect
+	github.com/prometheus/client_golang v1.24.1 // indirect
+	github.com/prometheus/client_model v0.6.2 // indirect
+	github.com/prometheus/common v0.70.1 // indirect
+	github.com/prometheus/procfs v0.21.1 // indirect
+	github.com/sirupsen/logrus v1.10.2 // indirect
+	go.opentelemetry.io/otel/exporters/otlp/otlptrace v1.46.0 // indirect
+	go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc v1.46.0 // indirect
+	go.opentelemetry.io/proto/otlp v1.11.0 // indirect
+	google.golang.org/genproto/googleapis/api v0.0.0-20260819154853-08b0e4226688 // indirect
+)
+
+require (
 	github.com/bytedance/gopkg v0.1.4 // indirect
 	github.com/bytedance/sonic v1.15.2 // indirect
 	github.com/bytedance/sonic/loader v0.5.2 // indirect
@@ -74,4 +90,25 @@ require (
 	golang.org/x/text v0.41.0 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260825221802-da73d73af1c5 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
+	payment-gateway/go-observability v0.0.0-00010101000000-000000000000
 )
+
+replace payment-gateway/compliance-service => ../compliance-service
+
+replace payment-gateway/go-pii => ../../packages/go-pii
+
+replace payment-gateway/reconciliation-service => ../reconciliation-service
+
+replace payment-gateway/ledger-service => ../ledger-service
+
+replace payment-gateway/provider-service => ../provider-service
+
+replace payment-gateway/go-iso20022 => ../../packages/go-iso20022
+
+replace payment-gateway/go-callbackauth => ../../packages/go-callbackauth
+
+replace payment-gateway/go-msisdn => ../../packages/go-msisdn
+
+replace payment-gateway/go-schemes => ../../packages/go-schemes
+
+replace payment-gateway/go-money => ../../packages/go-money

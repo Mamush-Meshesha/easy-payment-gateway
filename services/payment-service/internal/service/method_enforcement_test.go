@@ -41,7 +41,7 @@ func TestMethodEnabled_FoldsSpellingsAndFailsClosed(t *testing.T) {
 }
 
 func TestPublicQR_NoMethodsEnabledIsRefused(t *testing.T) {
-	orch := NewPaymentOrchestrator(&MockPaymentRepo{}, &methodsMerchant{}, &MockCache{}, &MockRiskClient{action: "ALLOW"}, &MockProvider{}, &MockLedger{}, &MockPricing{})
+	orch := NewPaymentOrchestrator(&MockPaymentRepo{}, &methodsMerchant{}, &MockCache{}, &MockRiskClient{action: "ALLOW"}, &MockProvider{}, &MockLedger{}, &MockPricing{}, cleared())
 
 	_, err := orch.CreatePublicMerchantPayment(context.Background(), &domain.PublicMerchantPaymentRequest{
 		IdempotencyKey: "qr-none",
@@ -56,7 +56,7 @@ func TestPublicQR_NoMethodsEnabledIsRefused(t *testing.T) {
 }
 
 func TestPublicQR_DisabledMethodIsRefused(t *testing.T) {
-	orch := NewPaymentOrchestrator(&MockPaymentRepo{}, &methodsMerchant{enabled: []string{"CARD"}}, &MockCache{}, &MockRiskClient{action: "ALLOW"}, &MockProvider{}, &MockLedger{}, &MockPricing{})
+	orch := NewPaymentOrchestrator(&MockPaymentRepo{}, &methodsMerchant{enabled: []string{"CARD"}}, &MockCache{}, &MockRiskClient{action: "ALLOW"}, &MockProvider{}, &MockLedger{}, &MockPricing{}, cleared())
 
 	_, err := orch.CreatePublicMerchantPayment(context.Background(), &domain.PublicMerchantPaymentRequest{
 		IdempotencyKey: "qr-off",
@@ -72,7 +72,7 @@ func TestPublicQR_DisabledMethodIsRefused(t *testing.T) {
 
 func TestProcessPublicPayment_NoMethodsEnabledIsRefused(t *testing.T) {
 	repo := &MockPaymentRepo{payment: &domain.Payment{ID: uuid.New(), MerchantID: uuid.New(), Status: domain.StateInitiated, Amount: 1000, Currency: "ETB"}}
-	orch := NewPaymentOrchestrator(repo, &methodsMerchant{}, &MockCache{}, &MockRiskClient{action: "ALLOW"}, &MockProvider{}, &MockLedger{}, &MockPricing{})
+	orch := NewPaymentOrchestrator(repo, &methodsMerchant{}, &MockCache{}, &MockRiskClient{action: "ALLOW"}, &MockProvider{}, &MockLedger{}, &MockPricing{}, cleared())
 
 	_, err := orch.ProcessPublicPayment(context.Background(), &domain.PublicPaymentRequest{PaymentID: repo.payment.ID, PaymentMethod: "telebirr"})
 	if err == nil {
@@ -95,7 +95,7 @@ func TestProcessPublicPayment_OnlyUnstartedPaymentsReachTheProvider(t *testing.T
 	for _, state := range []domain.PaymentState{domain.StatePending, domain.StateProcessing, domain.StateRequiresAction, domain.StateUnknown, domain.StateFailed, domain.StateCancelled, domain.StateExpired} {
 		repo := &MockPaymentRepo{payment: &domain.Payment{ID: uuid.New(), MerchantID: uuid.New(), Status: state, Amount: 1000, Currency: "ETB"}}
 		prov := &countingProvider{}
-		orch := NewPaymentOrchestrator(repo, &methodsMerchant{enabled: []string{"TELEBIRR"}}, &MockCache{}, &MockRiskClient{action: "ALLOW"}, prov, &MockLedger{}, &MockPricing{})
+		orch := NewPaymentOrchestrator(repo, &methodsMerchant{enabled: []string{"TELEBIRR"}}, &MockCache{}, &MockRiskClient{action: "ALLOW"}, prov, &MockLedger{}, &MockPricing{}, cleared())
 
 		_, err := orch.ProcessPublicPayment(context.Background(), &domain.PublicPaymentRequest{PaymentID: repo.payment.ID, PaymentMethod: "telebirr"})
 		if !errors.Is(err, domain.ErrPaymentNotPayable) || prov.calls != 0 {
@@ -114,7 +114,7 @@ func (r *racingRepo) UpdatePaymentState(ctx context.Context, p *domain.Payment, 
 func TestProcessPublicPayment_LostRaceDoesNotChargeTwice(t *testing.T) {
 	repo := &racingRepo{MockPaymentRepo{payment: &domain.Payment{ID: uuid.New(), MerchantID: uuid.New(), Status: domain.StateInitiated, Amount: 1000, Currency: "ETB"}}}
 	prov := &countingProvider{}
-	orch := NewPaymentOrchestrator(repo, &methodsMerchant{enabled: []string{"TELEBIRR"}}, &MockCache{}, &MockRiskClient{action: "ALLOW"}, prov, &MockLedger{}, &MockPricing{})
+	orch := NewPaymentOrchestrator(repo, &methodsMerchant{enabled: []string{"TELEBIRR"}}, &MockCache{}, &MockRiskClient{action: "ALLOW"}, prov, &MockLedger{}, &MockPricing{}, cleared())
 
 	_, err := orch.ProcessPublicPayment(context.Background(), &domain.PublicPaymentRequest{PaymentID: repo.payment.ID, PaymentMethod: "telebirr"})
 	if !errors.Is(err, domain.ErrPaymentNotPayable) || prov.calls != 0 {
@@ -125,7 +125,7 @@ func TestProcessPublicPayment_LostRaceDoesNotChargeTwice(t *testing.T) {
 func TestProcessPublicPayment_CrossBorderUsesTheCorridorMethod(t *testing.T) {
 	repo := &MockPaymentRepo{payment: &domain.Payment{ID: uuid.New(), MerchantID: uuid.New(), Status: domain.StateInitiated, Amount: 1000, Currency: "ETB", CorridorID: "c1", PaymentMethod: "telebirr"}}
 	prov := &countingProvider{}
-	orch := NewPaymentOrchestrator(repo, &methodsMerchant{enabled: []string{"TELEBIRR", "CBE_BIRR"}}, &MockCache{}, &MockRiskClient{action: "ALLOW"}, prov, &MockLedger{}, &MockPricing{})
+	orch := NewPaymentOrchestrator(repo, &methodsMerchant{enabled: []string{"TELEBIRR", "CBE_BIRR"}}, &MockCache{}, &MockRiskClient{action: "ALLOW"}, prov, &MockLedger{}, &MockPricing{}, cleared())
 
 	if _, err := orch.ProcessPublicPayment(context.Background(), &domain.PublicPaymentRequest{PaymentID: repo.payment.ID, PaymentMethod: "cbebirr"}); err == nil || prov.calls != 0 {
 		t.Fatalf("another method on a corridor payment: err=%v calls=%d; want refusal", err, prov.calls)

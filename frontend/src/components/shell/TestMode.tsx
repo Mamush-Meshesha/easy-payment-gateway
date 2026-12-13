@@ -15,7 +15,7 @@ export function TestModeToggle() {
         className="data-checked:bg-test-mode"
         aria-label="Test mode"
       />
-      <span className={isTest ? 'font-medium whitespace-nowrap text-test-mode' : 'whitespace-nowrap text-muted-foreground'}>Test mode</span>
+      <span className={isTest ? 'font-medium whitespace-nowrap text-foreground' : 'whitespace-nowrap text-muted-foreground'}>Test mode</span>
     </label>
   );
 }

@@ -78,6 +78,15 @@ services:
       - go_mod_cache:/go/pkg/mod
       - go_build_cache:/root/.cache/go-build
 
+  compliance-service:
+    <<: *go-dev
+    build: !reset null
+    working_dir: /app/services/compliance-service
+    volumes:
+      - .:/app
+      - go_mod_cache:/go/pkg/mod
+      - go_build_cache:/root/.cache/go-build
+
   liquidity-service:
     <<: *go-dev
     build: !reset null
@@ -185,6 +194,28 @@ services:
       - .:/app
       - go_mod_cache:/go/pkg/mod
       - go_build_cache:/root/.cache/go-build
+
+  # The current schema, not the one in an older image, and never a change that loses data.
+  migrate-auth:
+    volumes:
+      - ./services/auth-service/prisma:/app/services/auth-service/prisma:ro
+    command: ["npx", "prisma", "db", "push", "--skip-generate"]
+  migrate-merchant:
+    volumes:
+      - ./services/merchant-service/prisma:/app/services/merchant-service/prisma:ro
+    command: ["npx", "prisma", "db", "push", "--skip-generate"]
+  migrate-admin:
+    volumes:
+      - ./services/admin-service/prisma:/app/services/admin-service/prisma:ro
+    command: ["npx", "prisma", "db", "push", "--skip-generate"]
+  migrate-notification:
+    volumes:
+      - ./services/notification-service/prisma:/app/services/notification-service/prisma:ro
+    command: ["npx", "prisma", "db", "push", "--skip-generate"]
+  migrate-reporting:
+    volumes:
+      - ./services/reporting-service/prisma:/app/services/reporting-service/prisma:ro
+    command: ["npx", "prisma", "db", "push", "--skip-generate"]
 
 volumes:
   go_mod_cache:

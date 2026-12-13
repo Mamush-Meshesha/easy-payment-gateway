@@ -58,7 +58,7 @@ func (o *PaymentOrchestratorImpl) ReturnToPayer(ctx context.Context, paymentID u
 		if err != nil {
 			return fmt.Errorf("payment %s: return status: %w", p.ID, err)
 		}
-		return o.applyReturn(ctx, p, res)
+		return o.applyReturn(ctx, p, res.IfNeverArrived(back.StartedAt, back.ExternalRef))
 	}
 
 	if err := o.ledger.RecordReturnOwed(ctx, p.ID); err != nil {
@@ -107,6 +107,32 @@ func (o *PaymentOrchestratorImpl) applyReturn(ctx context.Context, p *domain.Pay
 	}
 	p.RecordLeg(leg)
 	return o.repo.UpdatePaymentState(ctx, p, nil, event)
+}
+
+// manualReturn is the partner of a return that was paid at a bank by hand.
+const manualReturn = "BANK"
+
+func (o *PaymentOrchestratorImpl) ResolveReturn(ctx context.Context, paymentID uuid.UUID, environment, bankReference string) (*domain.Payment, error) {
+	p, err := o.repo.GetPaymentByID(ctx, paymentID, environment)
+	if err != nil {
+		return nil, err
+	}
+	if p.SettlementStatus != domain.SettlementReturnFailed {
+		return nil, fmt.Errorf("%w: the payment has no failed return", domain.ErrInvalidState)
+	}
+	now := time.Now()
+	if bankReference == "" {
+		// The worker sends it; refused again, it is RETURN_FAILED again.
+		p.SettlementStatus, p.ReturnAt = domain.SettlementReturnPending, &now
+		return p, o.repo.UpdatePaymentState(ctx, p, nil, nil)
+	}
+	if err := o.ledger.RecordReturnPaid(ctx, p.ID); err != nil { // repeating it is harmless
+		return nil, fmt.Errorf("payment %s: book the return: %w", p.ID, err)
+	}
+	p.RecordLeg(domain.PaymentLeg{Leg: domain.LegReturn, Status: domain.LegCompleted, ProviderCode: manualReturn, ExternalRef: bankReference,
+		Amount: p.Amount, Currency: p.Currency, CompletedAt: &now, NewAttempt: true})
+	p.SettlementStatus, p.RefundedAmount, p.ReturnAt = domain.SettlementReturned, p.Amount, nil
+	return p, o.repo.UpdatePaymentState(ctx, p, nil, p.SettlementEvent(domain.EventReturned))
 }
 
 // returnRefundID is the same for the same attempt, so a repeated request is the same refund.

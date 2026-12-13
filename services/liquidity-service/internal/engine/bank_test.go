@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -58,10 +59,10 @@ func booking(i Instruction, side, currency, amount string) string {
 // newBankWorld has one open instruction: 1,000.00 KES out of KE, 1,200.00 ETB into ET, by PAPSS.
 func newBankWorld(t *testing.T) (*world, *bank) {
 	w, b := newWorld(t), &bank{sent: map[string]string{}}
-	w.papss = map[string]bool{"KE": true, "ET": true}
+	w.papssLive("KE", "ET")
 	w.e.SetBank(Live, RoutePapss, Bank{Channel: b, Kind: iso20022.BankTransfer, ClearingSystem: "PAPSS"})
 	for _, a := range []BankAccount{{Country: "KE", Currency: "KES", BIC: "KCBLKENX", Account: "111"}, {Country: "ET", Currency: "ETB", BIC: "CBETETAA", Account: "222"}} {
-		a.Environment, a.Name = Live, "EasyPay"
+		a.Environment, a.Name, a.OpensAt, a.CutOff = Live, "EasyPay", "08:00", "15:00"
 		_, err := w.e.SaveAccount(ctx, a)
 		require.NoError(t, err)
 	}
@@ -69,6 +70,13 @@ func newBankWorld(t *testing.T) (*world, *bank) {
 	w.e.RunCover(ctx)
 	w.e.RunNetting(ctx)
 	return w, b
+}
+
+func (w *world) papssLive(countries ...string) {
+	for iso, c := range w.countries {
+		c.PapssLive = slices.Contains(countries, iso)
+		w.countries[iso] = c
+	}
 }
 
 func (w *world) only() Instruction {
@@ -173,7 +181,7 @@ func TestBank_NeedsAccountsOnBothSides(t *testing.T) {
 	i := w.only()
 	require.Equal(t, []string{StatusOpen, "no bank account for ETB in ET"}, []string{i.Status, i.SendProblem})
 	require.Empty(t, b.sent)
-	_, err := w.e.SaveAccount(ctx, BankAccount{Environment: Live, Country: "ET", Currency: "ETB", Name: "EasyPay", BIC: "CBETETAA", Account: "222"})
+	_, err := w.e.SaveAccount(ctx, BankAccount{Environment: Live, Country: "ET", Currency: "ETB", Name: "EasyPay", BIC: "CBETETAA", Account: "222", OpensAt: "08:00", CutOff: "15:00"})
 	require.NoError(t, err)
 	w.e.RunBanks(ctx)
 	require.Equal(t, []string{StatusSent, ""}, []string{w.only().Status, w.only().SendProblem}, "sent once the account is there")
@@ -240,13 +248,15 @@ func TestBank_AlertsWhenThereIsNoEnd(t *testing.T) {
 
 func TestSaveAccount_Validates(t *testing.T) {
 	w := newWorld(t)
-	ok := BankAccount{Environment: Live, Country: "ke", Currency: "kes", Name: "EasyPay", BIC: "kcblkenx", Account: "KE12 3456"}
+	ok := BankAccount{Environment: Live, Country: "ke", Currency: "kes", Name: "EasyPay", BIC: "kcblkenx", Account: "KE12 3456", OpensAt: "08:00", CutOff: "15:00"}
 	a, err := w.e.SaveAccount(ctx, ok)
 	require.NoError(t, err)
 	require.Equal(t, "KCBLKENX", a.BIC)
 	for name, change := range map[string]func(*BankAccount){
 		"environment": func(a *BankAccount) { a.Environment = "" }, "country": func(a *BankAccount) { a.Country = "KEN" }, "currency": func(a *BankAccount) { a.Currency = "ZZZ" },
 		"name": func(a *BankAccount) { a.Name = " " }, "BIC": func(a *BankAccount) { a.BIC = "KCB" }, "account": func(a *BankAccount) { a.Account = "<1>" },
+		"LIVE without hours": func(a *BankAccount) { a.OpensAt, a.CutOff = "", "" }, "only one hour": func(a *BankAccount) { a.OpensAt = "" },
+		"cut-off before it opens": func(a *BankAccount) { a.CutOff = "07:00" }, "no time": func(a *BankAccount) { a.CutOff = "3pm" },
 	} {
 		bad := ok
 		change(&bad)

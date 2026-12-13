@@ -10,10 +10,16 @@ import (
 
 type PaymentState string
 
+// StartWithin is longer than any request lives. A payment that is still CREATED
+// after it was left by a service that stopped or lost its database, before a
+// provider was asked.
+const StartWithin = 5 * time.Minute
+
 const (
 	StateCreated           PaymentState = "CREATED"
 	StateInitiated         PaymentState = "INITIATED"
 	StateProcessing        PaymentState = "PROCESSING"
+	StateInReview          PaymentState = "IN_REVIEW" // held for a compliance check, before anything is collected
 	StateRequiresAction    PaymentState = "REQUIRES_ACTION"
 	StatePending           PaymentState = "PENDING"
 	StateUnknown           PaymentState = "UNKNOWN"
@@ -32,7 +38,7 @@ type Payment struct {
 	Amount            int64        `json:"amount" gorm:"not null"` // in lowest denomination
 	RefundedAmount    int64        `json:"refundedAmount" gorm:"not null;default:0"`
 	Currency          string       `json:"currency" gorm:"type:varchar(3);not null"`
-	Status            PaymentState `json:"status" gorm:"type:varchar(30);not null"`
+	Status            PaymentState `json:"status" gorm:"type:varchar(30);not null;index"`
 	ProviderID        *uuid.UUID   `json:"providerId" gorm:"type:uuid;index"`
 	CustomerID        string       `json:"customerId" gorm:"type:varchar(255)"`
 	IPAddress         string       `json:"ipAddress" gorm:"type:varchar(45)"`
@@ -41,8 +47,11 @@ type Payment struct {
 	CancelURL         string       `json:"cancelUrl" gorm:"type:varchar(1024)"`
 	ProviderTxID      string       `json:"providerTransactionId,omitempty" gorm:"type:varchar(255);index"` // provider's reference, for ledger + reconciliation
 	ProviderRef       string       `json:"-" gorm:"type:varchar(255)"`                                     // provider's reference returned when the payment was initiated (status queries)
-	PayerMsisdn       string       `json:"-" gorm:"type:varchar(20)"`                                      // never serialised: personal data
+	PayerMsisdn       Msisdn       `json:"-" gorm:"type:varchar(255)"`                                     // never serialised: personal data
+	CheckoutURL       string       `json:"checkoutUrl,omitempty" gorm:"type:varchar(2048)"`                // where the payer finishes it, while that is needed
 	PayerCountry      string       `json:"payerCountry,omitempty" gorm:"type:varchar(2)"`
+	Scheme            string       `json:"scheme,omitempty" gorm:"type:varchar(50);not null;default:''"` // what the payer picked on a hosted checkout, e.g. mpesa_ke
+	CheckoutSessionID *uuid.UUID   `json:"checkoutSessionId,omitempty" gorm:"type:uuid;index"`
 
 	// Cross-border (empty for domestic payments). Status SUCCEEDED still means
 	// "collected"; SettlementStatus tracks the money's way to the merchant.
@@ -52,11 +61,16 @@ type Payment struct {
 	SettlementAmount   int64  `json:"settlementAmount,omitempty"` // minor units of SettlementCurrency, at the locked rate
 	FxLockID           string `json:"fxLockId,omitempty" gorm:"type:varchar(64)"`
 	FxRate             string `json:"fxRate,omitempty" gorm:"type:varchar(40)"`
-	FeeAmount          int64  `json:"feeAmount,omitempty"` // platform fee, minor units of Currency; set before collecting, 0 when FAILED
+	FeeAmount          int64  `json:"feeAmount,omitempty"`                           // platform fee with tax, minor units of Currency; set before collecting, 0 when FAILED
+	TaxAmount          int64  `json:"taxAmount,omitempty" gorm:"not null;default:0"` // the part of FeeAmount that is tax
+	TaxCountry         string `json:"-" gorm:"type:varchar(2);not null;default:''"`
+	Economics          `gorm:"embedded"`
+	// RevenueSharedAt: when the partners' parts of the fee were booked.
+	RevenueSharedAt *time.Time `json:"-"`
 	// PricedAt: when FeeAmount was fixed. Empty on payments made before fees were fixed at creation.
 	PricedAt         *time.Time `json:"-"`
 	QuoteID          *uuid.UUID `json:"quoteId,omitempty" gorm:"type:uuid"`
-	SettlementStatus string     `json:"settlementStatus,omitempty" gorm:"type:varchar(20)"`
+	SettlementStatus string     `json:"settlementStatus,omitempty" gorm:"type:varchar(20);index:idx_payments_return_failed,where:settlement_status = 'RETURN_FAILED'"`
 
 	// legChanges are written in the same transaction as the next state change.
 	// Cross-border recovery. The limits are the corridor's when the payment was made.
@@ -74,12 +88,17 @@ type Payment struct {
 	legChanges []PaymentLeg   `gorm:"-"`
 	events     []*OutboxEvent `gorm:"-"`
 
+	// PayoutProvider is the corridor's, while the payment is being priced.
+	PayoutProvider string `json:"-" gorm:"-"`
 	// OfficialRates are the ones its corridor wants when the rate is locked.
 	OfficialRates []OfficialRate `json:"-" gorm:"-"`
 
-	Version   int64     `json:"version" gorm:"not null;default:1"` // OCC
+	Version int64 `json:"version" gorm:"not null;default:1"` // OCC
+	// ReconciledAt: when every leg was found on the providers' statements.
+	ReconciledAt *time.Time `json:"reconciledAt,omitempty"`
+
 	CreatedAt time.Time `json:"createdAt" gorm:"index:idx_payments_merchant_env_created,priority:3,sort:desc"`
-	UpdatedAt time.Time `json:"updatedAt"`
+	UpdatedAt time.Time `json:"updatedAt" gorm:"index"`
 }
 
 // Payer identifies who pays, for providers that push a prompt to the payer's phone.
@@ -154,7 +173,7 @@ type OutboxEvent struct {
 	EventType     string    `gorm:"type:varchar(100);not null"`
 	Payload       string    `gorm:"type:jsonb;not null"`
 	Status        string    `gorm:"type:varchar(20);not null;default:'PENDING'"`
-	CreatedAt     time.Time
+	CreatedAt     time.Time `gorm:"index:idx_payment_outbox_waiting,where:status = 'PENDING'"`
 }
 
 // TableName overrides the default GORM table name
@@ -179,6 +198,7 @@ const (
 	SettlementPaidOut = "PAID_OUT"
 	SettlementFailed  = "FAILED" // not collected, or the payout failed and may be tried again
 	// After a payout failed for good:
+	SettlementReturn        = "RETURN"         // only to ask for: any of the next three
 	SettlementReturnPending = "RETURN_PENDING" // going back to the payer
 	SettlementReturned      = "RETURNED"
 	SettlementReturnFailed  = "RETURN_FAILED" // the provider refused every refund; needs a person
@@ -214,10 +234,53 @@ type PaymentLeg struct {
 	Currency     string     `json:"currency" gorm:"type:varchar(3)"`
 	CostAmount   int64      `json:"costAmount"`
 	CostCurrency string     `json:"costCurrency,omitempty" gorm:"type:varchar(3)"`
-	StartedAt    time.Time  `json:"startedAt"`
+	CostSource   string     `json:"costSource,omitempty" gorm:"type:varchar(10);not null;default:''"`
+	StartedAt    time.Time  `json:"startedAt" gorm:"index:idx_payment_legs_open,where:status = 'PENDING'"`
 	CompletedAt  *time.Time `json:"completedAt,omitempty"`
+	// ExpectedAt is when a settlement that missed the banks' cut-off can next go on.
+	ExpectedAt *time.Time `json:"expectedAt,omitempty"`
 	// NewAttempt forgets the reference and end of the failed attempt before this one.
 	NewAttempt bool `json:"-" gorm:"-"`
+}
+
+// Where a leg's cost comes from.
+const (
+	CostModel  = "MODEL"  // expected, from the partner's price list
+	CostActual = "ACTUAL" // charged: told by the partner or on its statement
+)
+
+// modelCost puts the expected cost on a leg that starts.
+func (p *Payment) modelCost(l PaymentLeg, currency string) PaymentLeg {
+	if cost := p.CostOf(l.Leg); cost > 0 {
+		l.CostAmount, l.CostCurrency, l.CostSource = cost, currency, CostModel
+	}
+	return l
+}
+
+// StartLeg is RecordLeg for a leg that starts: until its partner says what it
+// charged, the leg carries the expected cost, in the leg's currency.
+func (p *Payment) StartLeg(l PaymentLeg) { p.RecordLeg(p.modelCost(l, costCurrency(p, l))) }
+
+// costCurrency: a settlement is paid from the payer's country, so its bank
+// charges in the payment's currency.
+func costCurrency(p *Payment, l PaymentLeg) string {
+	if l.Leg == LegSettlement {
+		return p.Currency
+	}
+	return l.Currency
+}
+
+// PayoutLeg is the payout's leg with what it cost: the partner's own figure, or
+// the expected one for a payout that starts.
+func (p *Payment) PayoutLeg(l PaymentLeg, fee int64, starts bool) PaymentLeg {
+	if fee > 0 {
+		l.CostAmount, l.CostCurrency, l.CostSource = fee, l.Currency, CostActual
+		return l
+	}
+	if starts {
+		return p.modelCost(l, l.Currency)
+	}
+	return l
 }
 
 // CollectionRef is the provider's own reference of the collection (e.g. the

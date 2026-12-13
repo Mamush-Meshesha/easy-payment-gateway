@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
+	"time"
 
 	"payment-gateway/go-callbackauth"
 	"payment-gateway/provider-service/internal/conformance"
@@ -124,6 +126,27 @@ func (s *ProviderGrpcServer) GetBalance(ctx context.Context, req *pb.GetBalanceR
 	out := &pb.GetBalanceResponse{}
 	for _, b := range list {
 		out.Balances = append(out.Balances, &pb.CurrencyBalance{Currency: b.Currency, Amount: b.Amount})
+	}
+	return out, nil
+}
+
+func (s *ProviderGrpcServer) GetStatement(ctx context.Context, req *pb.GetStatementRequest) (*pb.GetStatementResponse, error) {
+	from, err1 := time.Parse(time.RFC3339Nano, req.From)
+	to, err2 := time.Parse(time.RFC3339Nano, req.To)
+	if err1 != nil || err2 != nil || !from.Before(to) || req.ProviderId == "" {
+		return nil, status.Error(codes.InvalidArgument, "the provider and a period are required")
+	}
+	st, err := s.service.Statement(ctx, req.ProviderId, req.Environment, strings.ToUpper(req.Currency), from, to)
+	switch {
+	case errors.Is(err, domain.ErrNotSupported), errors.Is(err, domain.ErrProviderNotFound):
+		return nil, status.Error(codes.Unimplemented, "this partner's API has no statement of this account")
+	case err != nil:
+		log.Printf("[PROVIDER] statement of %s: %v", req.ProviderId, err)
+		return nil, status.Error(codes.Unavailable, "the partner's statement is not available")
+	}
+	out := &pb.GetStatementResponse{OpeningBalance: st.Opening, ClosingBalance: st.Closing}
+	for _, l := range st.Lines {
+		out.Lines = append(out.Lines, &pb.StatementLine{References: l.References, Out: l.Out, Amount: l.Amount, Fee: l.Fee, At: l.At.UTC().Format(time.RFC3339Nano), Text: l.Text})
 	}
 	return out, nil
 }

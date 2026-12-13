@@ -13,7 +13,7 @@
 | `risk-service` | GORM (`db.AutoMigrate`) | **Technical Debt**. Directly alters schemas on boot. | Accept current AutoMigrate for E2E, document debt. |
 | `ledger-service` | GORM (`db.AutoMigrate`) | **Technical Debt**. Directly alters schemas on boot. | Accept current AutoMigrate for E2E, document debt. |
 | `settlement-service`| TBD | Has no current DB migration code defined. | None required yet. |
-| `reconciliation-service`| TBD | Has no current DB migration code defined. | None required yet. |
+| `reconciliation-service`| GORM AutoMigrate at start (`recon_*`) | The tables `reconciliation_*` are from before December 2026 and no longer used. | None. |
 
 ## Migration Rules
 - **Prisma**: Do **not** use `prisma db push` or `prisma migrate dev` in the runtime containers.

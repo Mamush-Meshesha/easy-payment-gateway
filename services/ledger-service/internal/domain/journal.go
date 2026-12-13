@@ -35,6 +35,8 @@ type JournalLine struct {
 	// SystemGroup, when set, names a system account group; the repository
 	// resolves it to the account for the entry's currency and environment.
 	SystemGroup string `json:"-" gorm:"-"`
+	// Holder names whose account in SystemGroup it is, for a group with holders.
+	Holder string `json:"-" gorm:"-"`
 	// NoOverdraft refuses the entry when the account holds less than Amount.
 	NoOverdraft bool `json:"-" gorm:"-"`
 }

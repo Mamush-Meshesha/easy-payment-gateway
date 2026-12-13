@@ -1,17 +1,24 @@
-# IDE / Editor
+# IDE / Editor & Stray Files
 .idea/
 .vscode/
 *.swp
 *.swo
+*.bak
+*.orig
+*.tmp
+**/#*
 .DS_Store
 
 # Go Workspaces
 go.work
 go.work.sum
 
-# Environments
+# Environments & Secrets (keep *.example templates)
 .env
-.env.local
+.env.*
+!.env.example
+!frontend/.env.example
+!services/*/.env.example
 
 # Infra / Docker / Data
 postgres-data/
@@ -19,17 +26,23 @@ redis-data/
 kafka-data/
 zookeeper-data/
 
-# Certs (ignore generated keys/certs but keep the directory)
+# Certs (ignore generated keys/certs/serials, keep scripts & .gitkeep)
 infra/certs/*.pem
 infra/certs/*.key
 infra/certs/*.crt
+infra/certs/*.srl
+infra/certs/*.csr
 !infra/certs/.gitkeep
-certs/
+/certs/
 *.key
 *.pem
 *.crt
+*.srl
+*.csr
+*.p12
+*.pfx
 
-# Temp / Build
+# Temp / Build / Caches / Archives
 tmp/
 .tmp/
 services/*/dist/
@@ -48,13 +61,35 @@ services/*/server
 **/venv/
 **/__pycache__/
 *.pyc
+*.tsbuildinfo
+*.tgz
+.eslintcache
+.vite/
+
+# Tests, Coverage & Playwright Reports
+**/test-results/
+**/playwright-report/
+**/blob-report/
+**/playwright/.cache/
+coverage/
+services/*/coverage/
+*.coverprofile
+coverage.out
+scripts/ci/go-coverage.txt
 
 # Logs
 *.log
 logs/
 
-# Agent & System Metadata
+# Agent, Local Audits, Personal Notes & Local Scripts
 .agents/
+.claude/
+.codex/
+interview-audit/
+kama/
+/scripts/*
+!/scripts/ci/
+/scripts/ci/go-coverage.txt
 
 # Dummy & Temporary Testing Files
 test-dial.go
@@ -77,10 +112,12 @@ add_settings.sql
 /transaction-service/
 /webhook-service/
 
-# Terraform
+# Terraform (keep *.tfvars.example templates)
 **/.terraform/
 *.tfstate
 *.tfstate.*
+*.tfvars
+!*.tfvars.example
 *.tfplan
 *.plan
 crash.log
@@ -91,4 +128,3 @@ override.tf.json
 *_override.tf.json
 .terraformrc
 terraform.rc
-

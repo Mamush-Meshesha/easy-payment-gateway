@@ -1,6 +1,8 @@
 import { Request, Response } from 'express';
 import * as grpc from '@grpc/grpc-js';
+import { REQUEST_CONTEXT_METADATA_KEY, serializeRequestContext } from 'ts-grpc-auth';
 import { logger } from '../utils/logger';
+import { askSecond } from './approvals.controller';
 import { routingClient, fxClient, providerClient } from '../services/network.clients';
 
 // Admin endpoints for the payment network: providers, exchange rates and corridors.
@@ -15,6 +17,27 @@ export const HTTP_FOR_GRPC: Record<number, number> = {
   [grpc.status.PERMISSION_DENIED]: 403,
   [grpc.status.UNAVAILABLE]: 503,
 };
+
+/** The admin as a super-admin request context, in the environment they are viewing. */
+export function adminContext(req: Request, environment: string): grpc.Metadata {
+  const user = (req as any).user;
+  const md = new grpc.Metadata();
+  md.set(
+    REQUEST_CONTEXT_METADATA_KEY,
+    serializeRequestContext({
+      subjectId: user.userId,
+      merchantId: '',
+      roles: (user.roles ?? []).map((r: any) => r.role),
+      permissions: [],
+      sessionId: '',
+      authType: 'USER',
+      callerService: 'admin-service',
+      contextVersion: 1,
+      environment,
+    }),
+  );
+  return md;
+}
 
 export function call(client: any, method: string, req: object, res: Response, onOk: (r: any) => void) {
   if (!client) {
@@ -147,11 +170,10 @@ export class NetworkController {
       target_currency: String(req.params.target).toUpperCase(),
       rate,
       source,
+      actor_id: String((req as any).user?.userId ?? ''),
     };
-    call(fxClient, 'SetExchangeRate', { ...msg, actor_id: String((req as any).user?.userId ?? '') }, res, (out) => {
-      logger.info('FX rate set', { ...msg, actor: actor(req) });
-      res.json({ ...msg, updatedAt: Number(out.updated_at) });
-    });
+    // TEST and LIVE convert at the same rates, so one person alone never sets one.
+    void askSecond(req, res, 'FX_RATE', null, msg);
   }
 
   /** DELETE /fx/rates/:source/:target/sources/:name: forgets what one source said about the pair. */

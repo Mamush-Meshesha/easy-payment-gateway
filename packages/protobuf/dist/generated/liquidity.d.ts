@@ -89,6 +89,8 @@ export interface Instruction {
     bankReason: string;
     /** why it could not be sent yet, e.g. a missing bank account */
     sendProblem: string;
+    /** RFC 3339; while it waits for the bank's next opening */
+    settleAt: string;
 }
 export interface BankAccount {
     environment: string;
@@ -102,6 +104,12 @@ export interface BankAccount {
     account: string;
     /** who changes it (input), who last did (output) */
     actorId: string;
+    /**
+     * When the bank takes instructions, HH:MM in the country's time. LIVE needs
+     * both; a TEST account without them is never closed.
+     */
+    opensAt: string;
+    cutOff: string;
 }
 export interface ListBankAccountsRequest {
     environment: string;

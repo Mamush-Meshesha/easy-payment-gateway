@@ -11,11 +11,11 @@ const client = routingClient as unknown as Record<string, jest.Mock>;
 const row = {
   iso2: 'KE', iso3: 'KEN', name: 'Kenya', phone_code: '254', timezone: 'Africa/Nairobi', status: 'TEST_ONLY', currencies: ['KES'], languages: ['en', 'sw'],
   regulator: 'Central Bank of Kenya', papss_status: 'UNKNOWN', fx_regime: 'UNKNOWN', fx_notes: '', repatriation_rules: '', licence_route: 'UNKNOWN',
-  licensee: '', data_residency: 'UNKNOWN', version: '1', updated_by: '', updated_at: '2026-12-12T00:00:00Z',
+  licensee: '', data_residency: 'UNKNOWN', business_days: ['MON'], holidays: [{ date: '2026-12-25', name: 'Christmas Day' }], version: '1', updated_by: '', updated_at: '2026-12-12T00:00:00Z',
 };
 const body = {
   status: 'DISABLED', currencies: ['KES'], languages: ['en'], regulator: 'CBK', papssStatus: 'NONE', fxRegime: 'FREE', officialRateSource: '', fxNotes: '', repatriationRules: '',
-  licenceRoute: 'PARTNER', licensee: 'Bank', dataResidency: 'NONE', version: 1, reason: 'regulator notice',
+  licenceRoute: 'PARTNER', licensee: 'Bank', dataResidency: 'NONE', businessDays: ['MON', 'TUE'], holidays: [{ date: '2026-12-25', name: 'Christmas Day' }], version: 1, reason: 'regulator notice',
 };
 
 describe('Admin country registry', () => {
@@ -31,7 +31,7 @@ describe('Admin country registry', () => {
   it('lists countries in camelCase', async () => {
     client.ListCountries.mockImplementation((_r, cb) => cb(null, { countries: [row] }));
     const res = await request(app).get(url).set('Authorization', admin);
-    expect(res.body.data[0]).toMatchObject({ iso2: 'KE', phoneCode: '254', currencies: ['KES'], papssStatus: 'UNKNOWN', version: 1, updatedBy: null });
+    expect(res.body.data[0]).toMatchObject({ iso2: 'KE', phoneCode: '254', currencies: ['KES'], papssStatus: 'UNKNOWN', businessDays: ['MON'], holidays: [{ date: '2026-12-25', name: 'Christmas Day' }], version: 1, updatedBy: null });
   });
 
   it('saves as the signed-in admin', async () => {
@@ -40,11 +40,11 @@ describe('Admin country registry', () => {
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ status: 'DISABLED', version: 2 });
     expect(client.UpdateCountry.mock.calls[0][0]).toMatchObject({
-      actor_id: 'admin-1', reason: 'regulator notice', country: { iso2: 'KE', status: 'DISABLED', fx_regime: 'FREE', version: '1' },
+      actor_id: 'admin-1', reason: 'regulator notice', country: { iso2: 'KE', status: 'DISABLED', fx_regime: 'FREE', business_days: ['MON', 'TUE'], holidays: body.holidays, version: '1' },
     });
   });
 
-  it.each(['status', 'currencies', 'fxNotes', 'version', 'reason'])('refuses an update without %s', async (field) => {
+  it.each(['status', 'currencies', 'fxNotes', 'businessDays', 'holidays', 'version', 'reason'])('refuses an update without %s', async (field) => {
     const res = await request(app).put(`${url}/KE`).set('Authorization', admin).send({ ...body, [field]: undefined });
     expect(res.status).toBe(400);
     expect(res.body.message).toContain(field);

@@ -34,7 +34,7 @@ func ExtractRequestContext(ctx context.Context) (*pb.RequestContext, error) {
 	}
 
 	rawContext := vals[0]
-	
+
 	// Base64 decode
 	decoded, err := base64.StdEncoding.DecodeString(rawContext)
 	if err != nil {
@@ -81,7 +81,7 @@ func RequireMerchant(ctx context.Context, targetMerchantID string) error {
 			return fmt.Errorf("unauthorized tenant access: user belongs to merchant %s, requested %s", reqCtx.MerchantId, targetMerchantID)
 		}
 	}
-	
+
 	return nil
 }
 

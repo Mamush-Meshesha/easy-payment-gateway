@@ -24,8 +24,9 @@ func main() {
 		log.Fatalf("Failed to connect to database: %v", err)
 	}
 
-	engine := service.NewPricingEngine(repo)
-	handler := grpc_handler.NewPricingGrpcHandler(engine, service.NewPriceAdmin(repo))
+	settings := service.NewSettings(repo)
+	engine := service.NewPricingEngine(repo, settings)
+	handler := grpc_handler.NewPricingGrpcHandler(engine, service.NewPriceAdmin(repo), settings)
 
 	server, err := grpcauth.NewServerFromEnv(grpcauth.GlobalPolicy)
 	if err != nil {

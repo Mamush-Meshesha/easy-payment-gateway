@@ -17,20 +17,21 @@ var ctx = context.Background()
 // world fakes the other services. Payments go from KE (KES) to ET (ETB) on
 // "there" and back on "back", with netting; "gross" is KE to ET without.
 type world struct {
-	t        *testing.T
-	db       *gorm.DB
-	e        *Engine
-	at       time.Time
-	due      []Due
-	told     map[uuid.UUID]string // payment → partner
-	tellErr  error
-	outcomes map[uuid.UUID]Outcome
-	balances map[string]int64
-	balErr   error
-	papss    map[string]bool
-	trades   []Trade
-	bookErr  error
-	testToo  bool // TEST has the same payments
+	t         *testing.T
+	db        *gorm.DB
+	e         *Engine
+	at        time.Time
+	due       []Due
+	told      map[uuid.UUID]string // payment → partner
+	tellErr   error
+	outcomes  map[uuid.UUID]Outcome
+	balances  map[string]int64
+	balErr    error
+	countries map[string]Country
+	expected  map[uuid.UUID][]time.Time
+	trades    []Trade
+	bookErr   error
+	testToo   bool // TEST has the same payments
 }
 
 func (w *world) SettlementsDue(_ context.Context, env string, after uuid.UUID, limit int) ([]Due, error) {
@@ -67,7 +68,11 @@ func (w *world) Corridors(context.Context) (map[string]Corridor, error) {
 		"gross": {SrcCountry: "KE", DstCountry: "ET", PayoutProvider: "telebirr"},
 	}, nil
 }
-func (w *world) PapssLive(context.Context) (map[string]bool, error) { return w.papss, nil }
+func (w *world) Countries(context.Context) (map[string]Country, error) { return w.countries, nil }
+func (w *world) ExpectSettlement(_ context.Context, id uuid.UUID, at time.Time) error {
+	w.expected[id] = append(w.expected[id], at)
+	return nil
+}
 func (w *world) Balances(_ context.Context, partner, _ string) (map[string]int64, error) {
 	if partner == "silent" {
 		return nil, ErrNoBalance
@@ -86,6 +91,9 @@ func newWorld(t *testing.T) *world {
 	require.NoError(t, err)
 	require.NoError(t, Migrate(db))
 	w := &world{t: t, db: db, at: time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC), told: map[uuid.UUID]string{}, outcomes: map[uuid.UUID]Outcome{}, balances: map[string]int64{}}
+	w.expected = map[uuid.UUID][]time.Time{}
+	always := map[time.Weekday]bool{0: true, 1: true, 2: true, 3: true, 4: true, 5: true, 6: true}
+	w.countries = map[string]Country{"KE": {Zone: time.UTC, Days: always}, "ET": {Zone: time.UTC, Days: always}}
 	cfg, err := ConfigFromEnv(func(string) string { return "" })
 	require.NoError(t, err)
 	w.e = New(db, cfg, w, w, w, w)
@@ -265,14 +273,14 @@ func TestNetting_ReturnedPayments(t *testing.T) {
 
 func TestInstruction_Route(t *testing.T) {
 	w := newWorld(t)
-	route := func(env string) string { return w.e.route(env, w.papss, "KE", "ET") }
+	route := func(env string) string { return w.e.route(env, w.countries, "KE", "ET") }
 	require.Equal(t, RouteHold, route(Live))
 	w.e.SetBank(Live, RouteBank, Bank{})
 	require.Equal(t, RouteBank, route(Live))
-	w.papss = map[string]bool{"KE": true}
+	w.papssLive("KE")
 	w.e.SetBank(Live, RoutePapss, Bank{})
 	require.Equal(t, RouteBank, route(Live), "both countries have to be live on PAPSS")
-	w.papss["ET"] = true
+	w.papssLive("KE", "ET")
 	require.Equal(t, RoutePapss, route(Live))
 	require.Equal(t, RouteHold, route(Test), "a LIVE bank never gets TEST money")
 }

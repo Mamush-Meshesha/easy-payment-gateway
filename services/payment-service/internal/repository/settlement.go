@@ -41,11 +41,11 @@ func (r *SettlementRepositoryImpl) ListPayoutsDue(ctx context.Context, environme
 	return due, err
 }
 
-func (r *SettlementRepositoryImpl) ListReturnsDue(ctx context.Context, limit int) ([]uuid.UUID, error) {
+func (r *SettlementRepositoryImpl) ListReturnsDue(ctx context.Context, after uuid.UUID, limit int) ([]uuid.UUID, error) {
 	var ids []uuid.UUID
 	err := r.db.WithContext(ctx).Model(&domain.Payment{}).
-		Where("settlement_status IN ? AND return_at <= ?", []string{domain.SettlementFailed, domain.SettlementReturnPending}, time.Now()).
-		Order("return_at").Limit(limit).Pluck("id", &ids).Error
+		Where("settlement_status IN ? AND return_at <= ? AND id > ?", []string{domain.SettlementFailed, domain.SettlementReturnPending}, time.Now(), after).
+		Order("id").Limit(limit).Pluck("id", &ids).Error
 	return ids, err
 }
 
@@ -113,10 +113,10 @@ func (r *SettlementRepositoryImpl) RecordPayout(ctx context.Context, u domain.Pa
 			return fmt.Errorf("%w: payment %s is not waiting for payout %d", domain.ErrInvalidState, p.ID, u.Attempt)
 		}
 
-		leg := domain.PaymentLeg{
+		leg := p.PayoutLeg(domain.PaymentLeg{
 			PaymentID: p.ID, Leg: domain.LegPayout, Status: u.Status, ProviderCode: u.ProviderCode, ExternalRef: u.ExternalRef,
-			Amount: settled.Amount, Currency: settled.Currency, CostAmount: u.Fee, CostCurrency: settled.Currency, NewAttempt: newAttempt,
-		}
+			Amount: settled.Amount, Currency: settled.Currency, NewAttempt: newAttempt,
+		}, u.Fee, newAttempt)
 		if u.Status != domain.LegPending {
 			now := time.Now()
 			leg.CompletedAt = &now
@@ -193,6 +193,12 @@ func (r *SettlementRepositoryImpl) CompleteSettlement(ctx context.Context, payme
 	})
 }
 
+func (r *SettlementRepositoryImpl) ExpectSettlement(ctx context.Context, paymentID uuid.UUID, at time.Time) error {
+	return r.db.WithContext(ctx).Model(&domain.PaymentLeg{}).
+		Where("payment_id = ? AND leg = ? AND status = ?", paymentID, domain.LegSettlement, domain.LegPending).
+		Update("expected_at", at).Error
+}
+
 func (r *SettlementRepositoryImpl) PayoutOutcomes(ctx context.Context, paymentIDs []uuid.UUID) ([]domain.PayoutOutcome, error) {
 	var out []domain.PayoutOutcome
 	err := r.db.WithContext(ctx).Table("payments").
@@ -200,4 +206,17 @@ func (r *SettlementRepositoryImpl) PayoutOutcomes(ctx context.Context, paymentID
 		Select("payments.id AS payment_id, payments.settlement_status, o.completed_at AS paid_at").
 		Where("payments.id IN ?", paymentIDs).Scan(&out).Error
 	return out, err
+}
+
+func (r *SettlementRepositoryImpl) ListRevenueDue(ctx context.Context, after uuid.UUID, limit int) ([]domain.Payment, error) {
+	var due []domain.Payment
+	err := r.db.WithContext(ctx).
+		Where("settlement_status = ? AND revenue_shared_at IS NULL AND fee_amount > tax_amount AND id > ?", domain.SettlementPaidOut, after).
+		Order("id").Limit(limit).Find(&due).Error
+	return due, err
+}
+
+// MarkRevenueShared leaves the version alone: nothing else writes this column.
+func (r *SettlementRepositoryImpl) MarkRevenueShared(ctx context.Context, paymentID uuid.UUID, at time.Time) error {
+	return r.db.WithContext(ctx).Model(&domain.Payment{}).Where("id = ?", paymentID).UpdateColumn("revenue_shared_at", at).Error
 }

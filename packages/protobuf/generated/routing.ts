@@ -170,6 +170,17 @@ export interface Country {
    * source that publishes it, e.g. nbe. Empty = not required.
    */
   officialRateSource: string;
+  /** the days banks work: MON, TUE, … */
+  businessDays: string[];
+  /** by date */
+  holidays: Holiday[];
+}
+
+/** A day on which a country's banks are closed. */
+export interface Holiday {
+  /** YYYY-MM-DD, in the country */
+  date: string;
+  name: string;
 }
 
 export interface ListCountriesRequest {
@@ -296,6 +307,7 @@ export interface ResolveCorridorRequest {
   payerCountry: string;
   sourceCurrency: string;
   settlementCurrency: string;
+  /** 0 with check_only: it is not known yet, so no limit is checked */
   amount: number;
   /** the reservation is idempotent per payment */
   paymentId: string;
@@ -320,6 +332,44 @@ export interface ResolveCorridorResponse {
     | undefined;
   /** rates the quote must carry */
   officialRates: OfficialRateSource[];
+}
+
+export interface ListPayerOptionsRequest {
+  merchantId: string;
+  /** the merchant's, ISO 3166-1 alpha-2 */
+  homeCountry: string;
+  /** what the merchant is paid in */
+  currency: string;
+  /** TEST or LIVE; anything else is treated as LIVE */
+  environment: string;
+  kycTier: number;
+}
+
+export interface PayerMethod {
+  /** of the scheme, e.g. mpesa_ke */
+  code: string;
+  name: string;
+  /** MOBILE_MONEY, BANK or CARD */
+  type: string;
+  /** provider codes that collect for it */
+  rails: string[];
+}
+
+export interface PayerOption {
+  country: string;
+  countryName: string;
+  /** what the payer pays in */
+  currency: string;
+  /** empty for the merchant's own country */
+  corridorId: string;
+  methods: PayerMethod[];
+  /** of the country, main first */
+  languages: string[];
+}
+
+export interface ListPayerOptionsResponse {
+  /** by name of the country */
+  options: PayerOption[];
 }
 
 export interface ListCorridorsRequest {
@@ -1808,6 +1858,8 @@ function createBaseCountry(): Country {
     updatedBy: "",
     updatedAt: "",
     officialRateSource: "",
+    businessDays: [],
+    holidays: [],
   };
 }
 
@@ -1872,6 +1924,12 @@ export const Country: MessageFns<Country> = {
     }
     if (message.officialRateSource !== "") {
       writer.uint32(162).string(message.officialRateSource);
+    }
+    for (const v of message.businessDays) {
+      writer.uint32(170).string(v!);
+    }
+    for (const v of message.holidays) {
+      Holiday.encode(v!, writer.uint32(178).fork()).join();
     }
     return writer;
   },
@@ -2049,6 +2107,22 @@ export const Country: MessageFns<Country> = {
             message.officialRateSource = reader.string();
             continue;
           }
+          case 21: {
+            if (tag !== 170) {
+              break;
+            }
+
+            message.businessDays.push(reader.string());
+            continue;
+          }
+          case 22: {
+            if (tag !== 178) {
+              break;
+            }
+
+            message.holidays.push(Holiday.decode(reader, reader.uint32()));
+            continue;
+          }
         }
         if ((tag & 7) === 4 || tag === 0) {
           break;
@@ -2127,6 +2201,14 @@ export const Country: MessageFns<Country> = {
         : isSet(object.official_rate_source)
         ? globalThis.String(object.official_rate_source)
         : "",
+      businessDays: globalThis.Array.isArray(object?.businessDays)
+        ? object.businessDays.map((e: any) => globalThis.String(e))
+        : globalThis.Array.isArray(object?.business_days)
+        ? object.business_days.map((e: any) => globalThis.String(e))
+        : [],
+      holidays: globalThis.Array.isArray(object?.holidays)
+        ? object.holidays.map((e: any) => Holiday.fromJSON(e))
+        : [],
     };
   },
 
@@ -2192,6 +2274,12 @@ export const Country: MessageFns<Country> = {
     if (message.officialRateSource !== "") {
       obj.officialRateSource = message.officialRateSource;
     }
+    if (message.businessDays?.length) {
+      obj.businessDays = message.businessDays;
+    }
+    if (message.holidays?.length) {
+      obj.holidays = message.holidays.map((e) => Holiday.toJSON(e));
+    }
     return obj;
   },
 
@@ -2220,6 +2308,93 @@ export const Country: MessageFns<Country> = {
     message.updatedBy = object.updatedBy ?? "";
     message.updatedAt = object.updatedAt ?? "";
     message.officialRateSource = object.officialRateSource ?? "";
+    message.businessDays = object.businessDays?.map((e) => e) || [];
+    message.holidays = object.holidays?.map((e) => Holiday.fromPartial(e)) || [];
+    return message;
+  },
+};
+
+function createBaseHoliday(): Holiday {
+  return { date: "", name: "" };
+}
+
+export const Holiday: MessageFns<Holiday> = {
+  encode(message: Holiday, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.date !== "") {
+      writer.uint32(10).string(message.date);
+    }
+    if (message.name !== "") {
+      writer.uint32(18).string(message.name);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): Holiday {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseHoliday();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.date = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.name = reader.string();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): Holiday {
+    return {
+      date: isSet(object.date) ? globalThis.String(object.date) : "",
+      name: isSet(object.name) ? globalThis.String(object.name) : "",
+    };
+  },
+
+  toJSON(message: Holiday): unknown {
+    const obj: any = {};
+    if (message.date !== "") {
+      obj.date = message.date;
+    }
+    if (message.name !== "") {
+      obj.name = message.name;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<Holiday>, I>>(base?: I): Holiday {
+    return Holiday.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<Holiday>, I>>(object: I): Holiday {
+    const message = createBaseHoliday();
+    message.date = object.date ?? "";
+    message.name = object.name ?? "";
     return message;
   },
 };
@@ -4183,6 +4358,496 @@ export const ResolveCorridorResponse: MessageFns<ResolveCorridorResponse> = {
   },
 };
 
+function createBaseListPayerOptionsRequest(): ListPayerOptionsRequest {
+  return { merchantId: "", homeCountry: "", currency: "", environment: "", kycTier: 0 };
+}
+
+export const ListPayerOptionsRequest: MessageFns<ListPayerOptionsRequest> = {
+  encode(message: ListPayerOptionsRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.merchantId !== "") {
+      writer.uint32(10).string(message.merchantId);
+    }
+    if (message.homeCountry !== "") {
+      writer.uint32(18).string(message.homeCountry);
+    }
+    if (message.currency !== "") {
+      writer.uint32(26).string(message.currency);
+    }
+    if (message.environment !== "") {
+      writer.uint32(34).string(message.environment);
+    }
+    if (message.kycTier !== 0) {
+      writer.uint32(40).int32(message.kycTier);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): ListPayerOptionsRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseListPayerOptionsRequest();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.merchantId = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.homeCountry = reader.string();
+            continue;
+          }
+          case 3: {
+            if (tag !== 26) {
+              break;
+            }
+
+            message.currency = reader.string();
+            continue;
+          }
+          case 4: {
+            if (tag !== 34) {
+              break;
+            }
+
+            message.environment = reader.string();
+            continue;
+          }
+          case 5: {
+            if (tag !== 40) {
+              break;
+            }
+
+            message.kycTier = reader.int32();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): ListPayerOptionsRequest {
+    return {
+      merchantId: isSet(object.merchantId)
+        ? globalThis.String(object.merchantId)
+        : isSet(object.merchant_id)
+        ? globalThis.String(object.merchant_id)
+        : "",
+      homeCountry: isSet(object.homeCountry)
+        ? globalThis.String(object.homeCountry)
+        : isSet(object.home_country)
+        ? globalThis.String(object.home_country)
+        : "",
+      currency: isSet(object.currency) ? globalThis.String(object.currency) : "",
+      environment: isSet(object.environment) ? globalThis.String(object.environment) : "",
+      kycTier: isSet(object.kycTier)
+        ? globalThis.Number(object.kycTier)
+        : isSet(object.kyc_tier)
+        ? globalThis.Number(object.kyc_tier)
+        : 0,
+    };
+  },
+
+  toJSON(message: ListPayerOptionsRequest): unknown {
+    const obj: any = {};
+    if (message.merchantId !== "") {
+      obj.merchantId = message.merchantId;
+    }
+    if (message.homeCountry !== "") {
+      obj.homeCountry = message.homeCountry;
+    }
+    if (message.currency !== "") {
+      obj.currency = message.currency;
+    }
+    if (message.environment !== "") {
+      obj.environment = message.environment;
+    }
+    if (message.kycTier !== 0) {
+      obj.kycTier = Math.round(message.kycTier);
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<ListPayerOptionsRequest>, I>>(base?: I): ListPayerOptionsRequest {
+    return ListPayerOptionsRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<ListPayerOptionsRequest>, I>>(object: I): ListPayerOptionsRequest {
+    const message = createBaseListPayerOptionsRequest();
+    message.merchantId = object.merchantId ?? "";
+    message.homeCountry = object.homeCountry ?? "";
+    message.currency = object.currency ?? "";
+    message.environment = object.environment ?? "";
+    message.kycTier = object.kycTier ?? 0;
+    return message;
+  },
+};
+
+function createBasePayerMethod(): PayerMethod {
+  return { code: "", name: "", type: "", rails: [] };
+}
+
+export const PayerMethod: MessageFns<PayerMethod> = {
+  encode(message: PayerMethod, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.code !== "") {
+      writer.uint32(10).string(message.code);
+    }
+    if (message.name !== "") {
+      writer.uint32(18).string(message.name);
+    }
+    if (message.type !== "") {
+      writer.uint32(26).string(message.type);
+    }
+    for (const v of message.rails) {
+      writer.uint32(34).string(v!);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): PayerMethod {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBasePayerMethod();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.code = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.name = reader.string();
+            continue;
+          }
+          case 3: {
+            if (tag !== 26) {
+              break;
+            }
+
+            message.type = reader.string();
+            continue;
+          }
+          case 4: {
+            if (tag !== 34) {
+              break;
+            }
+
+            message.rails.push(reader.string());
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): PayerMethod {
+    return {
+      code: isSet(object.code) ? globalThis.String(object.code) : "",
+      name: isSet(object.name) ? globalThis.String(object.name) : "",
+      type: isSet(object.type) ? globalThis.String(object.type) : "",
+      rails: globalThis.Array.isArray(object?.rails) ? object.rails.map((e: any) => globalThis.String(e)) : [],
+    };
+  },
+
+  toJSON(message: PayerMethod): unknown {
+    const obj: any = {};
+    if (message.code !== "") {
+      obj.code = message.code;
+    }
+    if (message.name !== "") {
+      obj.name = message.name;
+    }
+    if (message.type !== "") {
+      obj.type = message.type;
+    }
+    if (message.rails?.length) {
+      obj.rails = message.rails;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<PayerMethod>, I>>(base?: I): PayerMethod {
+    return PayerMethod.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<PayerMethod>, I>>(object: I): PayerMethod {
+    const message = createBasePayerMethod();
+    message.code = object.code ?? "";
+    message.name = object.name ?? "";
+    message.type = object.type ?? "";
+    message.rails = object.rails?.map((e) => e) || [];
+    return message;
+  },
+};
+
+function createBasePayerOption(): PayerOption {
+  return { country: "", countryName: "", currency: "", corridorId: "", methods: [], languages: [] };
+}
+
+export const PayerOption: MessageFns<PayerOption> = {
+  encode(message: PayerOption, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.country !== "") {
+      writer.uint32(10).string(message.country);
+    }
+    if (message.countryName !== "") {
+      writer.uint32(18).string(message.countryName);
+    }
+    if (message.currency !== "") {
+      writer.uint32(26).string(message.currency);
+    }
+    if (message.corridorId !== "") {
+      writer.uint32(34).string(message.corridorId);
+    }
+    for (const v of message.methods) {
+      PayerMethod.encode(v!, writer.uint32(42).fork()).join();
+    }
+    for (const v of message.languages) {
+      writer.uint32(50).string(v!);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): PayerOption {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBasePayerOption();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.country = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.countryName = reader.string();
+            continue;
+          }
+          case 3: {
+            if (tag !== 26) {
+              break;
+            }
+
+            message.currency = reader.string();
+            continue;
+          }
+          case 4: {
+            if (tag !== 34) {
+              break;
+            }
+
+            message.corridorId = reader.string();
+            continue;
+          }
+          case 5: {
+            if (tag !== 42) {
+              break;
+            }
+
+            message.methods.push(PayerMethod.decode(reader, reader.uint32()));
+            continue;
+          }
+          case 6: {
+            if (tag !== 50) {
+              break;
+            }
+
+            message.languages.push(reader.string());
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): PayerOption {
+    return {
+      country: isSet(object.country) ? globalThis.String(object.country) : "",
+      countryName: isSet(object.countryName)
+        ? globalThis.String(object.countryName)
+        : isSet(object.country_name)
+        ? globalThis.String(object.country_name)
+        : "",
+      currency: isSet(object.currency) ? globalThis.String(object.currency) : "",
+      corridorId: isSet(object.corridorId)
+        ? globalThis.String(object.corridorId)
+        : isSet(object.corridor_id)
+        ? globalThis.String(object.corridor_id)
+        : "",
+      methods: globalThis.Array.isArray(object?.methods) ? object.methods.map((e: any) => PayerMethod.fromJSON(e)) : [],
+      languages: globalThis.Array.isArray(object?.languages)
+        ? object.languages.map((e: any) => globalThis.String(e))
+        : [],
+    };
+  },
+
+  toJSON(message: PayerOption): unknown {
+    const obj: any = {};
+    if (message.country !== "") {
+      obj.country = message.country;
+    }
+    if (message.countryName !== "") {
+      obj.countryName = message.countryName;
+    }
+    if (message.currency !== "") {
+      obj.currency = message.currency;
+    }
+    if (message.corridorId !== "") {
+      obj.corridorId = message.corridorId;
+    }
+    if (message.methods?.length) {
+      obj.methods = message.methods.map((e) => PayerMethod.toJSON(e));
+    }
+    if (message.languages?.length) {
+      obj.languages = message.languages;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<PayerOption>, I>>(base?: I): PayerOption {
+    return PayerOption.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<PayerOption>, I>>(object: I): PayerOption {
+    const message = createBasePayerOption();
+    message.country = object.country ?? "";
+    message.countryName = object.countryName ?? "";
+    message.currency = object.currency ?? "";
+    message.corridorId = object.corridorId ?? "";
+    message.methods = object.methods?.map((e) => PayerMethod.fromPartial(e)) || [];
+    message.languages = object.languages?.map((e) => e) || [];
+    return message;
+  },
+};
+
+function createBaseListPayerOptionsResponse(): ListPayerOptionsResponse {
+  return { options: [] };
+}
+
+export const ListPayerOptionsResponse: MessageFns<ListPayerOptionsResponse> = {
+  encode(message: ListPayerOptionsResponse, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    for (const v of message.options) {
+      PayerOption.encode(v!, writer.uint32(10).fork()).join();
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): ListPayerOptionsResponse {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseListPayerOptionsResponse();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.options.push(PayerOption.decode(reader, reader.uint32()));
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): ListPayerOptionsResponse {
+    return {
+      options: globalThis.Array.isArray(object?.options) ? object.options.map((e: any) => PayerOption.fromJSON(e)) : [],
+    };
+  },
+
+  toJSON(message: ListPayerOptionsResponse): unknown {
+    const obj: any = {};
+    if (message.options?.length) {
+      obj.options = message.options.map((e) => PayerOption.toJSON(e));
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<ListPayerOptionsResponse>, I>>(base?: I): ListPayerOptionsResponse {
+    return ListPayerOptionsResponse.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<ListPayerOptionsResponse>, I>>(object: I): ListPayerOptionsResponse {
+    const message = createBaseListPayerOptionsResponse();
+    message.options = object.options?.map((e) => PayerOption.fromPartial(e)) || [];
+    return message;
+  },
+};
+
 function createBaseListCorridorsRequest(): ListCorridorsRequest {
   return { merchantId: "" };
 }
@@ -5288,6 +5953,22 @@ export const RoutingServiceService = {
       Buffer.from(ResolveCorridorResponse.encode(value).finish()),
     responseDeserialize: (value: Buffer): ResolveCorridorResponse => ResolveCorridorResponse.decode(value),
   },
+  /**
+   * ListPayerOptions returns where payers of a merchant can pay from, and how:
+   * the corridors that take its payments now, and its own country. Amount
+   * limits are checked when a payment is priced.
+   */
+  listPayerOptions: {
+    path: "/routing.RoutingService/ListPayerOptions" as const,
+    requestStream: false as const,
+    responseStream: false as const,
+    requestSerialize: (value: ListPayerOptionsRequest): Buffer =>
+      Buffer.from(ListPayerOptionsRequest.encode(value).finish()),
+    requestDeserialize: (value: Buffer): ListPayerOptionsRequest => ListPayerOptionsRequest.decode(value),
+    responseSerialize: (value: ListPayerOptionsResponse): Buffer =>
+      Buffer.from(ListPayerOptionsResponse.encode(value).finish()),
+    responseDeserialize: (value: Buffer): ListPayerOptionsResponse => ListPayerOptionsResponse.decode(value),
+  },
   upsertCorridor: {
     path: "/routing.RoutingService/UpsertCorridor" as const,
     requestStream: false as const,
@@ -5494,6 +6175,12 @@ export interface RoutingServiceServer extends UntypedServiceImplementation {
    * OUT_OF_RANGE (amount or daily limit).
    */
   resolveCorridor: handleUnaryCall<ResolveCorridorRequest, ResolveCorridorResponse>;
+  /**
+   * ListPayerOptions returns where payers of a merchant can pay from, and how:
+   * the corridors that take its payments now, and its own country. Amount
+   * limits are checked when a payment is priced.
+   */
+  listPayerOptions: handleUnaryCall<ListPayerOptionsRequest, ListPayerOptionsResponse>;
   upsertCorridor: handleUnaryCall<Corridor, Corridor>;
   listCorridors: handleUnaryCall<ListCorridorsRequest, ListCorridorsResponse>;
   setMerchantCorridor: handleUnaryCall<SetMerchantCorridorRequest, SetMerchantCorridorResponse>;
@@ -5581,6 +6268,26 @@ export interface RoutingServiceClient extends Client {
     metadata: Metadata,
     options: Partial<CallOptions>,
     callback: (error: ServiceError | null, response: ResolveCorridorResponse) => void,
+  ): ClientUnaryCall;
+  /**
+   * ListPayerOptions returns where payers of a merchant can pay from, and how:
+   * the corridors that take its payments now, and its own country. Amount
+   * limits are checked when a payment is priced.
+   */
+  listPayerOptions(
+    request: ListPayerOptionsRequest,
+    callback: (error: ServiceError | null, response: ListPayerOptionsResponse) => void,
+  ): ClientUnaryCall;
+  listPayerOptions(
+    request: ListPayerOptionsRequest,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: ListPayerOptionsResponse) => void,
+  ): ClientUnaryCall;
+  listPayerOptions(
+    request: ListPayerOptionsRequest,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: ListPayerOptionsResponse) => void,
   ): ClientUnaryCall;
   upsertCorridor(
     request: Corridor,

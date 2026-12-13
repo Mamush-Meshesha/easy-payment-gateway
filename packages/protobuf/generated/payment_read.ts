@@ -45,6 +45,53 @@ export interface CorridorPayment {
   settlementSeconds: number;
   /** RFC 3339 */
   createdAt: string;
+  /**
+   * ACTUAL: every partner told its cost; MODEL: at least one is the expected
+   * cost; PARTIAL: at least one is not known at all.
+   */
+  costBasis: string;
+  marginKnown: boolean;
+  /** expected when it was priced, before the partners' shares; minor units of currency */
+  margin: number;
+}
+
+export interface ListInvoicesRequest {
+  merchantId: string;
+}
+
+export interface InvoiceParty {
+  name: string;
+  country: string;
+  taxId: string;
+  address: string;
+}
+
+/** The fees of a month in one currency, less those given back for returned payments. */
+export interface InvoiceLine {
+  currency: string;
+  taxCountry: string;
+  payments: number;
+  returned: number;
+  volume: number;
+  /** without tax, minor units */
+  fee: number;
+  tax: number;
+}
+
+export interface Invoice {
+  id: string;
+  number: string;
+  /** YYYY-MM */
+  period: string;
+  /** RFC 3339 */
+  issuedAt: string;
+  seller: InvoiceParty | undefined;
+  buyer: InvoiceParty | undefined;
+  lines: InvoiceLine[];
+}
+
+export interface ListInvoicesResponse {
+  invoices: Invoice[];
 }
 
 export interface GetCorridorPaymentsResponse {
@@ -163,6 +210,8 @@ export interface PaymentSummary {
   feeAmount: number;
   settlementStatus: string;
   payerCountry: string;
+  /** the part of fee_amount that is tax */
+  taxAmount: number;
 }
 
 /** One step of a payment's journey: COLLECTION, FX, PAYOUT. */
@@ -172,11 +221,14 @@ export interface PaymentLegSummary {
   providerCode: string;
   amount: number;
   currency: string;
+  /** merchants see only the FX margin, not what partners charge us */
   costAmount: number;
   costCurrency: string;
   startedAt: string;
   /** empty until completed */
   completedAt: string;
+  /** a SETTLEMENT that missed the banks' cut-off: when it can next go on */
+  expectedAt: string;
 }
 
 export interface GetPaymentsResponse {
@@ -344,6 +396,9 @@ function createBaseCorridorPayment(): CorridorPayment {
     paidOut: false,
     settlementSeconds: 0,
     createdAt: "",
+    costBasis: "",
+    marginKnown: false,
+    margin: 0,
   };
 }
 
@@ -375,6 +430,15 @@ export const CorridorPayment: MessageFns<CorridorPayment> = {
     }
     if (message.createdAt !== "") {
       writer.uint32(74).string(message.createdAt);
+    }
+    if (message.costBasis !== "") {
+      writer.uint32(82).string(message.costBasis);
+    }
+    if (message.marginKnown !== false) {
+      writer.uint32(88).bool(message.marginKnown);
+    }
+    if (message.margin !== 0) {
+      writer.uint32(96).int64(message.margin);
     }
     return writer;
   },
@@ -464,6 +528,30 @@ export const CorridorPayment: MessageFns<CorridorPayment> = {
             message.createdAt = reader.string();
             continue;
           }
+          case 10: {
+            if (tag !== 82) {
+              break;
+            }
+
+            message.costBasis = reader.string();
+            continue;
+          }
+          case 11: {
+            if (tag !== 88) {
+              break;
+            }
+
+            message.marginKnown = reader.bool();
+            continue;
+          }
+          case 12: {
+            if (tag !== 96) {
+              break;
+            }
+
+            message.margin = longToNumber(reader.int64());
+            continue;
+          }
         }
         if ((tag & 7) === 4 || tag === 0) {
           break;
@@ -515,6 +603,17 @@ export const CorridorPayment: MessageFns<CorridorPayment> = {
         : isSet(object.created_at)
         ? globalThis.String(object.created_at)
         : "",
+      costBasis: isSet(object.costBasis)
+        ? globalThis.String(object.costBasis)
+        : isSet(object.cost_basis)
+        ? globalThis.String(object.cost_basis)
+        : "",
+      marginKnown: isSet(object.marginKnown)
+        ? globalThis.Boolean(object.marginKnown)
+        : isSet(object.margin_known)
+        ? globalThis.Boolean(object.margin_known)
+        : false,
+      margin: isSet(object.margin) ? globalThis.Number(object.margin) : 0,
     };
   },
 
@@ -547,6 +646,15 @@ export const CorridorPayment: MessageFns<CorridorPayment> = {
     if (message.createdAt !== "") {
       obj.createdAt = message.createdAt;
     }
+    if (message.costBasis !== "") {
+      obj.costBasis = message.costBasis;
+    }
+    if (message.marginKnown !== false) {
+      obj.marginKnown = message.marginKnown;
+    }
+    if (message.margin !== 0) {
+      obj.margin = Math.round(message.margin);
+    }
     return obj;
   },
 
@@ -564,6 +672,614 @@ export const CorridorPayment: MessageFns<CorridorPayment> = {
     message.paidOut = object.paidOut ?? false;
     message.settlementSeconds = object.settlementSeconds ?? 0;
     message.createdAt = object.createdAt ?? "";
+    message.costBasis = object.costBasis ?? "";
+    message.marginKnown = object.marginKnown ?? false;
+    message.margin = object.margin ?? 0;
+    return message;
+  },
+};
+
+function createBaseListInvoicesRequest(): ListInvoicesRequest {
+  return { merchantId: "" };
+}
+
+export const ListInvoicesRequest: MessageFns<ListInvoicesRequest> = {
+  encode(message: ListInvoicesRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.merchantId !== "") {
+      writer.uint32(10).string(message.merchantId);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): ListInvoicesRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseListInvoicesRequest();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.merchantId = reader.string();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): ListInvoicesRequest {
+    return {
+      merchantId: isSet(object.merchantId)
+        ? globalThis.String(object.merchantId)
+        : isSet(object.merchant_id)
+        ? globalThis.String(object.merchant_id)
+        : "",
+    };
+  },
+
+  toJSON(message: ListInvoicesRequest): unknown {
+    const obj: any = {};
+    if (message.merchantId !== "") {
+      obj.merchantId = message.merchantId;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<ListInvoicesRequest>, I>>(base?: I): ListInvoicesRequest {
+    return ListInvoicesRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<ListInvoicesRequest>, I>>(object: I): ListInvoicesRequest {
+    const message = createBaseListInvoicesRequest();
+    message.merchantId = object.merchantId ?? "";
+    return message;
+  },
+};
+
+function createBaseInvoiceParty(): InvoiceParty {
+  return { name: "", country: "", taxId: "", address: "" };
+}
+
+export const InvoiceParty: MessageFns<InvoiceParty> = {
+  encode(message: InvoiceParty, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.name !== "") {
+      writer.uint32(10).string(message.name);
+    }
+    if (message.country !== "") {
+      writer.uint32(18).string(message.country);
+    }
+    if (message.taxId !== "") {
+      writer.uint32(26).string(message.taxId);
+    }
+    if (message.address !== "") {
+      writer.uint32(34).string(message.address);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): InvoiceParty {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseInvoiceParty();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.name = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.country = reader.string();
+            continue;
+          }
+          case 3: {
+            if (tag !== 26) {
+              break;
+            }
+
+            message.taxId = reader.string();
+            continue;
+          }
+          case 4: {
+            if (tag !== 34) {
+              break;
+            }
+
+            message.address = reader.string();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): InvoiceParty {
+    return {
+      name: isSet(object.name) ? globalThis.String(object.name) : "",
+      country: isSet(object.country) ? globalThis.String(object.country) : "",
+      taxId: isSet(object.taxId)
+        ? globalThis.String(object.taxId)
+        : isSet(object.tax_id)
+        ? globalThis.String(object.tax_id)
+        : "",
+      address: isSet(object.address) ? globalThis.String(object.address) : "",
+    };
+  },
+
+  toJSON(message: InvoiceParty): unknown {
+    const obj: any = {};
+    if (message.name !== "") {
+      obj.name = message.name;
+    }
+    if (message.country !== "") {
+      obj.country = message.country;
+    }
+    if (message.taxId !== "") {
+      obj.taxId = message.taxId;
+    }
+    if (message.address !== "") {
+      obj.address = message.address;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<InvoiceParty>, I>>(base?: I): InvoiceParty {
+    return InvoiceParty.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<InvoiceParty>, I>>(object: I): InvoiceParty {
+    const message = createBaseInvoiceParty();
+    message.name = object.name ?? "";
+    message.country = object.country ?? "";
+    message.taxId = object.taxId ?? "";
+    message.address = object.address ?? "";
+    return message;
+  },
+};
+
+function createBaseInvoiceLine(): InvoiceLine {
+  return { currency: "", taxCountry: "", payments: 0, returned: 0, volume: 0, fee: 0, tax: 0 };
+}
+
+export const InvoiceLine: MessageFns<InvoiceLine> = {
+  encode(message: InvoiceLine, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.currency !== "") {
+      writer.uint32(10).string(message.currency);
+    }
+    if (message.taxCountry !== "") {
+      writer.uint32(18).string(message.taxCountry);
+    }
+    if (message.payments !== 0) {
+      writer.uint32(24).int64(message.payments);
+    }
+    if (message.returned !== 0) {
+      writer.uint32(32).int64(message.returned);
+    }
+    if (message.volume !== 0) {
+      writer.uint32(40).int64(message.volume);
+    }
+    if (message.fee !== 0) {
+      writer.uint32(48).int64(message.fee);
+    }
+    if (message.tax !== 0) {
+      writer.uint32(56).int64(message.tax);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): InvoiceLine {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseInvoiceLine();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.currency = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.taxCountry = reader.string();
+            continue;
+          }
+          case 3: {
+            if (tag !== 24) {
+              break;
+            }
+
+            message.payments = longToNumber(reader.int64());
+            continue;
+          }
+          case 4: {
+            if (tag !== 32) {
+              break;
+            }
+
+            message.returned = longToNumber(reader.int64());
+            continue;
+          }
+          case 5: {
+            if (tag !== 40) {
+              break;
+            }
+
+            message.volume = longToNumber(reader.int64());
+            continue;
+          }
+          case 6: {
+            if (tag !== 48) {
+              break;
+            }
+
+            message.fee = longToNumber(reader.int64());
+            continue;
+          }
+          case 7: {
+            if (tag !== 56) {
+              break;
+            }
+
+            message.tax = longToNumber(reader.int64());
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): InvoiceLine {
+    return {
+      currency: isSet(object.currency) ? globalThis.String(object.currency) : "",
+      taxCountry: isSet(object.taxCountry)
+        ? globalThis.String(object.taxCountry)
+        : isSet(object.tax_country)
+        ? globalThis.String(object.tax_country)
+        : "",
+      payments: isSet(object.payments) ? globalThis.Number(object.payments) : 0,
+      returned: isSet(object.returned) ? globalThis.Number(object.returned) : 0,
+      volume: isSet(object.volume) ? globalThis.Number(object.volume) : 0,
+      fee: isSet(object.fee) ? globalThis.Number(object.fee) : 0,
+      tax: isSet(object.tax) ? globalThis.Number(object.tax) : 0,
+    };
+  },
+
+  toJSON(message: InvoiceLine): unknown {
+    const obj: any = {};
+    if (message.currency !== "") {
+      obj.currency = message.currency;
+    }
+    if (message.taxCountry !== "") {
+      obj.taxCountry = message.taxCountry;
+    }
+    if (message.payments !== 0) {
+      obj.payments = Math.round(message.payments);
+    }
+    if (message.returned !== 0) {
+      obj.returned = Math.round(message.returned);
+    }
+    if (message.volume !== 0) {
+      obj.volume = Math.round(message.volume);
+    }
+    if (message.fee !== 0) {
+      obj.fee = Math.round(message.fee);
+    }
+    if (message.tax !== 0) {
+      obj.tax = Math.round(message.tax);
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<InvoiceLine>, I>>(base?: I): InvoiceLine {
+    return InvoiceLine.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<InvoiceLine>, I>>(object: I): InvoiceLine {
+    const message = createBaseInvoiceLine();
+    message.currency = object.currency ?? "";
+    message.taxCountry = object.taxCountry ?? "";
+    message.payments = object.payments ?? 0;
+    message.returned = object.returned ?? 0;
+    message.volume = object.volume ?? 0;
+    message.fee = object.fee ?? 0;
+    message.tax = object.tax ?? 0;
+    return message;
+  },
+};
+
+function createBaseInvoice(): Invoice {
+  return { id: "", number: "", period: "", issuedAt: "", seller: undefined, buyer: undefined, lines: [] };
+}
+
+export const Invoice: MessageFns<Invoice> = {
+  encode(message: Invoice, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.id !== "") {
+      writer.uint32(10).string(message.id);
+    }
+    if (message.number !== "") {
+      writer.uint32(18).string(message.number);
+    }
+    if (message.period !== "") {
+      writer.uint32(26).string(message.period);
+    }
+    if (message.issuedAt !== "") {
+      writer.uint32(34).string(message.issuedAt);
+    }
+    if (message.seller !== undefined) {
+      InvoiceParty.encode(message.seller, writer.uint32(42).fork()).join();
+    }
+    if (message.buyer !== undefined) {
+      InvoiceParty.encode(message.buyer, writer.uint32(50).fork()).join();
+    }
+    for (const v of message.lines) {
+      InvoiceLine.encode(v!, writer.uint32(58).fork()).join();
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): Invoice {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseInvoice();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.id = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.number = reader.string();
+            continue;
+          }
+          case 3: {
+            if (tag !== 26) {
+              break;
+            }
+
+            message.period = reader.string();
+            continue;
+          }
+          case 4: {
+            if (tag !== 34) {
+              break;
+            }
+
+            message.issuedAt = reader.string();
+            continue;
+          }
+          case 5: {
+            if (tag !== 42) {
+              break;
+            }
+
+            message.seller = InvoiceParty.decode(reader, reader.uint32());
+            continue;
+          }
+          case 6: {
+            if (tag !== 50) {
+              break;
+            }
+
+            message.buyer = InvoiceParty.decode(reader, reader.uint32());
+            continue;
+          }
+          case 7: {
+            if (tag !== 58) {
+              break;
+            }
+
+            message.lines.push(InvoiceLine.decode(reader, reader.uint32()));
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): Invoice {
+    return {
+      id: isSet(object.id) ? globalThis.String(object.id) : "",
+      number: isSet(object.number) ? globalThis.String(object.number) : "",
+      period: isSet(object.period) ? globalThis.String(object.period) : "",
+      issuedAt: isSet(object.issuedAt)
+        ? globalThis.String(object.issuedAt)
+        : isSet(object.issued_at)
+        ? globalThis.String(object.issued_at)
+        : "",
+      seller: isSet(object.seller) ? InvoiceParty.fromJSON(object.seller) : undefined,
+      buyer: isSet(object.buyer) ? InvoiceParty.fromJSON(object.buyer) : undefined,
+      lines: globalThis.Array.isArray(object?.lines) ? object.lines.map((e: any) => InvoiceLine.fromJSON(e)) : [],
+    };
+  },
+
+  toJSON(message: Invoice): unknown {
+    const obj: any = {};
+    if (message.id !== "") {
+      obj.id = message.id;
+    }
+    if (message.number !== "") {
+      obj.number = message.number;
+    }
+    if (message.period !== "") {
+      obj.period = message.period;
+    }
+    if (message.issuedAt !== "") {
+      obj.issuedAt = message.issuedAt;
+    }
+    if (message.seller !== undefined) {
+      obj.seller = InvoiceParty.toJSON(message.seller);
+    }
+    if (message.buyer !== undefined) {
+      obj.buyer = InvoiceParty.toJSON(message.buyer);
+    }
+    if (message.lines?.length) {
+      obj.lines = message.lines.map((e) => InvoiceLine.toJSON(e));
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<Invoice>, I>>(base?: I): Invoice {
+    return Invoice.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<Invoice>, I>>(object: I): Invoice {
+    const message = createBaseInvoice();
+    message.id = object.id ?? "";
+    message.number = object.number ?? "";
+    message.period = object.period ?? "";
+    message.issuedAt = object.issuedAt ?? "";
+    message.seller = (object.seller !== undefined && object.seller !== null)
+      ? InvoiceParty.fromPartial(object.seller)
+      : undefined;
+    message.buyer = (object.buyer !== undefined && object.buyer !== null)
+      ? InvoiceParty.fromPartial(object.buyer)
+      : undefined;
+    message.lines = object.lines?.map((e) => InvoiceLine.fromPartial(e)) || [];
+    return message;
+  },
+};
+
+function createBaseListInvoicesResponse(): ListInvoicesResponse {
+  return { invoices: [] };
+}
+
+export const ListInvoicesResponse: MessageFns<ListInvoicesResponse> = {
+  encode(message: ListInvoicesResponse, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    for (const v of message.invoices) {
+      Invoice.encode(v!, writer.uint32(10).fork()).join();
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): ListInvoicesResponse {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseListInvoicesResponse();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.invoices.push(Invoice.decode(reader, reader.uint32()));
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): ListInvoicesResponse {
+    return {
+      invoices: globalThis.Array.isArray(object?.invoices) ? object.invoices.map((e: any) => Invoice.fromJSON(e)) : [],
+    };
+  },
+
+  toJSON(message: ListInvoicesResponse): unknown {
+    const obj: any = {};
+    if (message.invoices?.length) {
+      obj.invoices = message.invoices.map((e) => Invoice.toJSON(e));
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<ListInvoicesResponse>, I>>(base?: I): ListInvoicesResponse {
+    return ListInvoicesResponse.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<ListInvoicesResponse>, I>>(object: I): ListInvoicesResponse {
+    const message = createBaseListInvoicesResponse();
+    message.invoices = object.invoices?.map((e) => Invoice.fromPartial(e)) || [];
     return message;
   },
 };
@@ -1855,6 +2571,7 @@ function createBasePaymentSummary(): PaymentSummary {
     feeAmount: 0,
     settlementStatus: "",
     payerCountry: "",
+    taxAmount: 0,
   };
 }
 
@@ -1910,6 +2627,9 @@ export const PaymentSummary: MessageFns<PaymentSummary> = {
     }
     if (message.payerCountry !== "") {
       writer.uint32(138).string(message.payerCountry);
+    }
+    if (message.taxAmount !== 0) {
+      writer.uint32(144).int64(message.taxAmount);
     }
     return writer;
   },
@@ -2063,6 +2783,14 @@ export const PaymentSummary: MessageFns<PaymentSummary> = {
             message.payerCountry = reader.string();
             continue;
           }
+          case 18: {
+            if (tag !== 144) {
+              break;
+            }
+
+            message.taxAmount = longToNumber(reader.int64());
+            continue;
+          }
         }
         if ((tag & 7) === 4 || tag === 0) {
           break;
@@ -2150,6 +2878,11 @@ export const PaymentSummary: MessageFns<PaymentSummary> = {
         : isSet(object.payer_country)
         ? globalThis.String(object.payer_country)
         : "",
+      taxAmount: isSet(object.taxAmount)
+        ? globalThis.Number(object.taxAmount)
+        : isSet(object.tax_amount)
+        ? globalThis.Number(object.tax_amount)
+        : 0,
     };
   },
 
@@ -2206,6 +2939,9 @@ export const PaymentSummary: MessageFns<PaymentSummary> = {
     if (message.payerCountry !== "") {
       obj.payerCountry = message.payerCountry;
     }
+    if (message.taxAmount !== 0) {
+      obj.taxAmount = Math.round(message.taxAmount);
+    }
     return obj;
   },
 
@@ -2231,6 +2967,7 @@ export const PaymentSummary: MessageFns<PaymentSummary> = {
     message.feeAmount = object.feeAmount ?? 0;
     message.settlementStatus = object.settlementStatus ?? "";
     message.payerCountry = object.payerCountry ?? "";
+    message.taxAmount = object.taxAmount ?? 0;
     return message;
   },
 };
@@ -2246,6 +2983,7 @@ function createBasePaymentLegSummary(): PaymentLegSummary {
     costCurrency: "",
     startedAt: "",
     completedAt: "",
+    expectedAt: "",
   };
 }
 
@@ -2277,6 +3015,9 @@ export const PaymentLegSummary: MessageFns<PaymentLegSummary> = {
     }
     if (message.completedAt !== "") {
       writer.uint32(74).string(message.completedAt);
+    }
+    if (message.expectedAt !== "") {
+      writer.uint32(82).string(message.expectedAt);
     }
     return writer;
   },
@@ -2366,6 +3107,14 @@ export const PaymentLegSummary: MessageFns<PaymentLegSummary> = {
             message.completedAt = reader.string();
             continue;
           }
+          case 10: {
+            if (tag !== 82) {
+              break;
+            }
+
+            message.expectedAt = reader.string();
+            continue;
+          }
         }
         if ((tag & 7) === 4 || tag === 0) {
           break;
@@ -2409,6 +3158,11 @@ export const PaymentLegSummary: MessageFns<PaymentLegSummary> = {
         : isSet(object.completed_at)
         ? globalThis.String(object.completed_at)
         : "",
+      expectedAt: isSet(object.expectedAt)
+        ? globalThis.String(object.expectedAt)
+        : isSet(object.expected_at)
+        ? globalThis.String(object.expected_at)
+        : "",
     };
   },
 
@@ -2441,6 +3195,9 @@ export const PaymentLegSummary: MessageFns<PaymentLegSummary> = {
     if (message.completedAt !== "") {
       obj.completedAt = message.completedAt;
     }
+    if (message.expectedAt !== "") {
+      obj.expectedAt = message.expectedAt;
+    }
     return obj;
   },
 
@@ -2458,6 +3215,7 @@ export const PaymentLegSummary: MessageFns<PaymentLegSummary> = {
     message.costCurrency = object.costCurrency ?? "";
     message.startedAt = object.startedAt ?? "";
     message.completedAt = object.completedAt ?? "";
+    message.expectedAt = object.expectedAt ?? "";
     return message;
   },
 };
@@ -3575,6 +4333,17 @@ export const PaymentReadServiceService = {
       Buffer.from(GetCorridorPaymentsResponse.encode(value).finish()),
     responseDeserialize: (value: Buffer): GetCorridorPaymentsResponse => GetCorridorPaymentsResponse.decode(value),
   },
+  /** The merchant's monthly invoices for our fees, newest first. */
+  listInvoices: {
+    path: "/payment_read.PaymentReadService/ListInvoices" as const,
+    requestStream: false as const,
+    responseStream: false as const,
+    requestSerialize: (value: ListInvoicesRequest): Buffer => Buffer.from(ListInvoicesRequest.encode(value).finish()),
+    requestDeserialize: (value: Buffer): ListInvoicesRequest => ListInvoicesRequest.decode(value),
+    responseSerialize: (value: ListInvoicesResponse): Buffer =>
+      Buffer.from(ListInvoicesResponse.encode(value).finish()),
+    responseDeserialize: (value: Buffer): ListInvoicesResponse => ListInvoicesResponse.decode(value),
+  },
 } as const;
 
 export interface PaymentReadServiceServer extends UntypedServiceImplementation {
@@ -3588,6 +4357,8 @@ export interface PaymentReadServiceServer extends UntypedServiceImplementation {
    * Platform-wide: super admins only.
    */
   getCorridorPayments: handleUnaryCall<GetCorridorPaymentsRequest, GetCorridorPaymentsResponse>;
+  /** The merchant's monthly invoices for our fees, newest first. */
+  listInvoices: handleUnaryCall<ListInvoicesRequest, ListInvoicesResponse>;
 }
 
 export interface PaymentReadServiceClient extends Client {
@@ -3684,6 +4455,22 @@ export interface PaymentReadServiceClient extends Client {
     metadata: Metadata,
     options: Partial<CallOptions>,
     callback: (error: ServiceError | null, response: GetCorridorPaymentsResponse) => void,
+  ): ClientUnaryCall;
+  /** The merchant's monthly invoices for our fees, newest first. */
+  listInvoices(
+    request: ListInvoicesRequest,
+    callback: (error: ServiceError | null, response: ListInvoicesResponse) => void,
+  ): ClientUnaryCall;
+  listInvoices(
+    request: ListInvoicesRequest,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: ListInvoicesResponse) => void,
+  ): ClientUnaryCall;
+  listInvoices(
+    request: ListInvoicesRequest,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: ListInvoicesResponse) => void,
   ): ClientUnaryCall;
 }
 

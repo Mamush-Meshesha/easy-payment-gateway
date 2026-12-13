@@ -265,6 +265,8 @@ export interface SettlementInstruction {
   bankReason: string | null;
   /** Why it could not be sent yet, e.g. a missing bank account. */
   sendProblem: string | null;
+  /** When the bank next takes it, while it waits for that. */
+  settleAt: string | null;
   reference: string | null;
   soldAmount: number | null;
   boughtAmount: number | null;
@@ -281,6 +283,9 @@ export interface SettlementAccount {
   name: string;
   bic: string;
   account: string;
+  /** When the bank takes instructions, HH:MM in the country's time. LIVE needs both. */
+  opensAt: string | null;
+  cutOff: string | null;
   updatedBy: string | null;
 }
 
@@ -305,40 +310,6 @@ export interface FxRates {
   outlierBandBps: number;
   /** Pairs no source gives are priced through this currency. */
   pivot: string | null;
-}
-
-export type ReconciliationJobStatus = 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'FAILED';
-
-/** A provider statement and the matching run over it. */
-export interface ReconciliationJob {
-  id: string;
-  status: ReconciliationJobStatus;
-  totalRecords: number;
-  matchedRecords: number;
-  exceptionRecords: number;
-  createdAt: string;
-  updatedAt: string;
-  fileName: string;
-  providerId: string;
-  uploadedAt: string;
-}
-
-/** A statement line that did not match the ledger, or a ledger entry missing from the statement. */
-export interface ReconciliationException {
-  id: string;
-  jobId: string;
-  providerTransactionId: string;
-  internalPaymentId: string | null;
-  exceptionType: string;
-  /** Minor units. */
-  providerAmount: number | null;
-  providerCurrency: string | null;
-  /** Minor units. */
-  ledgerAmount: number | null;
-  ledgerCurrency: string | null;
-  status: 'UNRESOLVED' | 'RESOLVED';
-  createdAt: string;
-  resolution: { resolvedBy: string; reason: string; reference: string; at: string } | null;
 }
 
 /** What the current route costs and takes, per corridor and amount band. */
@@ -372,9 +343,13 @@ export interface KpiSample {
   paidOut: number;
   /** Payments whose all-in cost was measured exactly. */
   costKnown: number;
+  /** Of those, payments whose cost is what the partners charged, not what was expected. */
+  costActual: number;
   settlementSeconds: KpiSpread | null;
   /** All-in cost in parts per million of the amount. */
   costPpm: KpiSpread | null;
+  /** Expected margin in minor units of the payer's currency, before the partners' shares. */
+  margin: { payments: number; total: number; ppm: number } | null;
 }
 
 export interface CorridorKpis {
@@ -420,9 +395,66 @@ export interface Price {
   fixedFee: number;
   updatedAt: string;
   updatedBy: string | null;
+  /** null = every payment in the currency. */
+  corridorId: string | null;
+  /** The least and the highest fee; null = none. */
+  minFee: number | null;
+  maxFee: number | null;
+  /** Payments are taken at this price even when they cost more than they earn. */
+  allowBelowCost: boolean;
 }
 
-export type PriceInput = Pick<Price, 'currency' | 'minVolume' | 'rateBps' | 'fixedFee'> & {
+/** The part of a price that can change. */
+export type PriceCharges = Pick<Price, 'rateBps' | 'fixedFee' | 'allowBelowCost'> & { minFee: number; maxFee: number };
+
+/** What a partner charges for one part of a payment. */
+export interface PartnerCost {
+  leg: 'COLLECTION' | 'SETTLEMENT' | 'PAYOUT';
+  partner: string;
+  currency: string;
+  rateBps: number;
+  fixedFee: number;
+  messageFee: number;
+  paymentsPerMessage: number;
+}
+
+/** Who gets which part of a corridor's fees. */
+export interface RevenueShare {
+  corridorId: string | null;
+  lines: { party: string; bps: number }[];
+}
+
+export interface FeeTax {
+  country: string;
+  name: string;
+  rateBps: number;
+}
+
+export interface PricingValues {
+  COST: PartnerCost;
+  SHARE: RevenueShare;
+  TAX: FeeTax;
+}
+
+export interface PricingSetting<T = unknown> {
+  id: number;
+  value: T;
+  removed: boolean;
+  changedAt: string;
+  actorId: string;
+  reason: string;
+}
+
+/** What the platform owes a partner or a tax office. */
+export interface Payable {
+  kind: 'SHARE' | 'TAX';
+  holder: string;
+  currency: string;
+  balance: number;
+}
+
+export type PriceInput = Pick<Price, 'currency' | 'minVolume'> & PriceCharges & {
+  corridorId: string;
   merchantId: string;
   paymentMethod: string;
   reason: string;
@@ -462,6 +494,10 @@ export interface Country {
   licenceRoute: string;
   licensee: string;
   dataResidency: string;
+  /** The days banks work: MON, TUE, … */
+  businessDays: string[];
+  /** Days on which banks are closed, by date (YYYY-MM-DD). */
+  holidays: { date: string; name: string }[];
   /** Sent back on update, so an out-of-date form is refused. */
   version: number;
   updatedBy: string | null;
@@ -478,6 +514,61 @@ export interface CountryChange {
   actorId: string;
   reason: string;
   changedAt: string;
+}
+
+/** The answer to a change that may need a second administrator: with an approvalId, it waits for one. */
+export type MaybeApproval = { approvalId?: string } | null;
+
+export interface Approval {
+  id: string;
+  kind: 'FX_TRADE' | 'POSITION_LIMIT' | 'FX_RATE' | 'PAYABLE_PAYMENT' | 'RETURN_PAID';
+  environment: 'TEST' | 'LIVE' | null;
+  /** The request as the service gets it (snake_case, amounts as text in minor units). */
+  payload: Record<string, string>;
+  status: 'PENDING' | 'APPLYING' | 'APPROVED' | 'REJECTED' | 'FAILED';
+  requestedBy: string;
+  requestedAt: string;
+  expiresAt: string;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  note: string | null;
+}
+
+export const CAPABILITIES = ['COLLECT', 'PAYOUT', 'REFUND', 'QUERY', 'NAME_CHECK'] as const;
+
+/** A partner connection that can serve a scheme. */
+export interface SchemeRail {
+  rail: string;
+  capabilities: string[];
+  enabled: boolean;
+  /** Set by the conformance run only; LIVE needs it. */
+  certifiedAt: string | null;
+}
+
+/** A way to pay in one country, e.g. M-Pesa in Kenya. Limits in minor units; 0 = none. */
+export interface Scheme {
+  code: string;
+  currency: string;
+  country: string;
+  type: string;
+  name: string;
+  capabilities: string[];
+  minAmount: number;
+  maxAmount: number;
+  cutOff: string | null;
+  disputeResponseDays: number;
+  enabled: boolean;
+  /** Best first. */
+  rails: SchemeRail[];
+  version: number;
+  updatedBy: string | null;
+  updatedAt: string;
+}
+
+export interface CertifyResult {
+  certified: boolean;
+  summary: string;
+  checks: { name: string; capability: string; outcome: string; recorded: boolean; detail: string | null }[];
 }
 
 export const adminApi = baseApi.injectEndpoints({
@@ -571,13 +662,13 @@ export const adminApi = baseApi.injectEndpoints({
       transformResponse: (r: { data: FxPosition[] }) => r.data,
       providesTags: ['FxPosition'],
     }),
-    setPositionLimit: builder.mutation<void, { environment: string; currency: string; limit: number }>({
+    setPositionLimit: builder.mutation<MaybeApproval, { environment: string; currency: string; limit: number }>({
       query: ({ environment, currency, limit }) => ({ url: `/admin/fx/positions/${environment}/${currency}/limit`, method: 'PUT', body: { limit } }),
-      invalidatesTags: ['FxPosition'],
+      invalidatesTags: ['FxPosition', 'Approval'],
     }),
-    recordFxTrade: builder.mutation<void, FxTrade>({
+    recordFxTrade: builder.mutation<MaybeApproval, FxTrade>({
       query: (body) => ({ url: '/admin/fx/trades', method: 'POST', body }),
-      invalidatesTags: ['FxPosition'],
+      invalidatesTags: ['FxPosition', 'Approval'],
     }),
     setCorridorSpread: builder.mutation<CorridorSpread, { corridorId: string; spreadBps: number; minMargin: number; maxMargin: number }>({
       query: ({ corridorId, ...body }) => ({ url: `/admin/corridors/${corridorId}/fx-spread`, method: 'PUT', body }),
@@ -587,43 +678,13 @@ export const adminApi = baseApi.injectEndpoints({
       query: ({ source, target, name }) => ({ url: `/admin/fx/rates/${source}/${target}/sources/${encodeURIComponent(name)}`, method: 'DELETE' }),
       invalidatesTags: ['FxRate'],
     }),
-    setFxRate: builder.mutation<void, { source: string; target: string; rate: string; from: string }>({
+    setFxRate: builder.mutation<MaybeApproval, { source: string; target: string; rate: string; from: string }>({
       query: ({ source, target, rate, from }) => ({
         url: `/admin/fx/rates/${encodeURIComponent(source)}/${encodeURIComponent(target)}`,
         method: 'PUT',
         body: { rate, source: from },
       }),
-      invalidatesTags: ['FxRate'],
-    }),
-    getReconciliationJobs: builder.query<ReconciliationJob[], { limit: number; offset: number }>({
-      query: (params) => ({ url: '/admin/reconciliation/jobs', params }),
-      transformResponse: (r: { data: ReconciliationJob[] }) => r.data,
-      providesTags: ['Reconciliation'],
-    }),
-    getReconciliationJob: builder.query<ReconciliationJob, string>({
-      query: (id) => `/admin/reconciliation/jobs/${encodeURIComponent(id)}`,
-      providesTags: ['Reconciliation'],
-    }),
-    getReconciliationExceptions: builder.query<
-      ReconciliationException[],
-      { jobId: string; status?: ReconciliationException['status'] | undefined; limit: number; offset: number }
-    >({
-      query: ({ jobId, ...params }) => ({ url: `/admin/reconciliation/jobs/${encodeURIComponent(jobId)}/exceptions`, params }),
-      transformResponse: (r: { data: ReconciliationException[] }) => r.data,
-      providesTags: ['Reconciliation'],
-    }),
-    uploadStatement: builder.mutation<{ job_id: string }, { providerId: string; file: File }>({
-      query: ({ providerId, file }) => {
-        const body = new FormData();
-        body.append('provider_id', providerId);
-        body.append('file', file);
-        return { url: '/admin/reconciliation/statements', method: 'POST', body };
-      },
-      invalidatesTags: ['Reconciliation'],
-    }),
-    resolveReconciliationException: builder.mutation<void, { id: string; reason: string; reference: string }>({
-      query: ({ id, ...body }) => ({ url: `/admin/reconciliation/exceptions/${encodeURIComponent(id)}/resolve`, method: 'POST', body }),
-      invalidatesTags: ['Reconciliation'],
+      invalidatesTags: ['FxRate', 'Approval'],
     }),
     getCorridorKpis: builder.query<CorridorKpis, { from: string; to: string }>({
       query: (params) => ({ url: '/admin/kpis/corridors', params }),
@@ -678,13 +739,57 @@ export const adminApi = baseApi.injectEndpoints({
       query: (body) => ({ url: '/admin/prices', method: 'POST', body }),
       invalidatesTags: ['Price'],
     }),
-    updatePrice: builder.mutation<Price, { id: string; rateBps: number; fixedFee: number; reason: string }>({
+    updatePrice: builder.mutation<Price, PriceCharges & { id: string; reason: string }>({
       query: ({ id, ...body }) => ({ url: `/admin/prices/${encodeURIComponent(id)}`, method: 'PUT', body }),
       invalidatesTags: ['Price'],
     }),
     deletePrice: builder.mutation<void, { id: string; reason: string }>({
       query: ({ id, ...body }) => ({ url: `/admin/prices/${encodeURIComponent(id)}`, method: 'DELETE', body }),
       invalidatesTags: ['Price'],
+    }),
+    getPricingSettings: builder.query<PricingSetting[], { kind: keyof PricingValues; history?: boolean }>({
+      query: (params) => ({ url: '/admin/pricing/settings', params }),
+      transformResponse: (r: { data: PricingSetting[] }) => r.data,
+      providesTags: ['PricingSetting'],
+    }),
+    savePricingSetting: builder.mutation<PricingSetting, { kind: keyof PricingValues; value: unknown; removed?: boolean; reason: string }>({
+      query: (body) => ({ url: '/admin/pricing/settings', method: 'PUT', body }),
+      invalidatesTags: ['PricingSetting'],
+    }),
+    getPayables: builder.query<Payable[], string>({
+      query: (environment) => ({ url: '/admin/payables', params: { environment } }),
+      transformResponse: (r: { data: Payable[] }) => r.data,
+      providesTags: ['Payable'],
+    }),
+    payPayable: builder.mutation<MaybeApproval, Omit<Payable, 'balance'> & { id: string; environment: string; amount: number; bankReference: string }>({
+      query: (body) => ({ url: '/admin/payables/payments', method: 'POST', body }),
+      invalidatesTags: ['Payable', 'Approval'],
+    }),
+    getApprovals: builder.query<{ waiting: Approval[]; decided: Approval[] }, void>({
+      query: () => '/admin/approvals',
+      providesTags: ['Approval'],
+    }),
+    decideApproval: builder.mutation<Approval, { id: string; approve: boolean; note?: string }>({
+      query: ({ id, ...body }) => ({ url: `/admin/approvals/${encodeURIComponent(id)}/decision`, method: 'POST', body }),
+      // It may have changed any of these.
+      invalidatesTags: ['Approval', 'FxPosition', 'FxRate', 'Payable', 'Payment'],
+    }),
+    resolveReturn: builder.mutation<MaybeApproval, { paymentId: string; environment: string; action: 'RETRY' | 'PAID'; bankReference?: string }>({
+      query: ({ paymentId, ...body }) => ({ url: `/admin/returns/${encodeURIComponent(paymentId)}`, method: 'POST', body }),
+      invalidatesTags: ['Payment', 'Approval'],
+    }),
+    getSchemes: builder.query<Scheme[], void>({
+      query: () => '/admin/schemes',
+      transformResponse: (r: { data: Scheme[] }) => r.data,
+      providesTags: ['Scheme'],
+    }),
+    saveScheme: builder.mutation<Scheme, Omit<Scheme, 'updatedBy' | 'updatedAt'> & { reason: string }>({
+      query: ({ code, currency, ...body }) => ({ url: `/admin/schemes/${encodeURIComponent(code)}/${encodeURIComponent(currency)}`, method: 'PUT', body }),
+      invalidatesTags: ['Scheme'],
+    }),
+    certifyRail: builder.mutation<CertifyResult, { code: string; currency: string; rail: string; reason: string }>({
+      query: ({ code, currency, ...body }) => ({ url: `/admin/schemes/${encodeURIComponent(code)}/${encodeURIComponent(currency)}/certify`, method: 'POST', body }),
+      invalidatesTags: ['Scheme'],
     }),
     getKycReview: builder.query<AdminKycProfile, string>({
       query: (id) => `/admin/kyc/${encodeURIComponent(id)}`,
@@ -706,6 +811,12 @@ export const adminApi = baseApi.injectEndpoints({
 });
 
 export const {
+  useGetApprovalsQuery,
+  useDecideApprovalMutation,
+  useResolveReturnMutation,
+  useGetSchemesQuery,
+  useSaveSchemeMutation,
+  useCertifyRailMutation,
   useGetSystemHealthQuery,
   useGetMerchantCountQuery,
   useGetKycQueueQuery,
@@ -735,11 +846,6 @@ export const {
   useGetCorridorKpisQuery,
   useSaveKpiBaselineMutation,
   useDeleteKpiBaselineMutation,
-  useGetReconciliationJobsQuery,
-  useGetReconciliationJobQuery,
-  useGetReconciliationExceptionsQuery,
-  useUploadStatementMutation,
-  useResolveReconciliationExceptionMutation,
   useApproveKycMutation,
   useSetKycTierMutation,
   useRejectKycMutation,
@@ -754,4 +860,8 @@ export const {
   useCreatePriceMutation,
   useUpdatePriceMutation,
   useDeletePriceMutation,
+  useGetPricingSettingsQuery,
+  useSavePricingSettingMutation,
+  useGetPayablesQuery,
+  usePayPayableMutation,
 } = adminApi;

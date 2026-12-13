@@ -7,14 +7,14 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { describeError } from '@/lib/errors';
 import { roleLabel } from '@/lib/permissions';
-import { useInviteMemberMutation, type AssignableRole, type CreatedInvitation } from '@/services/api/teamApi';
+import { useInviteMemberMutation, type CreatedInvitation, type TeamRole } from '@/services/api/teamApi';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 interface Props {
   merchantId: string;
   /** The roles the current user may hand out. */
-  roles: readonly AssignableRole[];
+  roles: readonly TeamRole[];
   roleHelp: Record<string, string>;
   onClose: () => void;
   onCreated: (created: CreatedInvitation) => void;
@@ -23,7 +23,7 @@ interface Props {
 export function InviteDialog({ merchantId, roles, roleHelp, onClose, onCreated }: Props) {
   const [email, setEmail] = useState('');
   // Least access by default: the last role offered is the narrowest.
-  const [role, setRole] = useState<AssignableRole>(roles[roles.length - 1]);
+  const [role, setRole] = useState<TeamRole>(roles[roles.length - 1]);
   const [invite, { isLoading }] = useInviteMemberMutation();
   const valid = EMAIL.test(email.trim());
 
@@ -51,7 +51,7 @@ export function InviteDialog({ merchantId, roles, roleHelp, onClose, onCreated }
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="invite-role">Role</Label>
-            <Select value={role} onValueChange={(v) => v && setRole(v as AssignableRole)}>
+            <Select value={role} onValueChange={(v) => v && setRole(v as TeamRole)}>
               <SelectTrigger id="invite-role" className="w-full">
                 <SelectValue>{roleLabel(role)}</SelectValue>
               </SelectTrigger>

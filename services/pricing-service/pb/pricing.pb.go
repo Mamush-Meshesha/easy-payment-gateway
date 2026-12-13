@@ -21,27 +21,942 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// One row of the price list. merchant_id "" = platform default for the
-// currency; payment_method "" = every method; min_volume = volume tier
-// (rolling volume in minor units at which the row starts to apply).
-type Price struct {
+// What a partner charges us for one part of a payment, in its currency:
+// amount × rate + fixed_fee + message_fee / payments_per_message.
+type Cost struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	Leg                string                 `protobuf:"bytes,1,opt,name=leg,proto3" json:"leg,omitempty"`         // COLLECTION | SETTLEMENT | PAYOUT
+	Partner            string                 `protobuf:"bytes,2,opt,name=partner,proto3" json:"partner,omitempty"` // provider code, or the settlement route (PAPSS, BANK)
+	Currency           string                 `protobuf:"bytes,3,opt,name=currency,proto3" json:"currency,omitempty"`
+	RateBps            int64                  `protobuf:"varint,4,opt,name=rate_bps,json=rateBps,proto3" json:"rate_bps,omitempty"`
+	FixedFee           int64                  `protobuf:"varint,5,opt,name=fixed_fee,json=fixedFee,proto3" json:"fixed_fee,omitempty"`
+	MessageFee         int64                  `protobuf:"varint,6,opt,name=message_fee,json=messageFee,proto3" json:"message_fee,omitempty"`                           // of one message to the partner
+	PaymentsPerMessage int64                  `protobuf:"varint,7,opt,name=payments_per_message,json=paymentsPerMessage,proto3" json:"payments_per_message,omitempty"` // how many payments usually share it; at least 1
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *Cost) Reset() {
+	*x = Cost{}
+	mi := &file_pricing_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Cost) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Cost) ProtoMessage() {}
+
+func (x *Cost) ProtoReflect() protoreflect.Message {
+	mi := &file_pricing_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Cost.ProtoReflect.Descriptor instead.
+func (*Cost) Descriptor() ([]byte, []int) {
+	return file_pricing_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *Cost) GetLeg() string {
+	if x != nil {
+		return x.Leg
+	}
+	return ""
+}
+
+func (x *Cost) GetPartner() string {
+	if x != nil {
+		return x.Partner
+	}
+	return ""
+}
+
+func (x *Cost) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *Cost) GetRateBps() int64 {
+	if x != nil {
+		return x.RateBps
+	}
+	return 0
+}
+
+func (x *Cost) GetFixedFee() int64 {
+	if x != nil {
+		return x.FixedFee
+	}
+	return 0
+}
+
+func (x *Cost) GetMessageFee() int64 {
+	if x != nil {
+		return x.MessageFee
+	}
+	return 0
+}
+
+func (x *Cost) GetPaymentsPerMessage() int64 {
+	if x != nil {
+		return x.PaymentsPerMessage
+	}
+	return 0
+}
+
+// Who gets which part of the fees of a corridor; the platform keeps the rest.
+type RevenueShare struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	MerchantId    string                 `protobuf:"bytes,2,opt,name=merchant_id,json=merchantId,proto3" json:"merchant_id,omitempty"`
-	Currency      string                 `protobuf:"bytes,3,opt,name=currency,proto3" json:"currency,omitempty"`
-	PaymentMethod string                 `protobuf:"bytes,4,opt,name=payment_method,json=paymentMethod,proto3" json:"payment_method,omitempty"`
-	MinVolume     int64                  `protobuf:"varint,5,opt,name=min_volume,json=minVolume,proto3" json:"min_volume,omitempty"`
-	RateBps       int64                  `protobuf:"varint,6,opt,name=rate_bps,json=rateBps,proto3" json:"rate_bps,omitempty"`       // 1 bp = 0.01%
-	FixedFee      int64                  `protobuf:"varint,7,opt,name=fixed_fee,json=fixedFee,proto3" json:"fixed_fee,omitempty"`    // minor units of currency
-	UpdatedAt     int64                  `protobuf:"varint,8,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"` // unix ms
-	UpdatedBy     string                 `protobuf:"bytes,9,opt,name=updated_by,json=updatedBy,proto3" json:"updated_by,omitempty"`
+	CorridorId    string                 `protobuf:"bytes,1,opt,name=corridor_id,json=corridorId,proto3" json:"corridor_id,omitempty"` // "" = every corridor without its own
+	Lines         []*ShareLine           `protobuf:"bytes,2,rep,name=lines,proto3" json:"lines,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
+func (x *RevenueShare) Reset() {
+	*x = RevenueShare{}
+	mi := &file_pricing_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RevenueShare) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RevenueShare) ProtoMessage() {}
+
+func (x *RevenueShare) ProtoReflect() protoreflect.Message {
+	mi := &file_pricing_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RevenueShare.ProtoReflect.Descriptor instead.
+func (*RevenueShare) Descriptor() ([]byte, []int) {
+	return file_pricing_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *RevenueShare) GetCorridorId() string {
+	if x != nil {
+		return x.CorridorId
+	}
+	return ""
+}
+
+func (x *RevenueShare) GetLines() []*ShareLine {
+	if x != nil {
+		return x.Lines
+	}
+	return nil
+}
+
+type ShareLine struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Party         string                 `protobuf:"bytes,1,opt,name=party,proto3" json:"party,omitempty"` // e.g. ET, LICENSEE
+	Bps           int64                  `protobuf:"varint,2,opt,name=bps,proto3" json:"bps,omitempty"`    // of the fee, without tax
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ShareLine) Reset() {
+	*x = ShareLine{}
+	mi := &file_pricing_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ShareLine) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ShareLine) ProtoMessage() {}
+
+func (x *ShareLine) ProtoReflect() protoreflect.Message {
+	mi := &file_pricing_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ShareLine.ProtoReflect.Descriptor instead.
+func (*ShareLine) Descriptor() ([]byte, []int) {
+	return file_pricing_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *ShareLine) GetParty() string {
+	if x != nil {
+		return x.Party
+	}
+	return ""
+}
+
+func (x *ShareLine) GetBps() int64 {
+	if x != nil {
+		return x.Bps
+	}
+	return 0
+}
+
+// A tax on our fees for merchants of a country, added on top of the fee.
+type Tax struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Country       string                 `protobuf:"bytes,1,opt,name=country,proto3" json:"country,omitempty"` // ISO 3166-1 alpha-2
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`       // e.g. VAT
+	RateBps       int64                  `protobuf:"varint,3,opt,name=rate_bps,json=rateBps,proto3" json:"rate_bps,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Tax) Reset() {
+	*x = Tax{}
+	mi := &file_pricing_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Tax) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Tax) ProtoMessage() {}
+
+func (x *Tax) ProtoReflect() protoreflect.Message {
+	mi := &file_pricing_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Tax.ProtoReflect.Descriptor instead.
+func (*Tax) Descriptor() ([]byte, []int) {
+	return file_pricing_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *Tax) GetCountry() string {
+	if x != nil {
+		return x.Country
+	}
+	return ""
+}
+
+func (x *Tax) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *Tax) GetRateBps() int64 {
+	if x != nil {
+		return x.RateBps
+	}
+	return 0
+}
+
+type Setting struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Value:
+	//
+	//	*Setting_Cost
+	//	*Setting_Share
+	//	*Setting_Tax
+	Value         isSetting_Value `protobuf_oneof:"value"`
+	Removed       bool            `protobuf:"varint,4,opt,name=removed,proto3" json:"removed,omitempty"`                      // this version ended the setting
+	ChangedAt     int64           `protobuf:"varint,5,opt,name=changed_at,json=changedAt,proto3" json:"changed_at,omitempty"` // unix ms
+	ActorId       string          `protobuf:"bytes,6,opt,name=actor_id,json=actorId,proto3" json:"actor_id,omitempty"`
+	Reason        string          `protobuf:"bytes,7,opt,name=reason,proto3" json:"reason,omitempty"`
+	Id            int64           `protobuf:"varint,8,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Setting) Reset() {
+	*x = Setting{}
+	mi := &file_pricing_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Setting) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Setting) ProtoMessage() {}
+
+func (x *Setting) ProtoReflect() protoreflect.Message {
+	mi := &file_pricing_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Setting.ProtoReflect.Descriptor instead.
+func (*Setting) Descriptor() ([]byte, []int) {
+	return file_pricing_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *Setting) GetValue() isSetting_Value {
+	if x != nil {
+		return x.Value
+	}
+	return nil
+}
+
+func (x *Setting) GetCost() *Cost {
+	if x != nil {
+		if x, ok := x.Value.(*Setting_Cost); ok {
+			return x.Cost
+		}
+	}
+	return nil
+}
+
+func (x *Setting) GetShare() *RevenueShare {
+	if x != nil {
+		if x, ok := x.Value.(*Setting_Share); ok {
+			return x.Share
+		}
+	}
+	return nil
+}
+
+func (x *Setting) GetTax() *Tax {
+	if x != nil {
+		if x, ok := x.Value.(*Setting_Tax); ok {
+			return x.Tax
+		}
+	}
+	return nil
+}
+
+func (x *Setting) GetRemoved() bool {
+	if x != nil {
+		return x.Removed
+	}
+	return false
+}
+
+func (x *Setting) GetChangedAt() int64 {
+	if x != nil {
+		return x.ChangedAt
+	}
+	return 0
+}
+
+func (x *Setting) GetActorId() string {
+	if x != nil {
+		return x.ActorId
+	}
+	return ""
+}
+
+func (x *Setting) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *Setting) GetId() int64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+type isSetting_Value interface {
+	isSetting_Value()
+}
+
+type Setting_Cost struct {
+	Cost *Cost `protobuf:"bytes,1,opt,name=cost,proto3,oneof"`
+}
+
+type Setting_Share struct {
+	Share *RevenueShare `protobuf:"bytes,2,opt,name=share,proto3,oneof"`
+}
+
+type Setting_Tax struct {
+	Tax *Tax `protobuf:"bytes,3,opt,name=tax,proto3,oneof"`
+}
+
+func (*Setting_Cost) isSetting_Value() {}
+
+func (*Setting_Share) isSetting_Value() {}
+
+func (*Setting_Tax) isSetting_Value() {}
+
+type ListSettingsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Kind          string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`        // COST | SHARE | TAX
+	History       bool                   `protobuf:"varint,2,opt,name=history,proto3" json:"history,omitempty"` // every version, newest first; else the ones in force
+	Limit         int32                  `protobuf:"varint,3,opt,name=limit,proto3" json:"limit,omitempty"`     // of the history; default 50, at most 200
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListSettingsRequest) Reset() {
+	*x = ListSettingsRequest{}
+	mi := &file_pricing_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListSettingsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListSettingsRequest) ProtoMessage() {}
+
+func (x *ListSettingsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_pricing_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListSettingsRequest.ProtoReflect.Descriptor instead.
+func (*ListSettingsRequest) Descriptor() ([]byte, []int) {
+	return file_pricing_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *ListSettingsRequest) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *ListSettingsRequest) GetHistory() bool {
+	if x != nil {
+		return x.History
+	}
+	return false
+}
+
+func (x *ListSettingsRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+type ListSettingsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Settings      []*Setting             `protobuf:"bytes,1,rep,name=settings,proto3" json:"settings,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListSettingsResponse) Reset() {
+	*x = ListSettingsResponse{}
+	mi := &file_pricing_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListSettingsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListSettingsResponse) ProtoMessage() {}
+
+func (x *ListSettingsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_pricing_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListSettingsResponse.ProtoReflect.Descriptor instead.
+func (*ListSettingsResponse) Descriptor() ([]byte, []int) {
+	return file_pricing_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *ListSettingsResponse) GetSettings() []*Setting {
+	if x != nil {
+		return x.Settings
+	}
+	return nil
+}
+
+// Sets value, or ends it when removed is set.
+type SaveSettingRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Setting       *Setting               `protobuf:"bytes,1,opt,name=setting,proto3" json:"setting,omitempty"` // value, removed, actor_id and reason
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SaveSettingRequest) Reset() {
+	*x = SaveSettingRequest{}
+	mi := &file_pricing_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SaveSettingRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SaveSettingRequest) ProtoMessage() {}
+
+func (x *SaveSettingRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_pricing_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SaveSettingRequest.ProtoReflect.Descriptor instead.
+func (*SaveSettingRequest) Descriptor() ([]byte, []int) {
+	return file_pricing_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *SaveSettingRequest) GetSetting() *Setting {
+	if x != nil {
+		return x.Setting
+	}
+	return nil
+}
+
+type CostItem struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Leg           string                 `protobuf:"bytes,1,opt,name=leg,proto3" json:"leg,omitempty"`
+	Partner       string                 `protobuf:"bytes,2,opt,name=partner,proto3" json:"partner,omitempty"` // "" = not known yet: the dearest partner of the leg and currency
+	Currency      string                 `protobuf:"bytes,3,opt,name=currency,proto3" json:"currency,omitempty"`
+	Amount        int64                  `protobuf:"varint,4,opt,name=amount,proto3" json:"amount,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CostItem) Reset() {
+	*x = CostItem{}
+	mi := &file_pricing_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CostItem) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CostItem) ProtoMessage() {}
+
+func (x *CostItem) ProtoReflect() protoreflect.Message {
+	mi := &file_pricing_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CostItem.ProtoReflect.Descriptor instead.
+func (*CostItem) Descriptor() ([]byte, []int) {
+	return file_pricing_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *CostItem) GetLeg() string {
+	if x != nil {
+		return x.Leg
+	}
+	return ""
+}
+
+func (x *CostItem) GetPartner() string {
+	if x != nil {
+		return x.Partner
+	}
+	return ""
+}
+
+func (x *CostItem) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *CostItem) GetAmount() int64 {
+	if x != nil {
+		return x.Amount
+	}
+	return 0
+}
+
+type EstimateCostsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Items         []*CostItem            `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EstimateCostsRequest) Reset() {
+	*x = EstimateCostsRequest{}
+	mi := &file_pricing_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EstimateCostsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EstimateCostsRequest) ProtoMessage() {}
+
+func (x *EstimateCostsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_pricing_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EstimateCostsRequest.ProtoReflect.Descriptor instead.
+func (*EstimateCostsRequest) Descriptor() ([]byte, []int) {
+	return file_pricing_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *EstimateCostsRequest) GetItems() []*CostItem {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
+type ItemCost struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Known         bool                   `protobuf:"varint,1,opt,name=known,proto3" json:"known,omitempty"` // false: no cost is set for the item
+	Amount        int64                  `protobuf:"varint,2,opt,name=amount,proto3" json:"amount,omitempty"`
+	Partner       string                 `protobuf:"bytes,3,opt,name=partner,proto3" json:"partner,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ItemCost) Reset() {
+	*x = ItemCost{}
+	mi := &file_pricing_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ItemCost) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ItemCost) ProtoMessage() {}
+
+func (x *ItemCost) ProtoReflect() protoreflect.Message {
+	mi := &file_pricing_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ItemCost.ProtoReflect.Descriptor instead.
+func (*ItemCost) Descriptor() ([]byte, []int) {
+	return file_pricing_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *ItemCost) GetKnown() bool {
+	if x != nil {
+		return x.Known
+	}
+	return false
+}
+
+func (x *ItemCost) GetAmount() int64 {
+	if x != nil {
+		return x.Amount
+	}
+	return 0
+}
+
+func (x *ItemCost) GetPartner() string {
+	if x != nil {
+		return x.Partner
+	}
+	return ""
+}
+
+type EstimateCostsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Costs         []*ItemCost            `protobuf:"bytes,1,rep,name=costs,proto3" json:"costs,omitempty"` // one per item, in order
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EstimateCostsResponse) Reset() {
+	*x = EstimateCostsResponse{}
+	mi := &file_pricing_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EstimateCostsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EstimateCostsResponse) ProtoMessage() {}
+
+func (x *EstimateCostsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_pricing_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EstimateCostsResponse.ProtoReflect.Descriptor instead.
+func (*EstimateCostsResponse) Descriptor() ([]byte, []int) {
+	return file_pricing_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *EstimateCostsResponse) GetCosts() []*ItemCost {
+	if x != nil {
+		return x.Costs
+	}
+	return nil
+}
+
+type SplitRevenueRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	CorridorId    string                 `protobuf:"bytes,1,opt,name=corridor_id,json=corridorId,proto3" json:"corridor_id,omitempty"`
+	Fee           int64                  `protobuf:"varint,2,opt,name=fee,proto3" json:"fee,omitempty"` // without tax
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SplitRevenueRequest) Reset() {
+	*x = SplitRevenueRequest{}
+	mi := &file_pricing_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SplitRevenueRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SplitRevenueRequest) ProtoMessage() {}
+
+func (x *SplitRevenueRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_pricing_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SplitRevenueRequest.ProtoReflect.Descriptor instead.
+func (*SplitRevenueRequest) Descriptor() ([]byte, []int) {
+	return file_pricing_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *SplitRevenueRequest) GetCorridorId() string {
+	if x != nil {
+		return x.CorridorId
+	}
+	return ""
+}
+
+func (x *SplitRevenueRequest) GetFee() int64 {
+	if x != nil {
+		return x.Fee
+	}
+	return 0
+}
+
+type PartyAmount struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Party         string                 `protobuf:"bytes,1,opt,name=party,proto3" json:"party,omitempty"`
+	Amount        int64                  `protobuf:"varint,2,opt,name=amount,proto3" json:"amount,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PartyAmount) Reset() {
+	*x = PartyAmount{}
+	mi := &file_pricing_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PartyAmount) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PartyAmount) ProtoMessage() {}
+
+func (x *PartyAmount) ProtoReflect() protoreflect.Message {
+	mi := &file_pricing_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PartyAmount.ProtoReflect.Descriptor instead.
+func (*PartyAmount) Descriptor() ([]byte, []int) {
+	return file_pricing_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *PartyAmount) GetParty() string {
+	if x != nil {
+		return x.Party
+	}
+	return ""
+}
+
+func (x *PartyAmount) GetAmount() int64 {
+	if x != nil {
+		return x.Amount
+	}
+	return 0
+}
+
+type SplitRevenueResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Parts         []*PartyAmount         `protobuf:"bytes,1,rep,name=parts,proto3" json:"parts,omitempty"` // without the platform's own part
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SplitRevenueResponse) Reset() {
+	*x = SplitRevenueResponse{}
+	mi := &file_pricing_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SplitRevenueResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SplitRevenueResponse) ProtoMessage() {}
+
+func (x *SplitRevenueResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_pricing_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SplitRevenueResponse.ProtoReflect.Descriptor instead.
+func (*SplitRevenueResponse) Descriptor() ([]byte, []int) {
+	return file_pricing_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *SplitRevenueResponse) GetParts() []*PartyAmount {
+	if x != nil {
+		return x.Parts
+	}
+	return nil
+}
+
+// One row of the price list. merchant_id "" = platform default for the
+// currency; payment_method "" = every method; min_volume = volume tier
+// (rolling volume in minor units at which the row starts to apply).
+type Price struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Id             string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	MerchantId     string                 `protobuf:"bytes,2,opt,name=merchant_id,json=merchantId,proto3" json:"merchant_id,omitempty"`
+	Currency       string                 `protobuf:"bytes,3,opt,name=currency,proto3" json:"currency,omitempty"`
+	PaymentMethod  string                 `protobuf:"bytes,4,opt,name=payment_method,json=paymentMethod,proto3" json:"payment_method,omitempty"`
+	MinVolume      int64                  `protobuf:"varint,5,opt,name=min_volume,json=minVolume,proto3" json:"min_volume,omitempty"`
+	RateBps        int64                  `protobuf:"varint,6,opt,name=rate_bps,json=rateBps,proto3" json:"rate_bps,omitempty"`       // 1 bp = 0.01%
+	FixedFee       int64                  `protobuf:"varint,7,opt,name=fixed_fee,json=fixedFee,proto3" json:"fixed_fee,omitempty"`    // minor units of currency
+	UpdatedAt      int64                  `protobuf:"varint,8,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"` // unix ms
+	UpdatedBy      string                 `protobuf:"bytes,9,opt,name=updated_by,json=updatedBy,proto3" json:"updated_by,omitempty"`
+	CorridorId     string                 `protobuf:"bytes,10,opt,name=corridor_id,json=corridorId,proto3" json:"corridor_id,omitempty"`                // "" = every payment in the currency
+	MinFee         int64                  `protobuf:"varint,11,opt,name=min_fee,json=minFee,proto3" json:"min_fee,omitempty"`                           // 0 = none
+	MaxFee         int64                  `protobuf:"varint,12,opt,name=max_fee,json=maxFee,proto3" json:"max_fee,omitempty"`                           // 0 = none
+	AllowBelowCost bool                   `protobuf:"varint,13,opt,name=allow_below_cost,json=allowBelowCost,proto3" json:"allow_below_cost,omitempty"` // sell at this price even when it costs us more
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
 func (x *Price) Reset() {
 	*x = Price{}
-	mi := &file_pricing_proto_msgTypes[0]
+	mi := &file_pricing_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -53,7 +968,7 @@ func (x *Price) String() string {
 func (*Price) ProtoMessage() {}
 
 func (x *Price) ProtoReflect() protoreflect.Message {
-	mi := &file_pricing_proto_msgTypes[0]
+	mi := &file_pricing_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -66,7 +981,7 @@ func (x *Price) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Price.ProtoReflect.Descriptor instead.
 func (*Price) Descriptor() ([]byte, []int) {
-	return file_pricing_proto_rawDescGZIP(), []int{0}
+	return file_pricing_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *Price) GetId() string {
@@ -132,6 +1047,34 @@ func (x *Price) GetUpdatedBy() string {
 	return ""
 }
 
+func (x *Price) GetCorridorId() string {
+	if x != nil {
+		return x.CorridorId
+	}
+	return ""
+}
+
+func (x *Price) GetMinFee() int64 {
+	if x != nil {
+		return x.MinFee
+	}
+	return 0
+}
+
+func (x *Price) GetMaxFee() int64 {
+	if x != nil {
+		return x.MaxFee
+	}
+	return 0
+}
+
+func (x *Price) GetAllowBelowCost() bool {
+	if x != nil {
+		return x.AllowBelowCost
+	}
+	return false
+}
+
 type ListPricesRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Currency      string                 `protobuf:"bytes,1,opt,name=currency,proto3" json:"currency,omitempty"`                       // "" = all
@@ -142,7 +1085,7 @@ type ListPricesRequest struct {
 
 func (x *ListPricesRequest) Reset() {
 	*x = ListPricesRequest{}
-	mi := &file_pricing_proto_msgTypes[1]
+	mi := &file_pricing_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -154,7 +1097,7 @@ func (x *ListPricesRequest) String() string {
 func (*ListPricesRequest) ProtoMessage() {}
 
 func (x *ListPricesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pricing_proto_msgTypes[1]
+	mi := &file_pricing_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -167,7 +1110,7 @@ func (x *ListPricesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPricesRequest.ProtoReflect.Descriptor instead.
 func (*ListPricesRequest) Descriptor() ([]byte, []int) {
-	return file_pricing_proto_rawDescGZIP(), []int{1}
+	return file_pricing_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ListPricesRequest) GetCurrency() string {
@@ -193,7 +1136,7 @@ type ListPricesResponse struct {
 
 func (x *ListPricesResponse) Reset() {
 	*x = ListPricesResponse{}
-	mi := &file_pricing_proto_msgTypes[2]
+	mi := &file_pricing_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -205,7 +1148,7 @@ func (x *ListPricesResponse) String() string {
 func (*ListPricesResponse) ProtoMessage() {}
 
 func (x *ListPricesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pricing_proto_msgTypes[2]
+	mi := &file_pricing_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -218,7 +1161,7 @@ func (x *ListPricesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPricesResponse.ProtoReflect.Descriptor instead.
 func (*ListPricesResponse) Descriptor() ([]byte, []int) {
-	return file_pricing_proto_rawDescGZIP(), []int{2}
+	return file_pricing_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ListPricesResponse) GetPrices() []*Price {
@@ -228,25 +1171,29 @@ func (x *ListPricesResponse) GetPrices() []*Price {
 	return nil
 }
 
-// The scope (merchant, currency, method, tier) identifies a row and cannot be
+// The scope (merchant, corridor, currency, method, tier) identifies a row and cannot be
 // changed; delete the row and create another instead.
 type CreatePriceRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	MerchantId    string                 `protobuf:"bytes,1,opt,name=merchant_id,json=merchantId,proto3" json:"merchant_id,omitempty"`
-	Currency      string                 `protobuf:"bytes,2,opt,name=currency,proto3" json:"currency,omitempty"`
-	PaymentMethod string                 `protobuf:"bytes,3,opt,name=payment_method,json=paymentMethod,proto3" json:"payment_method,omitempty"`
-	MinVolume     int64                  `protobuf:"varint,4,opt,name=min_volume,json=minVolume,proto3" json:"min_volume,omitempty"`
-	RateBps       int64                  `protobuf:"varint,5,opt,name=rate_bps,json=rateBps,proto3" json:"rate_bps,omitempty"`
-	FixedFee      int64                  `protobuf:"varint,6,opt,name=fixed_fee,json=fixedFee,proto3" json:"fixed_fee,omitempty"`
-	ActorId       string                 `protobuf:"bytes,7,opt,name=actor_id,json=actorId,proto3" json:"actor_id,omitempty"`
-	Reason        string                 `protobuf:"bytes,8,opt,name=reason,proto3" json:"reason,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	MerchantId     string                 `protobuf:"bytes,1,opt,name=merchant_id,json=merchantId,proto3" json:"merchant_id,omitempty"`
+	Currency       string                 `protobuf:"bytes,2,opt,name=currency,proto3" json:"currency,omitempty"`
+	PaymentMethod  string                 `protobuf:"bytes,3,opt,name=payment_method,json=paymentMethod,proto3" json:"payment_method,omitempty"`
+	MinVolume      int64                  `protobuf:"varint,4,opt,name=min_volume,json=minVolume,proto3" json:"min_volume,omitempty"`
+	RateBps        int64                  `protobuf:"varint,5,opt,name=rate_bps,json=rateBps,proto3" json:"rate_bps,omitempty"`
+	FixedFee       int64                  `protobuf:"varint,6,opt,name=fixed_fee,json=fixedFee,proto3" json:"fixed_fee,omitempty"`
+	ActorId        string                 `protobuf:"bytes,7,opt,name=actor_id,json=actorId,proto3" json:"actor_id,omitempty"`
+	Reason         string                 `protobuf:"bytes,8,opt,name=reason,proto3" json:"reason,omitempty"`
+	CorridorId     string                 `protobuf:"bytes,9,opt,name=corridor_id,json=corridorId,proto3" json:"corridor_id,omitempty"`
+	MinFee         int64                  `protobuf:"varint,10,opt,name=min_fee,json=minFee,proto3" json:"min_fee,omitempty"`
+	MaxFee         int64                  `protobuf:"varint,11,opt,name=max_fee,json=maxFee,proto3" json:"max_fee,omitempty"`
+	AllowBelowCost bool                   `protobuf:"varint,12,opt,name=allow_below_cost,json=allowBelowCost,proto3" json:"allow_below_cost,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *CreatePriceRequest) Reset() {
 	*x = CreatePriceRequest{}
-	mi := &file_pricing_proto_msgTypes[3]
+	mi := &file_pricing_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -258,7 +1205,7 @@ func (x *CreatePriceRequest) String() string {
 func (*CreatePriceRequest) ProtoMessage() {}
 
 func (x *CreatePriceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pricing_proto_msgTypes[3]
+	mi := &file_pricing_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -271,7 +1218,7 @@ func (x *CreatePriceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreatePriceRequest.ProtoReflect.Descriptor instead.
 func (*CreatePriceRequest) Descriptor() ([]byte, []int) {
-	return file_pricing_proto_rawDescGZIP(), []int{3}
+	return file_pricing_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *CreatePriceRequest) GetMerchantId() string {
@@ -330,20 +1277,51 @@ func (x *CreatePriceRequest) GetReason() string {
 	return ""
 }
 
+func (x *CreatePriceRequest) GetCorridorId() string {
+	if x != nil {
+		return x.CorridorId
+	}
+	return ""
+}
+
+func (x *CreatePriceRequest) GetMinFee() int64 {
+	if x != nil {
+		return x.MinFee
+	}
+	return 0
+}
+
+func (x *CreatePriceRequest) GetMaxFee() int64 {
+	if x != nil {
+		return x.MaxFee
+	}
+	return 0
+}
+
+func (x *CreatePriceRequest) GetAllowBelowCost() bool {
+	if x != nil {
+		return x.AllowBelowCost
+	}
+	return false
+}
+
 type UpdatePriceRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	RateBps       int64                  `protobuf:"varint,2,opt,name=rate_bps,json=rateBps,proto3" json:"rate_bps,omitempty"`
-	FixedFee      int64                  `protobuf:"varint,3,opt,name=fixed_fee,json=fixedFee,proto3" json:"fixed_fee,omitempty"`
-	ActorId       string                 `protobuf:"bytes,4,opt,name=actor_id,json=actorId,proto3" json:"actor_id,omitempty"`
-	Reason        string                 `protobuf:"bytes,5,opt,name=reason,proto3" json:"reason,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Id             string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	RateBps        int64                  `protobuf:"varint,2,opt,name=rate_bps,json=rateBps,proto3" json:"rate_bps,omitempty"`
+	FixedFee       int64                  `protobuf:"varint,3,opt,name=fixed_fee,json=fixedFee,proto3" json:"fixed_fee,omitempty"`
+	ActorId        string                 `protobuf:"bytes,4,opt,name=actor_id,json=actorId,proto3" json:"actor_id,omitempty"`
+	Reason         string                 `protobuf:"bytes,5,opt,name=reason,proto3" json:"reason,omitempty"`
+	MinFee         int64                  `protobuf:"varint,6,opt,name=min_fee,json=minFee,proto3" json:"min_fee,omitempty"`
+	MaxFee         int64                  `protobuf:"varint,7,opt,name=max_fee,json=maxFee,proto3" json:"max_fee,omitempty"`
+	AllowBelowCost bool                   `protobuf:"varint,8,opt,name=allow_below_cost,json=allowBelowCost,proto3" json:"allow_below_cost,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *UpdatePriceRequest) Reset() {
 	*x = UpdatePriceRequest{}
-	mi := &file_pricing_proto_msgTypes[4]
+	mi := &file_pricing_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -355,7 +1333,7 @@ func (x *UpdatePriceRequest) String() string {
 func (*UpdatePriceRequest) ProtoMessage() {}
 
 func (x *UpdatePriceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pricing_proto_msgTypes[4]
+	mi := &file_pricing_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -368,7 +1346,7 @@ func (x *UpdatePriceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdatePriceRequest.ProtoReflect.Descriptor instead.
 func (*UpdatePriceRequest) Descriptor() ([]byte, []int) {
-	return file_pricing_proto_rawDescGZIP(), []int{4}
+	return file_pricing_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *UpdatePriceRequest) GetId() string {
@@ -406,6 +1384,27 @@ func (x *UpdatePriceRequest) GetReason() string {
 	return ""
 }
 
+func (x *UpdatePriceRequest) GetMinFee() int64 {
+	if x != nil {
+		return x.MinFee
+	}
+	return 0
+}
+
+func (x *UpdatePriceRequest) GetMaxFee() int64 {
+	if x != nil {
+		return x.MaxFee
+	}
+	return 0
+}
+
+func (x *UpdatePriceRequest) GetAllowBelowCost() bool {
+	if x != nil {
+		return x.AllowBelowCost
+	}
+	return false
+}
+
 type DeletePriceRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -417,7 +1416,7 @@ type DeletePriceRequest struct {
 
 func (x *DeletePriceRequest) Reset() {
 	*x = DeletePriceRequest{}
-	mi := &file_pricing_proto_msgTypes[5]
+	mi := &file_pricing_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -429,7 +1428,7 @@ func (x *DeletePriceRequest) String() string {
 func (*DeletePriceRequest) ProtoMessage() {}
 
 func (x *DeletePriceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pricing_proto_msgTypes[5]
+	mi := &file_pricing_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -442,7 +1441,7 @@ func (x *DeletePriceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeletePriceRequest.ProtoReflect.Descriptor instead.
 func (*DeletePriceRequest) Descriptor() ([]byte, []int) {
-	return file_pricing_proto_rawDescGZIP(), []int{5}
+	return file_pricing_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *DeletePriceRequest) GetId() string {
@@ -474,7 +1473,7 @@ type DeletePriceResponse struct {
 
 func (x *DeletePriceResponse) Reset() {
 	*x = DeletePriceResponse{}
-	mi := &file_pricing_proto_msgTypes[6]
+	mi := &file_pricing_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -486,7 +1485,7 @@ func (x *DeletePriceResponse) String() string {
 func (*DeletePriceResponse) ProtoMessage() {}
 
 func (x *DeletePriceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pricing_proto_msgTypes[6]
+	mi := &file_pricing_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -499,7 +1498,7 @@ func (x *DeletePriceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeletePriceResponse.ProtoReflect.Descriptor instead.
 func (*DeletePriceResponse) Descriptor() ([]byte, []int) {
-	return file_pricing_proto_rawDescGZIP(), []int{6}
+	return file_pricing_proto_rawDescGZIP(), []int{21}
 }
 
 type ListPriceChangesRequest struct {
@@ -512,7 +1511,7 @@ type ListPriceChangesRequest struct {
 
 func (x *ListPriceChangesRequest) Reset() {
 	*x = ListPriceChangesRequest{}
-	mi := &file_pricing_proto_msgTypes[7]
+	mi := &file_pricing_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -524,7 +1523,7 @@ func (x *ListPriceChangesRequest) String() string {
 func (*ListPriceChangesRequest) ProtoMessage() {}
 
 func (x *ListPriceChangesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pricing_proto_msgTypes[7]
+	mi := &file_pricing_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -537,7 +1536,7 @@ func (x *ListPriceChangesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPriceChangesRequest.ProtoReflect.Descriptor instead.
 func (*ListPriceChangesRequest) Descriptor() ([]byte, []int) {
-	return file_pricing_proto_rawDescGZIP(), []int{7}
+	return file_pricing_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *ListPriceChangesRequest) GetCurrency() string {
@@ -572,7 +1571,7 @@ type PriceChange struct {
 
 func (x *PriceChange) Reset() {
 	*x = PriceChange{}
-	mi := &file_pricing_proto_msgTypes[8]
+	mi := &file_pricing_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -584,7 +1583,7 @@ func (x *PriceChange) String() string {
 func (*PriceChange) ProtoMessage() {}
 
 func (x *PriceChange) ProtoReflect() protoreflect.Message {
-	mi := &file_pricing_proto_msgTypes[8]
+	mi := &file_pricing_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -597,7 +1596,7 @@ func (x *PriceChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PriceChange.ProtoReflect.Descriptor instead.
 func (*PriceChange) Descriptor() ([]byte, []int) {
-	return file_pricing_proto_rawDescGZIP(), []int{8}
+	return file_pricing_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *PriceChange) GetId() string {
@@ -665,7 +1664,7 @@ type ListPriceChangesResponse struct {
 
 func (x *ListPriceChangesResponse) Reset() {
 	*x = ListPriceChangesResponse{}
-	mi := &file_pricing_proto_msgTypes[9]
+	mi := &file_pricing_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -677,7 +1676,7 @@ func (x *ListPriceChangesResponse) String() string {
 func (*ListPriceChangesResponse) ProtoMessage() {}
 
 func (x *ListPriceChangesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pricing_proto_msgTypes[9]
+	mi := &file_pricing_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -690,7 +1689,7 @@ func (x *ListPriceChangesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPriceChangesResponse.ProtoReflect.Descriptor instead.
 func (*ListPriceChangesResponse) Descriptor() ([]byte, []int) {
-	return file_pricing_proto_rawDescGZIP(), []int{9}
+	return file_pricing_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ListPriceChangesResponse) GetChanges() []*PriceChange {
@@ -708,14 +1707,16 @@ type CalculateFeeRequest struct {
 	Currency      string                 `protobuf:"bytes,4,opt,name=currency,proto3" json:"currency,omitempty"`
 	// The merchant's succeeded volume in this currency over the caller's
 	// rolling window (minor units); selects the volume tier.
-	RollingVolume int64 `protobuf:"varint,5,opt,name=rolling_volume,json=rollingVolume,proto3" json:"rolling_volume,omitempty"`
+	RollingVolume int64  `protobuf:"varint,5,opt,name=rolling_volume,json=rollingVolume,proto3" json:"rolling_volume,omitempty"`
+	CorridorId    string `protobuf:"bytes,6,opt,name=corridor_id,json=corridorId,proto3" json:"corridor_id,omitempty"` // cross-border only
+	TaxCountry    string `protobuf:"bytes,7,opt,name=tax_country,json=taxCountry,proto3" json:"tax_country,omitempty"` // the merchant's country, whose taxes the fee carries; "" = none
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *CalculateFeeRequest) Reset() {
 	*x = CalculateFeeRequest{}
-	mi := &file_pricing_proto_msgTypes[10]
+	mi := &file_pricing_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -727,7 +1728,7 @@ func (x *CalculateFeeRequest) String() string {
 func (*CalculateFeeRequest) ProtoMessage() {}
 
 func (x *CalculateFeeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pricing_proto_msgTypes[10]
+	mi := &file_pricing_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -740,7 +1741,7 @@ func (x *CalculateFeeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CalculateFeeRequest.ProtoReflect.Descriptor instead.
 func (*CalculateFeeRequest) Descriptor() ([]byte, []int) {
-	return file_pricing_proto_rawDescGZIP(), []int{10}
+	return file_pricing_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *CalculateFeeRequest) GetMerchantId() string {
@@ -778,19 +1779,35 @@ func (x *CalculateFeeRequest) GetRollingVolume() int64 {
 	return 0
 }
 
+func (x *CalculateFeeRequest) GetCorridorId() string {
+	if x != nil {
+		return x.CorridorId
+	}
+	return ""
+}
+
+func (x *CalculateFeeRequest) GetTaxCountry() string {
+	if x != nil {
+		return x.TaxCountry
+	}
+	return ""
+}
+
 type CalculateFeeResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	TotalFee      int64                  `protobuf:"varint,1,opt,name=total_fee,json=totalFee,proto3" json:"total_fee,omitempty"`
-	PlatformCut   int64                  `protobuf:"varint,2,opt,name=platform_cut,json=platformCut,proto3" json:"platform_cut,omitempty"`
-	MerchantCut   int64                  `protobuf:"varint,3,opt,name=merchant_cut,json=merchantCut,proto3" json:"merchant_cut,omitempty"`
-	AppliedRules  []string               `protobuf:"bytes,4,rep,name=applied_rules,json=appliedRules,proto3" json:"applied_rules,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	TotalFee       int64                  `protobuf:"varint,1,opt,name=total_fee,json=totalFee,proto3" json:"total_fee,omitempty"`          // what the merchant pays, with tax
+	PlatformCut    int64                  `protobuf:"varint,2,opt,name=platform_cut,json=platformCut,proto3" json:"platform_cut,omitempty"` // the fee without tax
+	MerchantCut    int64                  `protobuf:"varint,3,opt,name=merchant_cut,json=merchantCut,proto3" json:"merchant_cut,omitempty"`
+	AppliedRules   []string               `protobuf:"bytes,4,rep,name=applied_rules,json=appliedRules,proto3" json:"applied_rules,omitempty"`
+	Tax            int64                  `protobuf:"varint,5,opt,name=tax,proto3" json:"tax,omitempty"`
+	AllowBelowCost bool                   `protobuf:"varint,6,opt,name=allow_below_cost,json=allowBelowCost,proto3" json:"allow_below_cost,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *CalculateFeeResponse) Reset() {
 	*x = CalculateFeeResponse{}
-	mi := &file_pricing_proto_msgTypes[11]
+	mi := &file_pricing_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -802,7 +1819,7 @@ func (x *CalculateFeeResponse) String() string {
 func (*CalculateFeeResponse) ProtoMessage() {}
 
 func (x *CalculateFeeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pricing_proto_msgTypes[11]
+	mi := &file_pricing_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -815,7 +1832,7 @@ func (x *CalculateFeeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CalculateFeeResponse.ProtoReflect.Descriptor instead.
 func (*CalculateFeeResponse) Descriptor() ([]byte, []int) {
-	return file_pricing_proto_rawDescGZIP(), []int{11}
+	return file_pricing_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *CalculateFeeResponse) GetTotalFee() int64 {
@@ -846,12 +1863,87 @@ func (x *CalculateFeeResponse) GetAppliedRules() []string {
 	return nil
 }
 
+func (x *CalculateFeeResponse) GetTax() int64 {
+	if x != nil {
+		return x.Tax
+	}
+	return 0
+}
+
+func (x *CalculateFeeResponse) GetAllowBelowCost() bool {
+	if x != nil {
+		return x.AllowBelowCost
+	}
+	return false
+}
+
 var File_pricing_proto protoreflect.FileDescriptor
 
 const file_pricing_proto_rawDesc = "" +
 	"\n" +
 	"\rpricing.proto\x12\n" +
-	"pricing.v1\"\x90\x02\n" +
+	"pricing.v1\"\xd9\x01\n" +
+	"\x04Cost\x12\x10\n" +
+	"\x03leg\x18\x01 \x01(\tR\x03leg\x12\x18\n" +
+	"\apartner\x18\x02 \x01(\tR\apartner\x12\x1a\n" +
+	"\bcurrency\x18\x03 \x01(\tR\bcurrency\x12\x19\n" +
+	"\brate_bps\x18\x04 \x01(\x03R\arateBps\x12\x1b\n" +
+	"\tfixed_fee\x18\x05 \x01(\x03R\bfixedFee\x12\x1f\n" +
+	"\vmessage_fee\x18\x06 \x01(\x03R\n" +
+	"messageFee\x120\n" +
+	"\x14payments_per_message\x18\a \x01(\x03R\x12paymentsPerMessage\"\\\n" +
+	"\fRevenueShare\x12\x1f\n" +
+	"\vcorridor_id\x18\x01 \x01(\tR\n" +
+	"corridorId\x12+\n" +
+	"\x05lines\x18\x02 \x03(\v2\x15.pricing.v1.ShareLineR\x05lines\"3\n" +
+	"\tShareLine\x12\x14\n" +
+	"\x05party\x18\x01 \x01(\tR\x05party\x12\x10\n" +
+	"\x03bps\x18\x02 \x01(\x03R\x03bps\"N\n" +
+	"\x03Tax\x12\x18\n" +
+	"\acountry\x18\x01 \x01(\tR\acountry\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x19\n" +
+	"\brate_bps\x18\x03 \x01(\x03R\arateBps\"\x8d\x02\n" +
+	"\aSetting\x12&\n" +
+	"\x04cost\x18\x01 \x01(\v2\x10.pricing.v1.CostH\x00R\x04cost\x120\n" +
+	"\x05share\x18\x02 \x01(\v2\x18.pricing.v1.RevenueShareH\x00R\x05share\x12#\n" +
+	"\x03tax\x18\x03 \x01(\v2\x0f.pricing.v1.TaxH\x00R\x03tax\x12\x18\n" +
+	"\aremoved\x18\x04 \x01(\bR\aremoved\x12\x1d\n" +
+	"\n" +
+	"changed_at\x18\x05 \x01(\x03R\tchangedAt\x12\x19\n" +
+	"\bactor_id\x18\x06 \x01(\tR\aactorId\x12\x16\n" +
+	"\x06reason\x18\a \x01(\tR\x06reason\x12\x0e\n" +
+	"\x02id\x18\b \x01(\x03R\x02idB\a\n" +
+	"\x05value\"Y\n" +
+	"\x13ListSettingsRequest\x12\x12\n" +
+	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x18\n" +
+	"\ahistory\x18\x02 \x01(\bR\ahistory\x12\x14\n" +
+	"\x05limit\x18\x03 \x01(\x05R\x05limit\"G\n" +
+	"\x14ListSettingsResponse\x12/\n" +
+	"\bsettings\x18\x01 \x03(\v2\x13.pricing.v1.SettingR\bsettings\"C\n" +
+	"\x12SaveSettingRequest\x12-\n" +
+	"\asetting\x18\x01 \x01(\v2\x13.pricing.v1.SettingR\asetting\"j\n" +
+	"\bCostItem\x12\x10\n" +
+	"\x03leg\x18\x01 \x01(\tR\x03leg\x12\x18\n" +
+	"\apartner\x18\x02 \x01(\tR\apartner\x12\x1a\n" +
+	"\bcurrency\x18\x03 \x01(\tR\bcurrency\x12\x16\n" +
+	"\x06amount\x18\x04 \x01(\x03R\x06amount\"B\n" +
+	"\x14EstimateCostsRequest\x12*\n" +
+	"\x05items\x18\x01 \x03(\v2\x14.pricing.v1.CostItemR\x05items\"R\n" +
+	"\bItemCost\x12\x14\n" +
+	"\x05known\x18\x01 \x01(\bR\x05known\x12\x16\n" +
+	"\x06amount\x18\x02 \x01(\x03R\x06amount\x12\x18\n" +
+	"\apartner\x18\x03 \x01(\tR\apartner\"C\n" +
+	"\x15EstimateCostsResponse\x12*\n" +
+	"\x05costs\x18\x01 \x03(\v2\x14.pricing.v1.ItemCostR\x05costs\"H\n" +
+	"\x13SplitRevenueRequest\x12\x1f\n" +
+	"\vcorridor_id\x18\x01 \x01(\tR\n" +
+	"corridorId\x12\x10\n" +
+	"\x03fee\x18\x02 \x01(\x03R\x03fee\";\n" +
+	"\vPartyAmount\x12\x14\n" +
+	"\x05party\x18\x01 \x01(\tR\x05party\x12\x16\n" +
+	"\x06amount\x18\x02 \x01(\x03R\x06amount\"E\n" +
+	"\x14SplitRevenueResponse\x12-\n" +
+	"\x05parts\x18\x01 \x03(\v2\x17.pricing.v1.PartyAmountR\x05parts\"\x8d\x03\n" +
 	"\x05Price\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
 	"\vmerchant_id\x18\x02 \x01(\tR\n" +
@@ -865,13 +1957,19 @@ const file_pricing_proto_rawDesc = "" +
 	"\n" +
 	"updated_at\x18\b \x01(\x03R\tupdatedAt\x12\x1d\n" +
 	"\n" +
-	"updated_by\x18\t \x01(\tR\tupdatedBy\"P\n" +
+	"updated_by\x18\t \x01(\tR\tupdatedBy\x12\x1f\n" +
+	"\vcorridor_id\x18\n" +
+	" \x01(\tR\n" +
+	"corridorId\x12\x17\n" +
+	"\amin_fee\x18\v \x01(\x03R\x06minFee\x12\x17\n" +
+	"\amax_fee\x18\f \x01(\x03R\x06maxFee\x12(\n" +
+	"\x10allow_below_cost\x18\r \x01(\bR\x0eallowBelowCost\"P\n" +
 	"\x11ListPricesRequest\x12\x1a\n" +
 	"\bcurrency\x18\x01 \x01(\tR\bcurrency\x12\x1f\n" +
 	"\vmerchant_id\x18\x02 \x01(\tR\n" +
 	"merchantId\"?\n" +
 	"\x12ListPricesResponse\x12)\n" +
-	"\x06prices\x18\x01 \x03(\v2\x11.pricing.v1.PriceR\x06prices\"\x82\x02\n" +
+	"\x06prices\x18\x01 \x03(\v2\x11.pricing.v1.PriceR\x06prices\"\xff\x02\n" +
 	"\x12CreatePriceRequest\x12\x1f\n" +
 	"\vmerchant_id\x18\x01 \x01(\tR\n" +
 	"merchantId\x12\x1a\n" +
@@ -882,13 +1980,22 @@ const file_pricing_proto_rawDesc = "" +
 	"\brate_bps\x18\x05 \x01(\x03R\arateBps\x12\x1b\n" +
 	"\tfixed_fee\x18\x06 \x01(\x03R\bfixedFee\x12\x19\n" +
 	"\bactor_id\x18\a \x01(\tR\aactorId\x12\x16\n" +
-	"\x06reason\x18\b \x01(\tR\x06reason\"\x8f\x01\n" +
+	"\x06reason\x18\b \x01(\tR\x06reason\x12\x1f\n" +
+	"\vcorridor_id\x18\t \x01(\tR\n" +
+	"corridorId\x12\x17\n" +
+	"\amin_fee\x18\n" +
+	" \x01(\x03R\x06minFee\x12\x17\n" +
+	"\amax_fee\x18\v \x01(\x03R\x06maxFee\x12(\n" +
+	"\x10allow_below_cost\x18\f \x01(\bR\x0eallowBelowCost\"\xeb\x01\n" +
 	"\x12UpdatePriceRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x19\n" +
 	"\brate_bps\x18\x02 \x01(\x03R\arateBps\x12\x1b\n" +
 	"\tfixed_fee\x18\x03 \x01(\x03R\bfixedFee\x12\x19\n" +
 	"\bactor_id\x18\x04 \x01(\tR\aactorId\x12\x16\n" +
-	"\x06reason\x18\x05 \x01(\tR\x06reason\"W\n" +
+	"\x06reason\x18\x05 \x01(\tR\x06reason\x12\x17\n" +
+	"\amin_fee\x18\x06 \x01(\x03R\x06minFee\x12\x17\n" +
+	"\amax_fee\x18\a \x01(\x03R\x06maxFee\x12(\n" +
+	"\x10allow_below_cost\x18\b \x01(\bR\x0eallowBelowCost\"W\n" +
 	"\x12DeletePriceRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x19\n" +
 	"\bactor_id\x18\x02 \x01(\tR\aactorId\x12\x16\n" +
@@ -908,19 +2015,25 @@ const file_pricing_proto_rawDesc = "" +
 	"\n" +
 	"changed_at\x18\b \x01(\x03R\tchangedAt\"M\n" +
 	"\x18ListPriceChangesResponse\x121\n" +
-	"\achanges\x18\x01 \x03(\v2\x17.pricing.v1.PriceChangeR\achanges\"\xb8\x01\n" +
+	"\achanges\x18\x01 \x03(\v2\x17.pricing.v1.PriceChangeR\achanges\"\xfa\x01\n" +
 	"\x13CalculateFeeRequest\x12\x1f\n" +
 	"\vmerchant_id\x18\x01 \x01(\tR\n" +
 	"merchantId\x12%\n" +
 	"\x0epayment_method\x18\x02 \x01(\tR\rpaymentMethod\x12\x16\n" +
 	"\x06amount\x18\x03 \x01(\x03R\x06amount\x12\x1a\n" +
 	"\bcurrency\x18\x04 \x01(\tR\bcurrency\x12%\n" +
-	"\x0erolling_volume\x18\x05 \x01(\x03R\rrollingVolume\"\x9e\x01\n" +
+	"\x0erolling_volume\x18\x05 \x01(\x03R\rrollingVolume\x12\x1f\n" +
+	"\vcorridor_id\x18\x06 \x01(\tR\n" +
+	"corridorId\x12\x1f\n" +
+	"\vtax_country\x18\a \x01(\tR\n" +
+	"taxCountry\"\xda\x01\n" +
 	"\x14CalculateFeeResponse\x12\x1b\n" +
 	"\ttotal_fee\x18\x01 \x01(\x03R\btotalFee\x12!\n" +
 	"\fplatform_cut\x18\x02 \x01(\x03R\vplatformCut\x12!\n" +
 	"\fmerchant_cut\x18\x03 \x01(\x03R\vmerchantCut\x12#\n" +
-	"\rapplied_rules\x18\x04 \x03(\tR\fappliedRules2\xe3\x03\n" +
+	"\rapplied_rules\x18\x04 \x03(\tR\fappliedRules\x12\x10\n" +
+	"\x03tax\x18\x05 \x01(\x03R\x03tax\x12(\n" +
+	"\x10allow_below_cost\x18\x06 \x01(\bR\x0eallowBelowCost2\xa3\x06\n" +
 	"\x0ePricingService\x12Q\n" +
 	"\fCalculateFee\x12\x1f.pricing.v1.CalculateFeeRequest\x1a .pricing.v1.CalculateFeeResponse\x12K\n" +
 	"\n" +
@@ -928,7 +2041,11 @@ const file_pricing_proto_rawDesc = "" +
 	"\vCreatePrice\x12\x1e.pricing.v1.CreatePriceRequest\x1a\x11.pricing.v1.Price\x12@\n" +
 	"\vUpdatePrice\x12\x1e.pricing.v1.UpdatePriceRequest\x1a\x11.pricing.v1.Price\x12N\n" +
 	"\vDeletePrice\x12\x1e.pricing.v1.DeletePriceRequest\x1a\x1f.pricing.v1.DeletePriceResponse\x12]\n" +
-	"\x10ListPriceChanges\x12#.pricing.v1.ListPriceChangesRequest\x1a$.pricing.v1.ListPriceChangesResponseB$Z\"payment-gateway/pricing-service/pbb\x06proto3"
+	"\x10ListPriceChanges\x12#.pricing.v1.ListPriceChangesRequest\x1a$.pricing.v1.ListPriceChangesResponse\x12T\n" +
+	"\rEstimateCosts\x12 .pricing.v1.EstimateCostsRequest\x1a!.pricing.v1.EstimateCostsResponse\x12Q\n" +
+	"\fSplitRevenue\x12\x1f.pricing.v1.SplitRevenueRequest\x1a .pricing.v1.SplitRevenueResponse\x12Q\n" +
+	"\fListSettings\x12\x1f.pricing.v1.ListSettingsRequest\x1a .pricing.v1.ListSettingsResponse\x12B\n" +
+	"\vSaveSetting\x12\x1e.pricing.v1.SaveSettingRequest\x1a\x13.pricing.v1.SettingB$Z\"payment-gateway/pricing-service/pbb\x06proto3"
 
 var (
 	file_pricing_proto_rawDescOnce sync.Once
@@ -942,43 +2059,75 @@ func file_pricing_proto_rawDescGZIP() []byte {
 	return file_pricing_proto_rawDescData
 }
 
-var file_pricing_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_pricing_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
 var file_pricing_proto_goTypes = []any{
-	(*Price)(nil),                    // 0: pricing.v1.Price
-	(*ListPricesRequest)(nil),        // 1: pricing.v1.ListPricesRequest
-	(*ListPricesResponse)(nil),       // 2: pricing.v1.ListPricesResponse
-	(*CreatePriceRequest)(nil),       // 3: pricing.v1.CreatePriceRequest
-	(*UpdatePriceRequest)(nil),       // 4: pricing.v1.UpdatePriceRequest
-	(*DeletePriceRequest)(nil),       // 5: pricing.v1.DeletePriceRequest
-	(*DeletePriceResponse)(nil),      // 6: pricing.v1.DeletePriceResponse
-	(*ListPriceChangesRequest)(nil),  // 7: pricing.v1.ListPriceChangesRequest
-	(*PriceChange)(nil),              // 8: pricing.v1.PriceChange
-	(*ListPriceChangesResponse)(nil), // 9: pricing.v1.ListPriceChangesResponse
-	(*CalculateFeeRequest)(nil),      // 10: pricing.v1.CalculateFeeRequest
-	(*CalculateFeeResponse)(nil),     // 11: pricing.v1.CalculateFeeResponse
+	(*Cost)(nil),                     // 0: pricing.v1.Cost
+	(*RevenueShare)(nil),             // 1: pricing.v1.RevenueShare
+	(*ShareLine)(nil),                // 2: pricing.v1.ShareLine
+	(*Tax)(nil),                      // 3: pricing.v1.Tax
+	(*Setting)(nil),                  // 4: pricing.v1.Setting
+	(*ListSettingsRequest)(nil),      // 5: pricing.v1.ListSettingsRequest
+	(*ListSettingsResponse)(nil),     // 6: pricing.v1.ListSettingsResponse
+	(*SaveSettingRequest)(nil),       // 7: pricing.v1.SaveSettingRequest
+	(*CostItem)(nil),                 // 8: pricing.v1.CostItem
+	(*EstimateCostsRequest)(nil),     // 9: pricing.v1.EstimateCostsRequest
+	(*ItemCost)(nil),                 // 10: pricing.v1.ItemCost
+	(*EstimateCostsResponse)(nil),    // 11: pricing.v1.EstimateCostsResponse
+	(*SplitRevenueRequest)(nil),      // 12: pricing.v1.SplitRevenueRequest
+	(*PartyAmount)(nil),              // 13: pricing.v1.PartyAmount
+	(*SplitRevenueResponse)(nil),     // 14: pricing.v1.SplitRevenueResponse
+	(*Price)(nil),                    // 15: pricing.v1.Price
+	(*ListPricesRequest)(nil),        // 16: pricing.v1.ListPricesRequest
+	(*ListPricesResponse)(nil),       // 17: pricing.v1.ListPricesResponse
+	(*CreatePriceRequest)(nil),       // 18: pricing.v1.CreatePriceRequest
+	(*UpdatePriceRequest)(nil),       // 19: pricing.v1.UpdatePriceRequest
+	(*DeletePriceRequest)(nil),       // 20: pricing.v1.DeletePriceRequest
+	(*DeletePriceResponse)(nil),      // 21: pricing.v1.DeletePriceResponse
+	(*ListPriceChangesRequest)(nil),  // 22: pricing.v1.ListPriceChangesRequest
+	(*PriceChange)(nil),              // 23: pricing.v1.PriceChange
+	(*ListPriceChangesResponse)(nil), // 24: pricing.v1.ListPriceChangesResponse
+	(*CalculateFeeRequest)(nil),      // 25: pricing.v1.CalculateFeeRequest
+	(*CalculateFeeResponse)(nil),     // 26: pricing.v1.CalculateFeeResponse
 }
 var file_pricing_proto_depIdxs = []int32{
-	0,  // 0: pricing.v1.ListPricesResponse.prices:type_name -> pricing.v1.Price
-	0,  // 1: pricing.v1.PriceChange.before:type_name -> pricing.v1.Price
-	0,  // 2: pricing.v1.PriceChange.after:type_name -> pricing.v1.Price
-	8,  // 3: pricing.v1.ListPriceChangesResponse.changes:type_name -> pricing.v1.PriceChange
-	10, // 4: pricing.v1.PricingService.CalculateFee:input_type -> pricing.v1.CalculateFeeRequest
-	1,  // 5: pricing.v1.PricingService.ListPrices:input_type -> pricing.v1.ListPricesRequest
-	3,  // 6: pricing.v1.PricingService.CreatePrice:input_type -> pricing.v1.CreatePriceRequest
-	4,  // 7: pricing.v1.PricingService.UpdatePrice:input_type -> pricing.v1.UpdatePriceRequest
-	5,  // 8: pricing.v1.PricingService.DeletePrice:input_type -> pricing.v1.DeletePriceRequest
-	7,  // 9: pricing.v1.PricingService.ListPriceChanges:input_type -> pricing.v1.ListPriceChangesRequest
-	11, // 10: pricing.v1.PricingService.CalculateFee:output_type -> pricing.v1.CalculateFeeResponse
-	2,  // 11: pricing.v1.PricingService.ListPrices:output_type -> pricing.v1.ListPricesResponse
-	0,  // 12: pricing.v1.PricingService.CreatePrice:output_type -> pricing.v1.Price
-	0,  // 13: pricing.v1.PricingService.UpdatePrice:output_type -> pricing.v1.Price
-	6,  // 14: pricing.v1.PricingService.DeletePrice:output_type -> pricing.v1.DeletePriceResponse
-	9,  // 15: pricing.v1.PricingService.ListPriceChanges:output_type -> pricing.v1.ListPriceChangesResponse
-	10, // [10:16] is the sub-list for method output_type
-	4,  // [4:10] is the sub-list for method input_type
-	4,  // [4:4] is the sub-list for extension type_name
-	4,  // [4:4] is the sub-list for extension extendee
-	0,  // [0:4] is the sub-list for field type_name
+	2,  // 0: pricing.v1.RevenueShare.lines:type_name -> pricing.v1.ShareLine
+	0,  // 1: pricing.v1.Setting.cost:type_name -> pricing.v1.Cost
+	1,  // 2: pricing.v1.Setting.share:type_name -> pricing.v1.RevenueShare
+	3,  // 3: pricing.v1.Setting.tax:type_name -> pricing.v1.Tax
+	4,  // 4: pricing.v1.ListSettingsResponse.settings:type_name -> pricing.v1.Setting
+	4,  // 5: pricing.v1.SaveSettingRequest.setting:type_name -> pricing.v1.Setting
+	8,  // 6: pricing.v1.EstimateCostsRequest.items:type_name -> pricing.v1.CostItem
+	10, // 7: pricing.v1.EstimateCostsResponse.costs:type_name -> pricing.v1.ItemCost
+	13, // 8: pricing.v1.SplitRevenueResponse.parts:type_name -> pricing.v1.PartyAmount
+	15, // 9: pricing.v1.ListPricesResponse.prices:type_name -> pricing.v1.Price
+	15, // 10: pricing.v1.PriceChange.before:type_name -> pricing.v1.Price
+	15, // 11: pricing.v1.PriceChange.after:type_name -> pricing.v1.Price
+	23, // 12: pricing.v1.ListPriceChangesResponse.changes:type_name -> pricing.v1.PriceChange
+	25, // 13: pricing.v1.PricingService.CalculateFee:input_type -> pricing.v1.CalculateFeeRequest
+	16, // 14: pricing.v1.PricingService.ListPrices:input_type -> pricing.v1.ListPricesRequest
+	18, // 15: pricing.v1.PricingService.CreatePrice:input_type -> pricing.v1.CreatePriceRequest
+	19, // 16: pricing.v1.PricingService.UpdatePrice:input_type -> pricing.v1.UpdatePriceRequest
+	20, // 17: pricing.v1.PricingService.DeletePrice:input_type -> pricing.v1.DeletePriceRequest
+	22, // 18: pricing.v1.PricingService.ListPriceChanges:input_type -> pricing.v1.ListPriceChangesRequest
+	9,  // 19: pricing.v1.PricingService.EstimateCosts:input_type -> pricing.v1.EstimateCostsRequest
+	12, // 20: pricing.v1.PricingService.SplitRevenue:input_type -> pricing.v1.SplitRevenueRequest
+	5,  // 21: pricing.v1.PricingService.ListSettings:input_type -> pricing.v1.ListSettingsRequest
+	7,  // 22: pricing.v1.PricingService.SaveSetting:input_type -> pricing.v1.SaveSettingRequest
+	26, // 23: pricing.v1.PricingService.CalculateFee:output_type -> pricing.v1.CalculateFeeResponse
+	17, // 24: pricing.v1.PricingService.ListPrices:output_type -> pricing.v1.ListPricesResponse
+	15, // 25: pricing.v1.PricingService.CreatePrice:output_type -> pricing.v1.Price
+	15, // 26: pricing.v1.PricingService.UpdatePrice:output_type -> pricing.v1.Price
+	21, // 27: pricing.v1.PricingService.DeletePrice:output_type -> pricing.v1.DeletePriceResponse
+	24, // 28: pricing.v1.PricingService.ListPriceChanges:output_type -> pricing.v1.ListPriceChangesResponse
+	11, // 29: pricing.v1.PricingService.EstimateCosts:output_type -> pricing.v1.EstimateCostsResponse
+	14, // 30: pricing.v1.PricingService.SplitRevenue:output_type -> pricing.v1.SplitRevenueResponse
+	6,  // 31: pricing.v1.PricingService.ListSettings:output_type -> pricing.v1.ListSettingsResponse
+	4,  // 32: pricing.v1.PricingService.SaveSetting:output_type -> pricing.v1.Setting
+	23, // [23:33] is the sub-list for method output_type
+	13, // [13:23] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_pricing_proto_init() }
@@ -986,13 +2135,18 @@ func file_pricing_proto_init() {
 	if File_pricing_proto != nil {
 		return
 	}
+	file_pricing_proto_msgTypes[4].OneofWrappers = []any{
+		(*Setting_Cost)(nil),
+		(*Setting_Share)(nil),
+		(*Setting_Tax)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pricing_proto_rawDesc), len(file_pricing_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   12,
+			NumMessages:   27,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

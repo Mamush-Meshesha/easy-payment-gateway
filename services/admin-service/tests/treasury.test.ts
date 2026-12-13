@@ -1,3 +1,4 @@
+jest.mock('../src/dal/prisma', () => jest.requireActual('./prisma-mock'));
 jest.mock('../src/services/network.clients', () => ({
   fxClient: {
     ListFxPositions: jest.fn((_req: any, cb: any) =>
@@ -5,7 +6,11 @@ jest.mock('../src/services/network.clients', () => ({
     ),
     SetPositionLimit: jest.fn((_req: any, cb: any) => cb(null, {})),
   },
-  ledgerClient: { RecordFxTrade: jest.fn((_req: any, cb: any) => cb(null, {})) },
+  ledgerClient: {
+    RecordFxTrade: jest.fn((_req: any, cb: any) => cb(null, {})),
+    ListPayables: jest.fn((_req: any, cb: any) => cb(null, { payables: [{ account_group: 'TAX_PAYABLE', holder: 'ET', currency: 'KES', balance: '45' }] })),
+    PayPayable: jest.fn((_req: any, cb: any) => cb(null, {})),
+  },
 }));
 
 import request from 'supertest';
@@ -31,8 +36,8 @@ describe('Treasury: currency positions', () => {
   });
 
   it('sets a limit and books a trade with who did it', async () => {
-    expect((await as(admin, request(app).put(`${api}/positions/LIVE/etb/limit`)).send({ limit: 1000 })).status).toBe(200);
-    expect(clients().fxClient.SetPositionLimit.mock.calls[0][0]).toEqual({ environment: 'LIVE', currency: 'ETB', limit: '1000', actor_id: 'admin-1' });
+    expect((await as(admin, request(app).put(`${api}/positions/TEST/etb/limit`)).send({ limit: 1000 })).status).toBe(200);
+    expect(clients().fxClient.SetPositionLimit.mock.calls[0][0]).toEqual({ environment: 'TEST', currency: 'ETB', limit: '1000', actor_id: 'admin-1' });
     expect((await as(admin, request(app).post(`${api}/trades`)).send(trade)).status).toBe(201);
     expect(clients().ledgerClient.RecordFxTrade.mock.calls[0][0]).toMatchObject({ trade_id: trade.id, sold_amount: '100', bought_amount: '80', bank_reference: 'DEAL-1' });
   });
@@ -44,5 +49,27 @@ describe('Treasury: currency positions', () => {
     }
     expect((await as(merchant, request(app).post(`${api}/trades`)).send(trade)).status).toBe(403);
     expect(clients().ledgerClient.RecordFxTrade).not.toHaveBeenCalled(); // calls are cleared between tests
+  });
+});
+
+describe('Treasury: what is owed to partners and tax offices', () => {
+  const url = '/api/v1/admin/payables';
+  const payment = { id: '6f1c2a1e-8d4b-4f7a-9c1e-2b5d7a9e0f13', environment: 'TEST', kind: 'TAX', holder: 'ET', currency: 'KES', amount: 45, bankReference: 'TAX-11' };
+
+  it('lists it and books a payment of it', async () => {
+    const res = await as(admin, request(app).get(`${url}?environment=TEST`));
+    expect(res.body.data).toEqual([{ kind: 'TAX', holder: 'ET', currency: 'KES', balance: 45 }]);
+    expect((await as(admin, request(app).post(`${url}/payments`)).send(payment)).status).toBe(201);
+    expect(clients().ledgerClient.PayPayable.mock.calls[0][0]).toEqual({
+      payment_id: payment.id, environment: 'TEST', account_group: 'TAX_PAYABLE', holder: 'ET', currency: 'KES', amount: '45', bank_reference: 'TAX-11',
+    });
+  });
+
+  it('refuses bad input and everybody but a super admin', async () => {
+    for (const bad of [{ kind: 'OTHER' }, { amount: 0 }, { holder: '' }, { bankReference: ' ' }, { environment: 'X' }]) {
+      expect((await as(admin, request(app).post(`${url}/payments`)).send({ ...payment, ...bad })).status).toBe(400);
+    }
+    expect((await as(merchant, request(app).get(`${url}?environment=TEST`))).status).toBe(403);
+    expect(clients().ledgerClient.PayPayable).not.toHaveBeenCalled();
   });
 });

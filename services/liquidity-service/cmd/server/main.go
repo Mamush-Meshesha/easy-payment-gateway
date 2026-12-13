@@ -15,10 +15,12 @@ import (
 	"gorm.io/gorm"
 
 	grpc_auth "payment-gateway/go-grpc-auth"
+	"payment-gateway/go-observability"
 	"payment-gateway/liquidity-service/internal/clients"
 	"payment-gateway/liquidity-service/internal/engine"
 	handler "payment-gateway/liquidity-service/internal/handler/grpc"
 	pb "payment-gateway/liquidity-service/proto"
+	rpb "payment-gateway/reconciliation-service/proto"
 )
 
 // required reads a setting the service cannot run without.
@@ -53,6 +55,9 @@ func main() {
 	if err != nil {
 		log.Fatalf("failed to connect to database: %v", err)
 	}
+	if err := observability.LimitDB(db); err != nil {
+		log.Fatalf("database connections: %v", err)
+	}
 	if err := engine.Migrate(db); err != nil {
 		log.Fatalf("failed to migrate the liquidity tables: %v", err)
 	}
@@ -74,6 +79,7 @@ func main() {
 	defer stop()
 	e.Start(ctx)
 	pb.RegisterLiquidityServiceServer(grpcServer, handler.NewServer(e))
+	rpb.RegisterMovementSourceServer(grpcServer, handler.NewMovements(e))
 
 	port := os.Getenv("SERVICE_PORT")
 	if port == "" {

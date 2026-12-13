@@ -69,4 +69,3 @@ func InsecureInterceptor() grpc.UnaryServerInterceptor {
 		return handler(ctx, req)
 	}
 }
-

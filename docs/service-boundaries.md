@@ -10,7 +10,7 @@ Go was chosen for the financial core due to its concurrency model, memory safety
 - **`provider-service`**: Handles the physical integration with external payment gateways (Telebirr, CBE Birr, etc.). Abstracts all external systems behind a standard gRPC interface.
 - **`ledger-service`**: Maintains the immutable double-entry accounting journal. Strictly ensures the books balance. All financial movements (fees, principal, settlements) are recorded here.
 - **`settlement-service`**: Evaluates merchant balances and triggers payout instructions via providers. Uses a payout state machine to handle delays and failures safely.
-- **`reconciliation-service`**: Ingests CSV files from providers and performs deterministic matching against ledger records to find missing or conflicting transactions.
+- **`reconciliation-service`**: Reads the partners' statements (CSV, MT940, camt.053, or their API), compares them with what the services say has moved, books them in the ledger, and keeps every difference until somebody has explained it.
 - **`transaction-service`**: Provides a consolidated, high-performance read-model for transactions and payment states, optimized for dashboard queries and reporting.
 - **`webhook-service`**: Reliably delivers HTTP callbacks to merchants with HMAC signatures. Includes exponential backoff and dead-letter queues.
 - **`risk-service`**: Enforces transaction limits, velocity rules, and fraud prevention logic via synchronous gRPC checks during payment orchestration.

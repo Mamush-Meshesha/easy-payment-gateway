@@ -4,6 +4,10 @@ import { baseApi } from './baseApi';
 export const ASSIGNABLE_ROLES = ['MERCHANT_ADMIN', 'MERCHANT_DEV', 'MERCHANT_MEMBER'] as const;
 export type AssignableRole = (typeof ASSIGNABLE_ROLES)[number];
 
+/** The team that runs the platform, where a merchant id would be. */
+export const PLATFORM_TEAM = 'platform';
+export type TeamRole = AssignableRole | 'SUPER_ADMIN';
+
 export interface TeamMember {
   userId: string;
   email: string | null;
@@ -16,7 +20,7 @@ export interface TeamMember {
 export interface PendingInvitation {
   id: string;
   email: string;
-  role: AssignableRole;
+  role: TeamRole;
   createdAt: string;
   expiresAt: string;
 }
@@ -34,7 +38,7 @@ export interface CreatedInvitation {
 
 export interface InvitationPreview {
   email: string;
-  role: AssignableRole;
+  role: TeamRole;
   merchantName: string | null;
   expiresAt: string;
   hasAccount: boolean;
@@ -51,7 +55,7 @@ export const teamApi = baseApi.injectEndpoints({
       query: (merchantId) => `${team(merchantId)}/members`,
       providesTags: ['Team'],
     }),
-    inviteMember: builder.mutation<CreatedInvitation, { merchantId: string; email: string; role: AssignableRole }>({
+    inviteMember: builder.mutation<CreatedInvitation, { merchantId: string; email: string; role: TeamRole }>({
       query: ({ merchantId, ...body }) => ({ url: `${team(merchantId)}/invitations`, method: 'POST', body }),
       invalidatesTags: ['Team'],
     }),

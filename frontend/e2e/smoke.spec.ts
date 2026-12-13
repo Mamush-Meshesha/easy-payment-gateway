@@ -49,7 +49,7 @@ test('checkout: a payer pays the store QR in the sandbox', async ({ page, browse
   await payer.goto(payUrl);
   await payer.getByLabel('Amount').fill('12.34');
   await payer.getByRole('button', { name: /Continue to pay/ }).click();
-  await expect(payer).toHaveURL(/\/checkout\//);
+  await expect(payer).toHaveURL(/\/checkout\/s\//);
 
   const telebirr = payer.getByRole('radio', { name: /Telebirr/ });
   if (await telebirr.count()) await telebirr.check({ force: true });

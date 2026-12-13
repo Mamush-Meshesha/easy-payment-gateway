@@ -22,7 +22,7 @@ import { cn } from '@/lib/utils';
 
 const WALLETS = ['Telebirr', 'M-Pesa', 'CBE Birr'];
 
-const PROMISES = ['Test keys in minutes', 'No real money until you go live', 'Signed webhooks'];
+const PROMISES = ['Every African country in the sandbox', 'Ethiopia goes live first', 'Test keys in minutes'];
 
 const STEPS = [
   { title: 'Create an account', body: 'Get test API keys from the dashboard straight away.' },
@@ -31,7 +31,7 @@ const STEPS = [
 ];
 
 const DEV_POINTS = [
-  'One REST call creates a payment; the payer approves it on their phone.',
+  'One REST call makes a checkout; the payer pays in their own currency.',
   'Idempotency keys make retries safe, so a payer is never charged twice.',
   'Every status change arrives as a signed webhook you can verify.',
 ];
@@ -42,15 +42,14 @@ const LEDGER = [
   { account: 'Fees', debit: '', credit: '145.00' },
 ];
 
-const SAMPLE = `curl https://<your-gateway>/api/v1/payments \\
+const SAMPLE = `curl https://<your-gateway>/api/v1/checkout/sessions \\
   -H "X-API-Key: sk_test_..." \\
   -H "Idempotency-Key: order-1001" \\
   -H "Content-Type: application/json" \\
   -d '{
     "merchantReference": "order-1001",
     "amount": 500000,
-    "currency": "ETB",
-    "paymentMethod": "TELEBIRR"
+    "currency": "ETB"
   }'`;
 
 const CTA_SIZE = 'h-12 px-6 text-base';
@@ -148,7 +147,7 @@ function Features() {
     <section className="mx-auto w-full max-w-7xl px-4 py-20 sm:px-6 lg:py-28">
       <SectionHeading eyebrow="Platform" title="Everything a payment stack needs, already built" lead="The parts you would otherwise spend months building, in one account." />
       <div className="mt-12 grid gap-4 md:grid-cols-2 lg:grid-cols-6">
-        <Tile icon={Smartphone} title="Online payments" body="Create a payment from your server. The payer approves the wallet prompt on their phone." className="lg:col-span-4">
+        <Tile icon={Smartphone} title="Hosted checkout" body="Send the payer to our page. They pick their country and wallet, read it in their language, and approve on their phone." className="lg:col-span-4">
           <div className="grid gap-2 sm:grid-cols-3">
             {WALLETS.map((w) => (
               <div key={w} className="flex items-center gap-2 rounded-lg border bg-background px-3 py-2.5 text-sm font-medium">
@@ -237,14 +236,14 @@ function Developers() {
               <span className="size-3 rounded-full bg-warning/80" />
               <span className="size-3 rounded-full bg-success/70" />
             </span>
-            <span className="text-xs font-medium text-muted-foreground">Create a payment</span>
+            <span className="text-xs font-medium text-muted-foreground">Make a checkout</span>
           </figcaption>
           <pre className="overflow-x-auto p-5 font-mono text-xs leading-relaxed sm:text-sm">
             <code>{SAMPLE}</code>
           </pre>
           <div className="flex items-center gap-2 border-t bg-muted/40 px-5 py-3 font-mono text-xs">
             <span className="rounded bg-success px-1.5 py-0.5 font-semibold text-success-foreground">201</span>
-            <span className="text-muted-foreground">{'{ "status": "PENDING", … }'}</span>
+            <span className="text-muted-foreground">{'{ "url": "https://…/checkout/s/…", … }'}</span>
           </div>
         </figure>
       </div>
@@ -270,10 +269,10 @@ export default function LandingPage() {
               <ArrowRight className="size-3.5" aria-hidden />
             </Link>
             <h1 className="mt-6 text-5xl font-semibold tracking-tighter text-balance sm:text-6xl lg:text-7xl">
-              Payments for Ethiopia, <span className="bg-linear-to-r from-primary to-chart-4 bg-clip-text text-transparent">made simple.</span>
+              Payments for Africa, <span className="bg-linear-to-r from-primary to-chart-4 bg-clip-text text-transparent">made simple.</span>
             </h1>
             <p className="mt-6 max-w-xl text-lg text-muted-foreground sm:text-xl">
-              Accept {WALLETS.join(', ')} and more with one API, or in person with a QR code. Track every payment, refund and payout in one dashboard.
+              Your customers pay from their country, with their wallet, in their currency. You are paid in yours. One API, one hosted checkout, one dashboard.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link to="/login?mode=signup" className={cn(buttonVariants(), CTA_SIZE, 'shadow-lg shadow-primary/25')}>
@@ -297,7 +296,7 @@ export default function LandingPage() {
 
       <section aria-label="Supported payment methods" className="border-b">
         <div className="mx-auto flex max-w-7xl flex-col items-center gap-6 px-4 py-10 sm:flex-row sm:justify-between sm:px-6">
-          <p className="text-sm font-medium text-muted-foreground">Take payments the way Ethiopians pay</p>
+          <p className="text-sm font-medium text-muted-foreground">Starting with the wallets Ethiopians use</p>
           <ul className="flex flex-wrap items-center justify-center gap-x-10 gap-y-3">
             {[...WALLETS, 'QR code'].map((w) => (
               <li key={w} className="text-xl font-semibold tracking-tight text-muted-foreground">

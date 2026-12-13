@@ -43,7 +43,7 @@ export const SITE_NAV: SiteSection[] = [
   {
     label: 'Products',
     links: [
-      { to: '/products/checkout', label: 'Online payments', description: 'Take wallet payments from your website or app.', icon: CreditCard },
+      { to: '/products/checkout', label: 'Online payments', description: 'Wallets across Africa, on a page we host or your own.', icon: CreditCard },
       { to: '/products/qr-payments', label: 'QR payments', description: 'A permanent QR code for paying in person.', icon: QrCode },
       { to: '/products/radar', label: 'Fraud Radar', description: 'Rules that review every payment before it runs.', icon: Shield },
       { to: '/products/ledger', label: 'Core ledger', description: 'Double-entry accounting behind every payment.', icon: Database },

@@ -1538,7 +1538,15 @@ exports.GetExchangeRateResponse = {
     },
 };
 function createBaseLockExchangeRateRequest() {
-    return { sourceCurrency: "", targetCurrency: "", amount: 0, corridorId: "", officialRates: [], environment: "" };
+    return {
+        sourceCurrency: "",
+        targetCurrency: "",
+        amount: 0,
+        corridorId: "",
+        officialRates: [],
+        environment: "",
+        targetAmount: 0,
+    };
 }
 exports.LockExchangeRateRequest = {
     encode(message, writer = new wire_1.BinaryWriter()) {
@@ -1559,6 +1567,9 @@ exports.LockExchangeRateRequest = {
         }
         if (message.environment !== "") {
             writer.uint32(42).string(message.environment);
+        }
+        if (message.targetAmount !== 0) {
+            writer.uint32(56).int64(message.targetAmount);
         }
         return writer;
     },
@@ -1617,6 +1628,13 @@ exports.LockExchangeRateRequest = {
                         message.environment = reader.string();
                         continue;
                     }
+                    case 7: {
+                        if (tag !== 56) {
+                            break;
+                        }
+                        message.targetAmount = longToNumber(reader.int64());
+                        continue;
+                    }
                 }
                 if ((tag & 7) === 4 || tag === 0) {
                     break;
@@ -1653,6 +1671,11 @@ exports.LockExchangeRateRequest = {
                     ? object.official_rates.map((e) => exports.OfficialRate.fromJSON(e))
                     : [],
             environment: isSet(object.environment) ? globalThis.String(object.environment) : "",
+            targetAmount: isSet(object.targetAmount)
+                ? globalThis.Number(object.targetAmount)
+                : isSet(object.target_amount)
+                    ? globalThis.Number(object.target_amount)
+                    : 0,
         };
     },
     toJSON(message) {
@@ -1675,6 +1698,9 @@ exports.LockExchangeRateRequest = {
         if (message.environment !== "") {
             obj.environment = message.environment;
         }
+        if (message.targetAmount !== 0) {
+            obj.targetAmount = Math.round(message.targetAmount);
+        }
         return obj;
     },
     create(base) {
@@ -1688,6 +1714,7 @@ exports.LockExchangeRateRequest = {
         message.corridorId = object.corridorId ?? "";
         message.officialRates = object.officialRates?.map((e) => exports.OfficialRate.fromPartial(e)) || [];
         message.environment = object.environment ?? "";
+        message.targetAmount = object.targetAmount ?? 0;
         return message;
     },
 };
@@ -1794,6 +1821,7 @@ function createBaseLockExchangeRateResponse() {
         spreadCost: 0,
         pivot: "",
         officialRates: [],
+        amount: 0,
     };
 }
 exports.LockExchangeRateResponse = {
@@ -1821,6 +1849,9 @@ exports.LockExchangeRateResponse = {
         }
         for (const v of message.officialRates) {
             exports.OfficialRate.encode(v, writer.uint32(66).fork()).join();
+        }
+        if (message.amount !== 0) {
+            writer.uint32(72).int64(message.amount);
         }
         return writer;
     },
@@ -1893,6 +1924,13 @@ exports.LockExchangeRateResponse = {
                         message.officialRates.push(exports.OfficialRate.decode(reader, reader.uint32()));
                         continue;
                     }
+                    case 9: {
+                        if (tag !== 72) {
+                            break;
+                        }
+                        message.amount = longToNumber(reader.int64());
+                        continue;
+                    }
                 }
                 if ((tag & 7) === 4 || tag === 0) {
                     break;
@@ -1939,6 +1977,7 @@ exports.LockExchangeRateResponse = {
                 : globalThis.Array.isArray(object?.official_rates)
                     ? object.official_rates.map((e) => exports.OfficialRate.fromJSON(e))
                     : [],
+            amount: isSet(object.amount) ? globalThis.Number(object.amount) : 0,
         };
     },
     toJSON(message) {
@@ -1967,6 +2006,9 @@ exports.LockExchangeRateResponse = {
         if (message.officialRates?.length) {
             obj.officialRates = message.officialRates.map((e) => exports.OfficialRate.toJSON(e));
         }
+        if (message.amount !== 0) {
+            obj.amount = Math.round(message.amount);
+        }
         return obj;
     },
     create(base) {
@@ -1982,6 +2024,7 @@ exports.LockExchangeRateResponse = {
         message.spreadCost = object.spreadCost ?? 0;
         message.pivot = object.pivot ?? "";
         message.officialRates = object.officialRates?.map((e) => exports.OfficialRate.fromPartial(e)) || [];
+        message.amount = object.amount ?? 0;
         return message;
     },
 };

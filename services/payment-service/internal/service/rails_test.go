@@ -21,6 +21,9 @@ type railsRouting struct {
 func (r *railsRouting) ResolveCorridor(context.Context, domain.CorridorRequest) (*domain.Corridor, error) {
 	return nil, errors.New("not used")
 }
+func (r *railsRouting) PayerOptions(context.Context, domain.PayerOptionsRequest) ([]domain.PayerOption, error) {
+	return nil, errors.New("not used")
+}
 func (r *railsRouting) ResolveRails(_ context.Context, req domain.RailRequest) (*domain.Rails, error) {
 	r.asked = req
 	return r.rails, r.err
@@ -52,7 +55,7 @@ func payWith(t *testing.T, prov *railProvider, routing *railsRouting, change fun
 		change(p)
 	}
 	o := NewPaymentOrchestrator(&MockPaymentRepo{payment: p}, &methodsMerchant{enabled: []string{"telebirr", "mpesa"}}, &MockCache{},
-		&MockRiskClient{action: "ALLOW"}, prov, &MockLedger{}, &MockPricing{}, WithRouting(routing))
+		&MockRiskClient{action: "ALLOW"}, prov, &MockLedger{}, &MockPricing{}, WithRouting(routing), cleared())
 	res, err := o.ProcessPublicPayment(context.Background(), &domain.PublicPaymentRequest{PaymentID: p.ID, PaymentMethod: p.PaymentMethod})
 	return p, res, err
 }
@@ -134,7 +137,7 @@ func TestProcessPublicPayment_ChosenMethodPicksTheProvider(t *testing.T) {
 	p := &domain.Payment{ID: uuid.New(), MerchantID: uuid.New(), Status: domain.StateCreated, Amount: 1000, Currency: "ETB", ProviderID: &named, PaymentMethod: "TELEBIRR"}
 	prov := &railProvider{answers: map[uuid.UUID]domain.ProviderResult{mpesa: {Status: "PENDING"}}}
 	o := NewPaymentOrchestrator(&MockPaymentRepo{payment: p}, &methodsMerchant{enabled: []string{"telebirr", "mpesa"}}, &MockCache{},
-		&MockRiskClient{action: "ALLOW"}, prov, &MockLedger{}, &MockPricing{})
+		&MockRiskClient{action: "ALLOW"}, prov, &MockLedger{}, &MockPricing{}, cleared())
 	if _, err := o.ProcessPublicPayment(context.Background(), &domain.PublicPaymentRequest{PaymentID: p.ID, PaymentMethod: "mpesa"}); err != nil {
 		t.Fatal(err)
 	}

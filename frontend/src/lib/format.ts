@@ -25,7 +25,14 @@ export function currencyExponent(code: string): number | undefined {
   return EXPONENTS[code?.trim().toUpperCase()];
 }
 
-const locale = () => (typeof navigator !== 'undefined' && navigator.language) || 'en-US';
+let chosenLocale = '';
+
+/** For pages with a language of their own; without it the browser's locale is used. */
+export function setFormatLocale(locale: string) {
+  chosenLocale = locale;
+}
+
+const locale = () => chosenLocale || (typeof navigator !== 'undefined' && navigator.language) || 'en-US';
 
 /** 2550 ETB → "ETB 25.50" (locale-formatted). `compact` gives "ETB 1.2M". */
 export function formatMoney(minor: number | null | undefined, currency: string, opts: { compact?: boolean } = {}): string {
@@ -110,4 +117,29 @@ export function formatRelative(v: string | number | Date | null | undefined, now
     if (Math.abs(secs) >= size || unit === 'second') return rtf.format(Math.round(secs / size), unit);
   }
   return '—';
+}
+
+/** Six significant digits are enough to check a price by. */
+export function shortRate(rate: string): string {
+  const n = Number(rate);
+  return Number.isFinite(n) ? String(Number(n.toPrecision(6))) : rate;
+}
+
+/** How long something took, in its two largest units: "2 h 5 min". */
+export function formatDuration(from: string, to: string): string {
+  const seconds = Math.max(0, Math.round((Date.parse(to) - Date.parse(from)) / 1000));
+  if (!Number.isFinite(seconds)) return '';
+  const parts: [number, string][] = [
+    [Math.floor(seconds / 86_400), 'd'],
+    [Math.floor(seconds / 3600) % 24, 'h'],
+    [Math.floor(seconds / 60) % 60, 'min'],
+    [seconds % 60, 's'],
+  ];
+  const first = parts.findIndex(([n]) => n > 0);
+  if (first < 0) return 'under 1 s';
+  return parts
+    .slice(first, first + 2)
+    .filter(([n]) => n > 0)
+    .map(([n, unit]) => `${n} ${unit}`)
+    .join(' ');
 }

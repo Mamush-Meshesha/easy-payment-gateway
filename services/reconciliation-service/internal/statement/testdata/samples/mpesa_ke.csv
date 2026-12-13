@@ -1,0 +1,7 @@
+Organisation Name,EasyPay (sample)
+Short Code,000000
+Period,01-12-2026 to 01-12-2026
+Receipt No.,Completion Time,Details,Transaction Status,Paid In,Withdrawn,Balance,A/C No.
+UL1SAMPLE1,01-12-2026 08:15:22,Pay Bill from 2547****341,Completed,"2,500.00",,"52,500.00",0190b003-1111-7aaa-8bbb-000000000001
+UL1SAMPLE2,01-12-2026 08:15:22,Pay Bill Charge,Completed,,-34.00,"52,466.00",UL1SAMPLE1
+UL1SAMPLE3,01-12-2026 19:40:03,Business Payment to 2547****342,Completed,,"-12,000.00","40,466.00",0190b003-1111-7aaa-8bbb-000000000002

@@ -67,7 +67,7 @@ func (s *FxGrpcServer) LockExchangeRate(ctx context.Context, req *pb.LockExchang
 	}
 	lock, err := s.engine.LockRate(ctx, engine.LockRequest{
 		Official:   official,
-		CorridorID: req.CorridorId, Environment: req.Environment, Source: req.SourceCurrency, Target: req.TargetCurrency, Amount: req.Amount,
+		CorridorID: req.CorridorId, Environment: req.Environment, Source: req.SourceCurrency, Target: req.TargetCurrency, Amount: req.Amount, TargetAmount: req.TargetAmount,
 	})
 	if err != nil {
 		return nil, toStatus(err)
@@ -80,6 +80,7 @@ func (s *FxGrpcServer) LockExchangeRate(ctx context.Context, req *pb.LockExchang
 	}
 	return &pb.LockExchangeRateResponse{
 		OfficialRates:   shown,
+		Amount:          lock.AmountMinor,
 		LockId:          lock.LockID,
 		Rate:            rate,
 		RateDecimal:     lock.EffectiveRate,

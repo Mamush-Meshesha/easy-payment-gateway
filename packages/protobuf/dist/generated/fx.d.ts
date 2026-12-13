@@ -127,6 +127,12 @@ export interface LockExchangeRateRequest {
     officialRates: OfficialRate[];
     /** TEST or LIVE: whose currency positions count; anything but TEST is LIVE */
     environment: string;
+    /**
+     * Instead of amount: what the conversion must bring, in minor units of
+     * target_currency. The amount is then the least that does, in whole units of
+     * source_currency, because some wallets take no cents.
+     */
+    targetAmount: number;
 }
 /**
  * The rate an official source gives for the conversion. It is shown next to the
@@ -155,6 +161,8 @@ export interface LockExchangeRateResponse {
     /** set when no source gives the pair: the currency it was priced through */
     pivot: string;
     officialRates: OfficialRate[];
+    /** what is converted, in source minor units */
+    amount: number;
 }
 export interface ConsumeExchangeRateLockRequest {
     lockId: string;

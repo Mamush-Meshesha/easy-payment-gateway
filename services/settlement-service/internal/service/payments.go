@@ -105,10 +105,11 @@ type PaymentPayoutWorker struct {
 	environment string
 	Interval    time.Duration
 	Batch       int
+	AtOnce      int // see eachPayout
 }
 
 func NewPaymentPayoutWorker(repo domain.PayoutRepository, payments domain.PaymentClient, svc SettlementService, environment string) *PaymentPayoutWorker {
-	return &PaymentPayoutWorker{repo: repo, payments: payments, svc: svc, environment: environment, Interval: time.Minute, Batch: 50}
+	return &PaymentPayoutWorker{repo: repo, payments: payments, svc: svc, environment: environment, Interval: time.Minute, Batch: 50, AtOnce: 1}
 }
 
 func (w *PaymentPayoutWorker) Start(ctx context.Context) {
@@ -161,11 +162,11 @@ func (w *PaymentPayoutWorker) start(ctx context.Context) {
 			log.Printf("[PAYMENT PAYOUT] fetch of new payouts failed: %v", err)
 			return
 		}
-		for _, p := range payouts {
+		eachPayout(w.AtOnce, payouts, func(p *domain.Payout) {
 			if err := w.svc.StartPaymentPayout(ctx, p); err != nil {
 				log.Printf("[PAYMENT PAYOUT] %v", err)
 			}
-		}
+		})
 		if len(payouts) < w.Batch || payouts[len(payouts)-1].ID == after {
 			return
 		}

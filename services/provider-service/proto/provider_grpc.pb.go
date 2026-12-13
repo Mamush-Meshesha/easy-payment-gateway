@@ -25,6 +25,7 @@ const (
 	ProviderService_Payout_FullMethodName            = "/provider.ProviderService/Payout"
 	ProviderService_QueryStatus_FullMethodName       = "/provider.ProviderService/QueryStatus"
 	ProviderService_GetBalance_FullMethodName        = "/provider.ProviderService/GetBalance"
+	ProviderService_GetStatement_FullMethodName      = "/provider.ProviderService/GetStatement"
 	ProviderService_VerifyCallback_FullMethodName    = "/provider.ProviderService/VerifyCallback"
 	ProviderService_RunConformance_FullMethodName    = "/provider.ProviderService/RunConformance"
 	ProviderService_ListProviders_FullMethodName     = "/provider.ProviderService/ListProviders"
@@ -45,6 +46,8 @@ type ProviderServiceClient interface {
 	// GetBalance reads the float a partner holds for us.
 	// UNIMPLEMENTED: the partner's API does not offer it.
 	GetBalance(ctx context.Context, in *GetBalanceRequest, opts ...grpc.CallOption) (*GetBalanceResponse, error)
+	// The partner's own record of our account from its API. UNIMPLEMENTED: it has none.
+	GetStatement(ctx context.Context, in *GetStatementRequest, opts ...grpc.CallOption) (*GetStatementResponse, error)
 	// VerifyCallback authenticates a provider's payment callback and reads it. The
 	// caller must still compare the paid amount with its own payment.
 	VerifyCallback(ctx context.Context, in *VerifyCallbackRequest, opts ...grpc.CallOption) (*VerifyCallbackResponse, error)
@@ -127,6 +130,16 @@ func (c *providerServiceClient) GetBalance(ctx context.Context, in *GetBalanceRe
 	return out, nil
 }
 
+func (c *providerServiceClient) GetStatement(ctx context.Context, in *GetStatementRequest, opts ...grpc.CallOption) (*GetStatementResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetStatementResponse)
+	err := c.cc.Invoke(ctx, ProviderService_GetStatement_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *providerServiceClient) VerifyCallback(ctx context.Context, in *VerifyCallbackRequest, opts ...grpc.CallOption) (*VerifyCallbackResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(VerifyCallbackResponse)
@@ -181,6 +194,8 @@ type ProviderServiceServer interface {
 	// GetBalance reads the float a partner holds for us.
 	// UNIMPLEMENTED: the partner's API does not offer it.
 	GetBalance(context.Context, *GetBalanceRequest) (*GetBalanceResponse, error)
+	// The partner's own record of our account from its API. UNIMPLEMENTED: it has none.
+	GetStatement(context.Context, *GetStatementRequest) (*GetStatementResponse, error)
 	// VerifyCallback authenticates a provider's payment callback and reads it. The
 	// caller must still compare the paid amount with its own payment.
 	VerifyCallback(context.Context, *VerifyCallbackRequest) (*VerifyCallbackResponse, error)
@@ -220,6 +235,9 @@ func (UnimplementedProviderServiceServer) QueryStatus(context.Context, *QuerySta
 }
 func (UnimplementedProviderServiceServer) GetBalance(context.Context, *GetBalanceRequest) (*GetBalanceResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetBalance not implemented")
+}
+func (UnimplementedProviderServiceServer) GetStatement(context.Context, *GetStatementRequest) (*GetStatementResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetStatement not implemented")
 }
 func (UnimplementedProviderServiceServer) VerifyCallback(context.Context, *VerifyCallbackRequest) (*VerifyCallbackResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method VerifyCallback not implemented")
@@ -362,6 +380,24 @@ func _ProviderService_GetBalance_Handler(srv interface{}, ctx context.Context, d
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ProviderService_GetStatement_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetStatementRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ProviderServiceServer).GetStatement(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ProviderService_GetStatement_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ProviderServiceServer).GetStatement(ctx, req.(*GetStatementRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _ProviderService_VerifyCallback_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(VerifyCallbackRequest)
 	if err := dec(in); err != nil {
@@ -464,6 +500,10 @@ var ProviderService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetBalance",
 			Handler:    _ProviderService_GetBalance_Handler,
+		},
+		{
+			MethodName: "GetStatement",
+			Handler:    _ProviderService_GetStatement_Handler,
 		},
 		{
 			MethodName: "VerifyCallback",

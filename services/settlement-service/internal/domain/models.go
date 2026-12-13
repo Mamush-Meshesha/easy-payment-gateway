@@ -49,7 +49,7 @@ type Payout struct {
 	Fee                  int64       `json:"fee" gorm:"not null;default:0"`                                               // what the rail charged, minor units of Currency
 	ReportedState        PayoutState `json:"-" gorm:"type:varchar(30);not null;default:''"`                               // last state payment-service was told
 	CreatedAt            time.Time   `json:"createdAt" gorm:"autoCreateTime"`
-	UpdatedAt            time.Time   `json:"updatedAt" gorm:"autoUpdateTime"`
+	UpdatedAt            time.Time   `json:"updatedAt" gorm:"autoUpdateTime;index"`
 }
 
 // GoesTo reports whether the payout was made to this destination.

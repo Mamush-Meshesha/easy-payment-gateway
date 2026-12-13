@@ -40,14 +40,16 @@ type CreatePaymentRequest struct {
 	Currency          string `json:"currency" binding:"required,currency"`
 	CustomerID        string `json:"customerId"`
 	IPAddress         string `json:"ipAddress"`
-	// Domestic payments name the method and provider; cross-border payments
+	// Domestic payments name the method; cross-border payments
 	// (settlementCurrency set) are routed by the corridor instead.
 	PaymentMethod string    `json:"paymentMethod" binding:"required_without=SettlementCurrency"`
-	ProviderID    uuid.UUID `json:"providerId" binding:"required_without=SettlementCurrency"`
+	ProviderID    uuid.UUID `json:"providerId"` // without it, the provider of the method
 	ReturnURL     string    `json:"returnUrl"`
 	CancelURL     string    `json:"cancelUrl"`
 	PayerPhone    string    `json:"payerPhone"`                             // required for push-to-phone methods (M-Pesa)
 	PayerCountry  string    `json:"payerCountry" binding:"omitempty,len=2"` // ISO 3166-1 alpha-2
+	// Who pays. Cross-border payments need it where the law asks for it.
+	Payer domain.PayerDetails `json:"payer"`
 	// Cross-border: the merchant is paid in this currency. fxLockId is a quote
 	// from GET /api/v1/fx/quote; without one the current rate is locked.
 	SettlementCurrency string `json:"settlementCurrency" binding:"omitempty,currency"`
@@ -124,6 +126,7 @@ func (h *PaymentHandler) HandleCreatePayment(c *gin.Context) {
 		CancelURL:          req.CancelURL,
 		PayerPhone:         req.PayerPhone,
 		PayerCountry:       req.PayerCountry,
+		Payer:              req.Payer,
 		SettlementCurrency: req.SettlementCurrency,
 		FxLockID:           req.FxLockID,
 		QuoteID:            req.QuoteID,
@@ -147,20 +150,15 @@ func (h *PaymentHandler) HandleCreatePayment(c *gin.Context) {
 			apierrors.BadGateway(c, apierrors.ErrCodeProviderUnavailable, "The payment provider rejected the request")
 			return
 		}
-		if errors.Is(err, domain.ErrCrossBorderUnavailable) {
-			c.JSON(http.StatusUnprocessableEntity, gin.H{"error": "cross_border_unavailable", "message": err.Error()})
-			return
-		}
 		if errors.Is(err, domain.ErrPayerCountryRequired) {
 			apierrors.BadRequest(c, apierrors.ErrCodeValidationFailed, err.Error())
 			return
 		}
-		if errors.Is(err, domain.ErrQuoteInvalid) || errors.Is(err, domain.ErrQuoteMismatch) {
-			quoteRefused(c, err)
+		if quoteRefused(c, err) {
 			return
 		}
 		log.Printf("[ERROR] ProcessPayment internal error: %v", err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal_error", "message": err.Error()})
+		apierrors.InternalError(c, c.GetHeader("X-Trace-Id"))
 		return
 	}
 
@@ -170,7 +168,7 @@ func (h *PaymentHandler) HandleCreatePayment(c *gin.Context) {
 		c.JSON(http.StatusOK, res)
 	case domain.StateFailed:
 		c.JSON(http.StatusUnprocessableEntity, res)
-	case domain.StateCreated, domain.StateInitiated, domain.StateProcessing, domain.StatePending, domain.StateUnknown, domain.StateCompletionPending, domain.StateRequiresAction:
+	case domain.StateCreated, domain.StateInitiated, domain.StateProcessing, domain.StatePending, domain.StateUnknown, domain.StateCompletionPending, domain.StateRequiresAction, domain.StateInReview:
 		c.JSON(http.StatusAccepted, res)
 	default:
 		c.JSON(http.StatusOK, res)
@@ -344,7 +342,7 @@ func (h *PaymentHandler) HandleGetPayment(c *gin.Context) {
 		provIDStr = &s
 	}
 
-	c.JSON(http.StatusOK, gin.H{
+	body := gin.H{
 		"id":                 payment.ID.String(),
 		"paymentId":          payment.ID.String(),
 		"payment_id":         payment.ID.String(),
@@ -371,7 +369,20 @@ func (h *PaymentHandler) HandleGetPayment(c *gin.Context) {
 		"created_at":         payment.CreatedAt,
 		"updatedAt":          payment.UpdatedAt,
 		"updated_at":         payment.UpdatedAt,
-	})
+	}
+	if payment.PayerCountry != "" {
+		body["payerCountry"] = payment.PayerCountry
+	}
+	if payment.CheckoutSessionID != nil {
+		body["checkoutSessionId"] = payment.CheckoutSessionID
+	}
+	if payment.IsCrossBorder {
+		body["settlementCurrency"] = payment.SettlementCurrency
+		body["settlementAmount"] = payment.SettlementAmount
+		body["fxRate"] = payment.FxRate
+		body["settlementStatus"] = payment.SettlementStatus
+	}
+	c.JSON(http.StatusOK, body)
 }
 
 // HandleGetPublicPayment returns public-safe payment details for the checkout page.
@@ -450,6 +461,9 @@ func (h *PaymentHandler) HandleGetPublicPayment(c *gin.Context) {
 		"returnUrl":             payment.ReturnURL,
 		"cancelUrl":             payment.CancelURL,
 	}
+	if payment.CheckoutURL != "" {
+		body["checkoutUrl"] = payment.CheckoutURL
+	}
 	if payment.IsCrossBorder {
 		// What the merchant receives, at the rate locked for this payment.
 		body["settlementCurrency"] = payment.SettlementCurrency
@@ -473,6 +487,8 @@ type ProcessPublicPaymentBody struct {
 	PaymentMethod string `json:"paymentMethod"`
 	PhoneNumber   string `json:"phoneNumber"`
 	PayerCountry  string `json:"payerCountry" binding:"omitempty,len=2"` // ISO 3166-1 alpha-2
+	// Who pays; needed when the answer is payer_details_required.
+	Payer domain.PayerDetails `json:"payer"`
 }
 
 // HandleProcessPublicPayment is used by the frontend checkout page to finalize payment.
@@ -504,6 +520,7 @@ func (h *PaymentHandler) HandleProcessPublicPayment(c *gin.Context) {
 		PaymentMethod: body.PaymentMethod,
 		PhoneNumber:   body.PhoneNumber,
 		PayerCountry:  body.PayerCountry,
+		Payer:         body.Payer,
 		IPAddress:     c.ClientIP(),
 	}
 
@@ -518,6 +535,9 @@ func (h *PaymentHandler) HandleProcessPublicPayment(c *gin.Context) {
 				"error":   "payment_not_payable",
 				"message": "This payment has already been started or has ended. Reload to see its status.",
 			})
+			return
+		}
+		if complianceRefused(c, err) {
 			return
 		}
 		log.Printf("[ERROR] ProcessPublicPayment failed: %v", err)

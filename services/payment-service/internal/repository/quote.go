@@ -36,6 +36,17 @@ func (r *QuoteRepositoryImpl) GetQuote(ctx context.Context, id, merchantID uuid.
 	return &q, nil
 }
 
+func (r *QuoteRepositoryImpl) ListQuotes(ctx context.Context, merchantID uuid.UUID, environment string, limit, offset int) ([]domain.Quote, int64, error) {
+	q := r.db.WithContext(ctx).Model(&domain.Quote{}).Where("merchant_id = ? AND environment = ?", merchantID, environment)
+	var total int64
+	if err := q.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	var out []domain.Quote
+	err := q.Order("created_at DESC, id DESC").Limit(limit).Offset(offset).Find(&out).Error
+	return out, total, err
+}
+
 func (r *QuoteRepositoryImpl) UseQuote(ctx context.Context, id, paymentID uuid.UUID, now time.Time) error {
 	res := r.db.WithContext(ctx).Model(&domain.Quote{}).
 		Where("id = ? AND payment_id IS NULL AND expires_at > ?", id, now).Update("payment_id", paymentID)
@@ -50,7 +61,7 @@ func (r *QuoteRepositoryImpl) AnnounceExpired(ctx context.Context, since, now ti
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// Skip rows another instance is announcing.
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).
-			Where("payment_id IS NULL AND expired_event_at IS NULL AND expires_at >= ? AND expires_at < ?", since, now).
+			Where("payment_id IS NULL AND checkout_session_id IS NULL AND expired_event_at IS NULL AND expires_at >= ? AND expires_at < ?", since, now).
 			Order("expires_at").Limit(limit).Find(&quotes).Error; err != nil {
 			return err
 		}

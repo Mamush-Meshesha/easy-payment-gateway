@@ -40,7 +40,7 @@ func (c *FXClientImpl) LockRate(ctx context.Context, req domain.FXRequest) (*dom
 	res, err := c.client.LockExchangeRate(ctx, &pbFx.LockExchangeRateRequest{
 		OfficialRates: official,
 		CorridorId:    req.CorridorID, Environment: strings.ToUpper(req.Environment),
-		SourceCurrency: req.Source, TargetCurrency: req.Target, Amount: req.Amount,
+		SourceCurrency: req.Source, TargetCurrency: req.Target, Amount: req.Amount, TargetAmount: req.Receive,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", domain.ErrFXQuote, err)
@@ -48,12 +48,15 @@ func (c *FXClientImpl) LockRate(ctx context.Context, req domain.FXRequest) (*dom
 	if len(res.OfficialRates) != len(req.Official) {
 		return nil, fmt.Errorf("%w: the official rate is missing", domain.ErrFXQuote)
 	}
+	if req.Receive > 0 && (res.Amount <= 0 || res.ConvertedAmount < req.Receive) || req.Receive == 0 && res.Amount != 0 && res.Amount != req.Amount {
+		return nil, fmt.Errorf("%w: fx-service priced another amount", domain.ErrFXQuote)
+	}
 	shown := make([]domain.OfficialRate, 0, len(res.OfficialRates))
 	for _, o := range res.OfficialRates {
 		shown = append(shown, domain.OfficialRate{Currency: o.Currency, Source: o.Source, Rate: o.Rate})
 	}
 	return &domain.FXQuote{
-		LockID: res.LockId, SourceCurrency: strings.ToUpper(req.Source), TargetCurrency: strings.ToUpper(req.Target), Amount: req.Amount,
+		LockID: res.LockId, SourceCurrency: strings.ToUpper(req.Source), TargetCurrency: strings.ToUpper(req.Target), Amount: max(res.Amount, req.Amount),
 		Rate: res.RateDecimal, ConvertedAmount: res.ConvertedAmount, SpreadCost: res.SpreadCost,
 		ExpiresAt: time.Unix(res.ExpiresAt, 0).UTC(), Pivot: res.Pivot, OfficialRates: shown,
 	}, nil

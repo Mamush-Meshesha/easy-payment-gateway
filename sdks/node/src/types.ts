@@ -6,24 +6,46 @@ export type PaymentStatus =
   | 'UNKNOWN'
   | 'COMPLETION_PENDING'
   | 'REQUIRES_ACTION'
+  /** Held for a compliance check; nothing is collected yet. It ends in another status. */
+  | 'IN_REVIEW'
   | 'SUCCEEDED'
   | 'FAILED'
   | 'CANCELLED'
   | 'EXPIRED';
 
+export type SettlementStatus = 'PENDING' | 'SETTLED' | 'PAID_OUT' | 'FAILED' | 'RETURN_PENDING' | 'RETURNED' | 'RETURN_FAILED';
+
 export interface PaymentResponse {
   id: string;
   status: PaymentStatus;
-  reason: string;
   merchantId: string;
   environment: 'LIVE' | 'TEST';
   merchantReference: string;
   amount: number;
   currency: string;
+  refundedAmount: number;
   paymentMethod: string;
-  returnUrl?: string;
-  cancelUrl?: string;
+  customerId?: string;
+  payerCountry?: string;
+  /** Set when the payer paid on a hosted checkout: the id of checkout.create(). */
+  checkoutSessionId?: string;
+  /** Cross-border only, as are the next three. */
+  settlementCurrency?: string;
+  settlementAmount?: number;
+  fxRate?: string;
+  /** How far the money is on its way to you. */
+  settlementStatus?: SettlementStatus;
   createdAt: string;
+  updatedAt: string;
+}
+
+/** Who pays. The law of some countries asks for it on cross-border payments. */
+export interface PayerDetails {
+  name?: string;
+  /** YYYY-MM-DD */
+  birthDate?: string;
+  address?: string;
+  idNumber?: string;
 }
 
 export interface CreatePaymentOptions {
@@ -34,12 +56,14 @@ export interface CreatePaymentOptions {
   ipAddress?: string;
   /** Required for domestic payments, e.g. 'TELEBIRR', 'CBE_BIRR', 'MPESA'. Cross-border payments are routed by corridor. */
   paymentMethod?: string;
-  /** Required for domestic payments. */
+  /** Only to name a provider yourself; the payment method already has one. */
   providerId?: string;
   /** The payer's mobile number, for push-to-phone methods such as M-Pesa. */
   payerPhone?: string;
   /** ISO 3166-1 alpha-2 country of the payer. Required for cross-border payments. */
   payerCountry?: string;
+  /** Cross-border: send what a PayerDetailsRequiredError asks for. */
+  payer?: PayerDetails;
   /** Cross-border: the currency the merchant is settled in (e.g. 'ETB' for a KES payment). */
   settlementCurrency?: string;
   /** Cross-border: a lockId from fx.quote(). Without one the current rate is locked at creation. */
@@ -116,6 +140,8 @@ export interface CreatePaymentResponse {
   id: string;
   status: PaymentStatus;
   reason?: string;
+  /** Set on some refusals, e.g. limit_exceeded. */
+  code?: string;
   checkout_url?: string;
   /** Cross-border only: the merchant is credited settlementAmount (minor units) of settlementCurrency. */
   settlementCurrency?: string;
@@ -135,7 +161,6 @@ export interface CreateQuoteOptions {
   settlementCurrency?: string;
 }
 
-/** Amounts are minor units of the currency they belong to. */
 /** A central bank's rate, shown where the law of a country on the corridor wants it. It does not change the price. */
 export interface OfficialRate {
   /** Whose official rate it is. */
@@ -145,6 +170,7 @@ export interface OfficialRate {
   rate: string;
 }
 
+/** Amounts are minor units of the currency they belong to. */
 export interface Quote {
   quoteId: string;
   payerAmount: number;
@@ -152,8 +178,10 @@ export interface Quote {
   /** What you are credited, after the fee. */
   merchantAmount: number;
   merchantCurrency: string;
-  /** In payerCurrency. */
+  /** In payerCurrency, with tax. */
   fee: number;
+  /** The part of fee that is tax. */
+  tax?: number;
   /** Cross-border only. */
   fxRate?: string;
   /** Set when there is no direct rate: the currency it was priced through, e.g. USD. */
@@ -163,6 +191,24 @@ export interface Quote {
   corridorId?: string;
   /** Show these to the payer next to fxRate. */
   officialRates?: OfficialRate[];
+  expiresAt: string;
+}
+
+export interface CreateCheckoutOptions {
+  /** What you are paid, in minor units of currency. The payer pays in their own currency. */
+  amount: number;
+  currency: string;
+  merchantReference: string;
+  customerId?: string;
+  /** Where the payer goes after paying. Learn the outcome from the webhook, not from this visit. */
+  returnUrl?: string;
+  cancelUrl?: string;
+}
+
+export interface Checkout {
+  id: string;
+  /** Send the payer here. */
+  url: string;
   expiresAt: string;
 }
 
@@ -290,7 +336,7 @@ export interface PaymentStatusChangedEvent {
   settlementAmount?: number;
   fxRate?: string;
   /** Not on status changes: how far the money is on its way to you. */
-  settlementStatus?: 'PENDING' | 'SETTLED' | 'PAID_OUT' | 'FAILED' | 'RETURNED';
+  settlementStatus?: SettlementStatus;
   /** Not on status changes: what you get, after the fee, in settlementCurrency. */
   merchantAmount?: number;
 }

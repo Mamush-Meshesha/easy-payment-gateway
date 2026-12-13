@@ -8,6 +8,8 @@ on:
   pull_request:
   workflow_call:
   workflow_dispatch:
+  schedule:
+    - cron: '0 2 * * *' # every night: the sandbox schemes, the bank schemas and everything else
 
 permissions:
   contents: read
@@ -78,8 +80,9 @@ jobs:
       - name: xmllint
         if: endsWith(matrix.module, 'go-iso20022')
         run: sudo apt-get update -q && sudo apt-get install -yq libxml2-utils
-      - name: go test
-        run: go test -race -count=1 ./...
+      - name: go test, with the coverage it must keep
+        working-directory: .
+        run: scripts/ci/go-coverage.sh ${{ matrix.module }}
 
   node:
     name: Node ${{ matrix.service }}
@@ -107,7 +110,7 @@ jobs:
         working-directory: ${{ matrix.service }}
         env:
           CI: 'true'
-        run: npm test -- --forceExit
+        run: npm test -- --forceExit --coverage --coverageReporters=text-summary
 
   sdk:
     name: Node SDK
@@ -123,7 +126,7 @@ jobs:
           cache: npm
           cache-dependency-path: sdks/node/package-lock.json
       - run: npm ci
-      - run: npm run build
+      - run: npm test
 
   frontend:
     name: Frontend
@@ -140,4 +143,5 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm run lint
+      - run: npm test
       - run: npm run build

@@ -159,7 +159,7 @@ export default function SettlementsList() {
                       <p className="text-xs text-muted-foreground">
                         {d.accountName ? `${d.accountName} · ` : ''}Updated {formatDateTime(d.updatedAt)}
                       </p>
-                      {d.method === 'BANK' && <p className="text-xs text-warning">{BANK_NOT_PAID_YET}</p>}
+                      {d.method === 'BANK' && <p className="text-xs text-muted-foreground">{BANK_NOT_PAID_YET}</p>}
                     </div>
                     {can('payouts.manage') && (
                       <Button size="icon-sm" variant="ghost" aria-label={`Change ${d.currency} destination`} onClick={() => setEditing(d)} disabled={!providers.data}>

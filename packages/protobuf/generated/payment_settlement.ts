@@ -138,6 +138,15 @@ export interface CompleteSettlementRequest {
 export interface CompleteSettlementResponse {
 }
 
+export interface ExpectSettlementRequest {
+  paymentId: string;
+  /** RFC 3339 */
+  expectedAt: string;
+}
+
+export interface ExpectSettlementResponse {
+}
+
 export interface GetPayoutOutcomesRequest {
   /** at most 100 */
   paymentIds: string[];
@@ -153,6 +162,29 @@ export interface PayoutOutcome {
 
 export interface GetPayoutOutcomesResponse {
   outcomes: PayoutOutcome[];
+}
+
+export interface ResolveReviewRequest {
+  paymentId: string;
+  release: boolean;
+}
+
+export interface ResolveReviewResponse {
+  status: string;
+}
+
+export interface GetPaymentStatusesRequest {
+  /** at most 500 */
+  paymentIds: string[];
+}
+
+export interface PaymentStatusEntry {
+  paymentId: string;
+  status: string;
+}
+
+export interface GetPaymentStatusesResponse {
+  payments: PaymentStatusEntry[];
 }
 
 function createBaseListPayoutsDueRequest(): ListPayoutsDueRequest {
@@ -1762,6 +1794,151 @@ export const CompleteSettlementResponse: MessageFns<CompleteSettlementResponse> 
   },
 };
 
+function createBaseExpectSettlementRequest(): ExpectSettlementRequest {
+  return { paymentId: "", expectedAt: "" };
+}
+
+export const ExpectSettlementRequest: MessageFns<ExpectSettlementRequest> = {
+  encode(message: ExpectSettlementRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.paymentId !== "") {
+      writer.uint32(10).string(message.paymentId);
+    }
+    if (message.expectedAt !== "") {
+      writer.uint32(18).string(message.expectedAt);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): ExpectSettlementRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseExpectSettlementRequest();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.paymentId = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.expectedAt = reader.string();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): ExpectSettlementRequest {
+    return {
+      paymentId: isSet(object.paymentId)
+        ? globalThis.String(object.paymentId)
+        : isSet(object.payment_id)
+        ? globalThis.String(object.payment_id)
+        : "",
+      expectedAt: isSet(object.expectedAt)
+        ? globalThis.String(object.expectedAt)
+        : isSet(object.expected_at)
+        ? globalThis.String(object.expected_at)
+        : "",
+    };
+  },
+
+  toJSON(message: ExpectSettlementRequest): unknown {
+    const obj: any = {};
+    if (message.paymentId !== "") {
+      obj.paymentId = message.paymentId;
+    }
+    if (message.expectedAt !== "") {
+      obj.expectedAt = message.expectedAt;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<ExpectSettlementRequest>, I>>(base?: I): ExpectSettlementRequest {
+    return ExpectSettlementRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<ExpectSettlementRequest>, I>>(object: I): ExpectSettlementRequest {
+    const message = createBaseExpectSettlementRequest();
+    message.paymentId = object.paymentId ?? "";
+    message.expectedAt = object.expectedAt ?? "";
+    return message;
+  },
+};
+
+function createBaseExpectSettlementResponse(): ExpectSettlementResponse {
+  return {};
+}
+
+export const ExpectSettlementResponse: MessageFns<ExpectSettlementResponse> = {
+  encode(_: ExpectSettlementResponse, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): ExpectSettlementResponse {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseExpectSettlementResponse();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(_: any): ExpectSettlementResponse {
+    return {};
+  },
+
+  toJSON(_: ExpectSettlementResponse): unknown {
+    const obj: any = {};
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<ExpectSettlementResponse>, I>>(base?: I): ExpectSettlementResponse {
+    return ExpectSettlementResponse.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<ExpectSettlementResponse>, I>>(_: I): ExpectSettlementResponse {
+    const message = createBaseExpectSettlementResponse();
+    return message;
+  },
+};
+
 function createBaseGetPayoutOutcomesRequest(): GetPayoutOutcomesRequest {
   return { paymentIds: [] };
 }
@@ -2019,6 +2196,395 @@ export const GetPayoutOutcomesResponse: MessageFns<GetPayoutOutcomesResponse> = 
   },
 };
 
+function createBaseResolveReviewRequest(): ResolveReviewRequest {
+  return { paymentId: "", release: false };
+}
+
+export const ResolveReviewRequest: MessageFns<ResolveReviewRequest> = {
+  encode(message: ResolveReviewRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.paymentId !== "") {
+      writer.uint32(10).string(message.paymentId);
+    }
+    if (message.release !== false) {
+      writer.uint32(16).bool(message.release);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): ResolveReviewRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseResolveReviewRequest();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.paymentId = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 16) {
+              break;
+            }
+
+            message.release = reader.bool();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): ResolveReviewRequest {
+    return {
+      paymentId: isSet(object.paymentId)
+        ? globalThis.String(object.paymentId)
+        : isSet(object.payment_id)
+        ? globalThis.String(object.payment_id)
+        : "",
+      release: isSet(object.release) ? globalThis.Boolean(object.release) : false,
+    };
+  },
+
+  toJSON(message: ResolveReviewRequest): unknown {
+    const obj: any = {};
+    if (message.paymentId !== "") {
+      obj.paymentId = message.paymentId;
+    }
+    if (message.release !== false) {
+      obj.release = message.release;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<ResolveReviewRequest>, I>>(base?: I): ResolveReviewRequest {
+    return ResolveReviewRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<ResolveReviewRequest>, I>>(object: I): ResolveReviewRequest {
+    const message = createBaseResolveReviewRequest();
+    message.paymentId = object.paymentId ?? "";
+    message.release = object.release ?? false;
+    return message;
+  },
+};
+
+function createBaseResolveReviewResponse(): ResolveReviewResponse {
+  return { status: "" };
+}
+
+export const ResolveReviewResponse: MessageFns<ResolveReviewResponse> = {
+  encode(message: ResolveReviewResponse, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.status !== "") {
+      writer.uint32(10).string(message.status);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): ResolveReviewResponse {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseResolveReviewResponse();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.status = reader.string();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): ResolveReviewResponse {
+    return { status: isSet(object.status) ? globalThis.String(object.status) : "" };
+  },
+
+  toJSON(message: ResolveReviewResponse): unknown {
+    const obj: any = {};
+    if (message.status !== "") {
+      obj.status = message.status;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<ResolveReviewResponse>, I>>(base?: I): ResolveReviewResponse {
+    return ResolveReviewResponse.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<ResolveReviewResponse>, I>>(object: I): ResolveReviewResponse {
+    const message = createBaseResolveReviewResponse();
+    message.status = object.status ?? "";
+    return message;
+  },
+};
+
+function createBaseGetPaymentStatusesRequest(): GetPaymentStatusesRequest {
+  return { paymentIds: [] };
+}
+
+export const GetPaymentStatusesRequest: MessageFns<GetPaymentStatusesRequest> = {
+  encode(message: GetPaymentStatusesRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    for (const v of message.paymentIds) {
+      writer.uint32(10).string(v!);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): GetPaymentStatusesRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseGetPaymentStatusesRequest();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.paymentIds.push(reader.string());
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): GetPaymentStatusesRequest {
+    return {
+      paymentIds: globalThis.Array.isArray(object?.paymentIds)
+        ? object.paymentIds.map((e: any) => globalThis.String(e))
+        : globalThis.Array.isArray(object?.payment_ids)
+        ? object.payment_ids.map((e: any) => globalThis.String(e))
+        : [],
+    };
+  },
+
+  toJSON(message: GetPaymentStatusesRequest): unknown {
+    const obj: any = {};
+    if (message.paymentIds?.length) {
+      obj.paymentIds = message.paymentIds;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<GetPaymentStatusesRequest>, I>>(base?: I): GetPaymentStatusesRequest {
+    return GetPaymentStatusesRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<GetPaymentStatusesRequest>, I>>(object: I): GetPaymentStatusesRequest {
+    const message = createBaseGetPaymentStatusesRequest();
+    message.paymentIds = object.paymentIds?.map((e) => e) || [];
+    return message;
+  },
+};
+
+function createBasePaymentStatusEntry(): PaymentStatusEntry {
+  return { paymentId: "", status: "" };
+}
+
+export const PaymentStatusEntry: MessageFns<PaymentStatusEntry> = {
+  encode(message: PaymentStatusEntry, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.paymentId !== "") {
+      writer.uint32(10).string(message.paymentId);
+    }
+    if (message.status !== "") {
+      writer.uint32(18).string(message.status);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): PaymentStatusEntry {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBasePaymentStatusEntry();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.paymentId = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.status = reader.string();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): PaymentStatusEntry {
+    return {
+      paymentId: isSet(object.paymentId)
+        ? globalThis.String(object.paymentId)
+        : isSet(object.payment_id)
+        ? globalThis.String(object.payment_id)
+        : "",
+      status: isSet(object.status) ? globalThis.String(object.status) : "",
+    };
+  },
+
+  toJSON(message: PaymentStatusEntry): unknown {
+    const obj: any = {};
+    if (message.paymentId !== "") {
+      obj.paymentId = message.paymentId;
+    }
+    if (message.status !== "") {
+      obj.status = message.status;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<PaymentStatusEntry>, I>>(base?: I): PaymentStatusEntry {
+    return PaymentStatusEntry.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<PaymentStatusEntry>, I>>(object: I): PaymentStatusEntry {
+    const message = createBasePaymentStatusEntry();
+    message.paymentId = object.paymentId ?? "";
+    message.status = object.status ?? "";
+    return message;
+  },
+};
+
+function createBaseGetPaymentStatusesResponse(): GetPaymentStatusesResponse {
+  return { payments: [] };
+}
+
+export const GetPaymentStatusesResponse: MessageFns<GetPaymentStatusesResponse> = {
+  encode(message: GetPaymentStatusesResponse, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    for (const v of message.payments) {
+      PaymentStatusEntry.encode(v!, writer.uint32(10).fork()).join();
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): GetPaymentStatusesResponse {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseGetPaymentStatusesResponse();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.payments.push(PaymentStatusEntry.decode(reader, reader.uint32()));
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): GetPaymentStatusesResponse {
+    return {
+      payments: globalThis.Array.isArray(object?.payments)
+        ? object.payments.map((e: any) => PaymentStatusEntry.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: GetPaymentStatusesResponse): unknown {
+    const obj: any = {};
+    if (message.payments?.length) {
+      obj.payments = message.payments.map((e) => PaymentStatusEntry.toJSON(e));
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<GetPaymentStatusesResponse>, I>>(base?: I): GetPaymentStatusesResponse {
+    return GetPaymentStatusesResponse.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<GetPaymentStatusesResponse>, I>>(object: I): GetPaymentStatusesResponse {
+    const message = createBaseGetPaymentStatusesResponse();
+    message.payments = object.payments?.map((e) => PaymentStatusEntry.fromPartial(e)) || [];
+    return message;
+  },
+};
+
 /**
  * The payout side of cross-border payments, for settlement-service. Payouts are
  * created from payments whose SETTLEMENT leg completed; settlement-service
@@ -2255,6 +2821,21 @@ export const PaymentLiquidityServiceService = {
       Buffer.from(CompleteSettlementResponse.encode(value).finish()),
     responseDeserialize: (value: Buffer): CompleteSettlementResponse => CompleteSettlementResponse.decode(value),
   },
+  /**
+   * When money for a payment that waits can next arrive; shown on its leg. Harmless
+   * when it does not wait any more.
+   */
+  expectSettlement: {
+    path: "/payment_settlement.PaymentLiquidityService/ExpectSettlement" as const,
+    requestStream: false as const,
+    responseStream: false as const,
+    requestSerialize: (value: ExpectSettlementRequest): Buffer =>
+      Buffer.from(ExpectSettlementRequest.encode(value).finish()),
+    requestDeserialize: (value: Buffer): ExpectSettlementRequest => ExpectSettlementRequest.decode(value),
+    responseSerialize: (value: ExpectSettlementResponse): Buffer =>
+      Buffer.from(ExpectSettlementResponse.encode(value).finish()),
+    responseDeserialize: (value: Buffer): ExpectSettlementResponse => ExpectSettlementResponse.decode(value),
+  },
   /** What became of settled payments. */
   getPayoutOutcomes: {
     path: "/payment_settlement.PaymentLiquidityService/GetPayoutOutcomes" as const,
@@ -2277,6 +2858,11 @@ export interface PaymentLiquidityServiceServer extends UntypedServiceImplementat
    * FAILED_PRECONDITION: the payment has no pending settlement.
    */
   completeSettlement: handleUnaryCall<CompleteSettlementRequest, CompleteSettlementResponse>;
+  /**
+   * When money for a payment that waits can next arrive; shown on its leg. Harmless
+   * when it does not wait any more.
+   */
+  expectSettlement: handleUnaryCall<ExpectSettlementRequest, ExpectSettlementResponse>;
   /** What became of settled payments. */
   getPayoutOutcomes: handleUnaryCall<GetPayoutOutcomesRequest, GetPayoutOutcomesResponse>;
 }
@@ -2317,6 +2903,25 @@ export interface PaymentLiquidityServiceClient extends Client {
     options: Partial<CallOptions>,
     callback: (error: ServiceError | null, response: CompleteSettlementResponse) => void,
   ): ClientUnaryCall;
+  /**
+   * When money for a payment that waits can next arrive; shown on its leg. Harmless
+   * when it does not wait any more.
+   */
+  expectSettlement(
+    request: ExpectSettlementRequest,
+    callback: (error: ServiceError | null, response: ExpectSettlementResponse) => void,
+  ): ClientUnaryCall;
+  expectSettlement(
+    request: ExpectSettlementRequest,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: ExpectSettlementResponse) => void,
+  ): ClientUnaryCall;
+  expectSettlement(
+    request: ExpectSettlementRequest,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: ExpectSettlementResponse) => void,
+  ): ClientUnaryCall;
   /** What became of settled payments. */
   getPayoutOutcomes(
     request: GetPayoutOutcomesRequest,
@@ -2345,6 +2950,98 @@ export const PaymentLiquidityServiceClient = makeGenericClientConstructor(
     options?: Partial<ClientOptions>,
   ): PaymentLiquidityServiceClient;
   service: typeof PaymentLiquidityServiceService;
+  serviceName: string;
+};
+
+/**
+ * compliance-service applies the decisions of its cases and learns how the
+ * payments it checked ended.
+ */
+export type PaymentComplianceServiceService = typeof PaymentComplianceServiceService;
+export const PaymentComplianceServiceService = {
+  /**
+   * Releases a held payment (it is collected now) or refuses it. Deciding a
+   * payment that is no longer held changes nothing.
+   */
+  resolveReview: {
+    path: "/payment_settlement.PaymentComplianceService/ResolveReview" as const,
+    requestStream: false as const,
+    responseStream: false as const,
+    requestSerialize: (value: ResolveReviewRequest): Buffer => Buffer.from(ResolveReviewRequest.encode(value).finish()),
+    requestDeserialize: (value: Buffer): ResolveReviewRequest => ResolveReviewRequest.decode(value),
+    responseSerialize: (value: ResolveReviewResponse): Buffer =>
+      Buffer.from(ResolveReviewResponse.encode(value).finish()),
+    responseDeserialize: (value: Buffer): ResolveReviewResponse => ResolveReviewResponse.decode(value),
+  },
+  getPaymentStatuses: {
+    path: "/payment_settlement.PaymentComplianceService/GetPaymentStatuses" as const,
+    requestStream: false as const,
+    responseStream: false as const,
+    requestSerialize: (value: GetPaymentStatusesRequest): Buffer =>
+      Buffer.from(GetPaymentStatusesRequest.encode(value).finish()),
+    requestDeserialize: (value: Buffer): GetPaymentStatusesRequest => GetPaymentStatusesRequest.decode(value),
+    responseSerialize: (value: GetPaymentStatusesResponse): Buffer =>
+      Buffer.from(GetPaymentStatusesResponse.encode(value).finish()),
+    responseDeserialize: (value: Buffer): GetPaymentStatusesResponse => GetPaymentStatusesResponse.decode(value),
+  },
+} as const;
+
+export interface PaymentComplianceServiceServer extends UntypedServiceImplementation {
+  /**
+   * Releases a held payment (it is collected now) or refuses it. Deciding a
+   * payment that is no longer held changes nothing.
+   */
+  resolveReview: handleUnaryCall<ResolveReviewRequest, ResolveReviewResponse>;
+  getPaymentStatuses: handleUnaryCall<GetPaymentStatusesRequest, GetPaymentStatusesResponse>;
+}
+
+export interface PaymentComplianceServiceClient extends Client {
+  /**
+   * Releases a held payment (it is collected now) or refuses it. Deciding a
+   * payment that is no longer held changes nothing.
+   */
+  resolveReview(
+    request: ResolveReviewRequest,
+    callback: (error: ServiceError | null, response: ResolveReviewResponse) => void,
+  ): ClientUnaryCall;
+  resolveReview(
+    request: ResolveReviewRequest,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: ResolveReviewResponse) => void,
+  ): ClientUnaryCall;
+  resolveReview(
+    request: ResolveReviewRequest,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: ResolveReviewResponse) => void,
+  ): ClientUnaryCall;
+  getPaymentStatuses(
+    request: GetPaymentStatusesRequest,
+    callback: (error: ServiceError | null, response: GetPaymentStatusesResponse) => void,
+  ): ClientUnaryCall;
+  getPaymentStatuses(
+    request: GetPaymentStatusesRequest,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: GetPaymentStatusesResponse) => void,
+  ): ClientUnaryCall;
+  getPaymentStatuses(
+    request: GetPaymentStatusesRequest,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: GetPaymentStatusesResponse) => void,
+  ): ClientUnaryCall;
+}
+
+export const PaymentComplianceServiceClient = makeGenericClientConstructor(
+  PaymentComplianceServiceService,
+  "payment_settlement.PaymentComplianceService",
+) as unknown as {
+  new (
+    address: string,
+    credentials: ChannelCredentials,
+    options?: Partial<ClientOptions>,
+  ): PaymentComplianceServiceClient;
+  service: typeof PaymentComplianceServiceService;
   serviceName: string;
 };
 

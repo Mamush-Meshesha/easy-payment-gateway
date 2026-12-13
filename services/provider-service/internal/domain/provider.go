@@ -76,6 +76,10 @@ const (
 	StatusPending = "PENDING"
 	StatusFailed  = "FAILED"
 	StatusUnknown = "UNKNOWN"
+	// StatusNotFound answers a query by our own reference: the partner is certain
+	// that it has no such operation. The request may still be on its way, so it is
+	// for the caller to say when that has become a failure.
+	StatusNotFound = "NOT_FOUND"
 )
 
 // Result is what every adapter call returns.
@@ -150,6 +154,8 @@ type ProviderService interface {
 	QueryStatus(ctx context.Context, providerID string, req QueryRequest) (Result, error)
 	// Balance reads the partner's float for us; ErrNotSupported when its API has none.
 	Balance(ctx context.Context, providerID, environment string) ([]Balance, error)
+	// Statement reads our account's bookings in [from, to); ErrNotSupported when its API has none.
+	Statement(ctx context.Context, providerID, environment, currency string, from, to time.Time) (Statement, error)
 	// VerifyCallback authenticates a LIVE callback with the provider's own adapter.
 	// ack is the JSON body the provider expects for an accepted or refused callback;
 	// it is also returned when verification fails.
@@ -191,6 +197,10 @@ type AsyncResult struct {
 	ResultCode  string    `gorm:"size:20"`
 	ResultDesc  string    `gorm:"size:255"`
 	ReceivedAt  time.Time `gorm:"not null"`
+	// The sandbox writes its statements from these.
+	Amount   int64  `gorm:"not null;default:0"`
+	Fee      int64  `gorm:"not null;default:0"`
+	Currency string `gorm:"size:3;not null;default:''"`
 }
 
 func (AsyncResult) TableName() string { return "provider_async_results" }
@@ -200,4 +210,7 @@ type AsyncResultStore interface {
 	Save(ctx context.Context, r *AsyncResult) error
 	// Get returns nil, nil when no result has arrived yet.
 	Get(ctx context.Context, ref string) (*AsyncResult, error)
+	// Booked returns the successful operations of a provider in a currency, received
+	// before a time, oldest first.
+	Booked(ctx context.Context, provider, currency string, before time.Time) ([]AsyncResult, error)
 }

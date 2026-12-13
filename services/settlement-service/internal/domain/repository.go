@@ -33,10 +33,13 @@ type PayoutRepository interface {
 	// ListMerchantPayouts returns one environment's payouts, newest first, and their total.
 	ListMerchantPayouts(ctx context.Context, merchantID uuid.UUID, environment string, limit, offset int) ([]*Payout, int64, error)
 	// ListPayoutsToResolve returns payouts in the given states last updated before
-	// notAfter, oldest first, and still worth asking about: until their
+	// notAfter, by ID after the given one, and still worth asking about: until their
 	// ResolveUntil, or without one if updated since notBefore. A release is
 	// always worth finishing.
-	ListPayoutsToResolve(ctx context.Context, states []PayoutState, notBefore, notAfter time.Time, limit int) ([]*Payout, error)
+	ListPayoutsToResolve(ctx context.Context, states []PayoutState, notBefore, notAfter time.Time, after uuid.UUID, limit int) ([]*Payout, error)
+	// ListEndedPayouts returns payouts that were paid or finally failed, changed
+	// after the given place and before a time, oldest first.
+	ListEndedPayouts(ctx context.Context, environment string, after time.Time, afterID string, before time.Time, limit int) ([]*Payout, error)
 	// TaxRateFor returns the VAT row for a country in force on the given day, or nil.
 	TaxRateFor(ctx context.Context, country string, on time.Time) (*TaxRate, error)
 }

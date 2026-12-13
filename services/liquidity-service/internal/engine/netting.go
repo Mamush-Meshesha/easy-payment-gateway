@@ -50,7 +50,7 @@ func (e *Engine) RunNetting(ctx context.Context) {
 // payments in both directions are set off; what one end has left over and the
 // other is missing becomes one instruction.
 func (e *Engine) net(ctx context.Context, env string) error {
-	papss, err := e.network.PapssLive(ctx)
+	countries, err := e.network.Countries(ctx)
 	if err != nil {
 		return err
 	}
@@ -112,7 +112,7 @@ func (e *Engine) net(ctx context.Context, env string) error {
 			case out > 0 && in > 0:
 				i := Instruction{
 					ID: uuid.Must(uuid.NewV7()), Environment: env, FromCountry: from.country, FromCurrency: from.currency, FromAmount: out,
-					ToCountry: to.country, ToCurrency: to.currency, ToAmount: in, Route: e.route(env, papss, from.country, to.country),
+					ToCountry: to.country, ToCurrency: to.currency, ToAmount: in, Route: e.route(env, countries, from.country, to.country),
 					Status: StatusOpen, Payments: t.payments, CreatedAt: now,
 				}
 				if err := tx.Create(&i).Error; err != nil {
@@ -148,9 +148,9 @@ func mark(tx *gorm.DB, ids []uuid.UUID, set map[string]any) error {
 // route picks how the money moves: PAPSS when its bank is set up and both
 // countries are live on it, else the correspondent bank, else it waits for
 // treasury. TEST money goes to the simulated bank, whatever the countries are.
-func (e *Engine) route(env string, papss map[string]bool, from, to string) string {
+func (e *Engine) route(env string, countries map[string]Country, from, to string) string {
 	banks := e.banks[env]
-	if _, ok := banks[RoutePapss]; ok && (env == Test || (papss[from] && papss[to])) {
+	if _, ok := banks[RoutePapss]; ok && (env == Test || (countries[from].PapssLive && countries[to].PapssLive)) {
 		return RoutePapss
 	}
 	if _, ok := banks[RouteBank]; ok {

@@ -50,13 +50,14 @@ function toInstruction(i: any) {
     bankStatus: i.bank_status || null,
     bankReason: i.bank_reason || null,
     sendProblem: i.send_problem || null,
+    settleAt: i.settle_at || null,
     resolvedAt: i.resolved_at || null,
     createdAt: i.created_at,
   };
 }
 
 function toAccount(a: any) {
-  return { environment: a.environment, country: a.country, currency: a.currency, name: a.name, bic: a.bic, account: a.account, updatedBy: a.actor_id || null };
+  return { environment: a.environment, country: a.country, currency: a.currency, name: a.name, bic: a.bic, account: a.account, opensAt: a.opens_at || null, cutOff: a.cut_off || null, updatedBy: a.actor_id || null };
 }
 
 export class LiquidityController {
@@ -66,13 +67,14 @@ export class LiquidityController {
     call(liquidityClient, 'ListBankAccounts', { environment: req.query.environment }, res, (out) => sendMapped(res, () => ({ data: (out.accounts || []).map(toAccount) })));
   }
 
-  /** PUT /liquidity/accounts  { environment, country, currency, name, bic, account } */
+  /** PUT /liquidity/accounts  { environment, country, currency, name, bic, account, opensAt?, cutOff? }: the bank's hours are HH:MM in the country's time. */
   saveAccount(req: Request, res: Response) {
     const b = req.body || {};
     if (!isEnvironment(b.environment)) return refuse(res, 'environment must be TEST or LIVE');
     const fields = ['country', 'currency', 'name', 'bic', 'account'];
     if (fields.some((f) => typeof b[f] !== 'string' || !b[f].trim())) return refuse(res, `${fields.join(', ')} are required`);
-    const msg = { environment: b.environment, country: b.country, currency: b.currency, name: b.name, bic: b.bic, account: b.account, actor_id: actorId(req) };
+    if ([b.opensAt, b.cutOff].some((v) => v != null && typeof v !== 'string')) return refuse(res, 'opensAt and cutOff are times, e.g. 08:00');
+    const msg = { environment: b.environment, country: b.country, currency: b.currency, name: b.name, bic: b.bic, account: b.account, opens_at: b.opensAt ?? '', cut_off: b.cutOff ?? '', actor_id: actorId(req) };
     call(liquidityClient, 'SaveBankAccount', msg, res, (out) => {
       logger.info('Settlement bank account saved', { ...msg, account: undefined });
       sendMapped(res, () => toAccount(out));

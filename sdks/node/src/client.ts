@@ -1,8 +1,9 @@
-import { GatewayError, AuthenticationError, IdempotencyError, APIConnectionError, ValidationError, PaymentFailedError } from './errors';
+import { GatewayError, AuthenticationError, IdempotencyError, APIConnectionError, ValidationError, PaymentFailedError, PayerDetailsRequiredError } from './errors';
 
 export interface ClientOptions {
   apiKey: string;
-  baseUrl?: string;
+  /** The API of your gateway, e.g. `https://pay.example.com/api/v1`. Test and live keys use the same one. */
+  baseUrl: string;
   maxRetries?: number;
 }
 
@@ -18,15 +19,10 @@ export class HTTPClient {
     
     this.apiKey = options.apiKey;
     
-    // Auto-detect environment based on key prefix if baseUrl isn't provided
-    if (options.baseUrl) {
-      this.baseUrl = options.baseUrl;
-    } else {
-      this.baseUrl = this.apiKey.startsWith('sk_test_')
-        ? 'https://sandbox.api.yourgateway.com/api/v1'
-        : 'https://api.yourgateway.com/api/v1';
+    if (!options.baseUrl) {
+      throw new Error('A baseUrl is required, e.g. https://pay.example.com/api/v1.');
     }
-    
+    this.baseUrl = options.baseUrl.replace(/\/+$/, '');
     this.maxRetries = options.maxRetries ?? 2;
   }
 
@@ -41,7 +37,7 @@ export class HTTPClient {
     const requestHeaders: Record<string, string> = {
       'Content-Type': 'application/json',
       'X-API-Key': this.apiKey,
-      'User-Agent': 'payment-gateway-node/1.0.0',
+      'User-Agent': 'easypay-node',
       ...headers,
     };
 
@@ -86,6 +82,10 @@ export class HTTPClient {
   }
 
   private handleAPIError(status: number, body: any): never {
+    if ((body.error ?? body.code) === 'payer_details_required') {
+      const missing = (body.missing ?? []).map((field: string) => field.replace(/^payer\./, ''));
+      throw new PayerDetailsRequiredError(body.message ?? body.reason ?? 'The law asks who pays', missing, body.reference);
+    }
     // A declined payment still has an id and a reason: keep them on the error.
     if (status === 422 && body.status === 'FAILED' && body.id) {
       throw new PaymentFailedError(body);

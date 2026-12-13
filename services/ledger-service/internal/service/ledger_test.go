@@ -59,6 +59,14 @@ func (m *mockLedgerRepository) CompleteSettlement(ctx context.Context, merchantI
 	return nil
 }
 
+func (m *mockLedgerRepository) GetPayables(context.Context, string) ([]domain.Account, error) {
+	return nil, nil
+}
+
+func (m *mockLedgerRepository) GetHolderBalance(context.Context, string, string, string, string) (int64, error) {
+	return 0, nil
+}
+
 func (m *mockLedgerRepository) GetSystemAccounts(context.Context, string, string) ([]domain.Account, error) {
 	return nil, nil
 }

@@ -300,6 +300,9 @@ func (s *SettlementServiceImpl) release(ctx context.Context, payout *domain.Payo
 	return s.repo.UpdatePayoutState(ctx, payout.ID, domain.StateReleasing, domain.StateReleased, nil)
 }
 
+// arriveWithin is longer than any request to a provider lives.
+const arriveWithin = 5 * time.Minute
+
 func (s *SettlementServiceImpl) ResolvePayout(ctx context.Context, payoutID uuid.UUID) error {
 	payout, err := s.repo.GetPayoutByID(ctx, payoutID)
 	if err != nil {
@@ -325,6 +328,14 @@ func (s *SettlementServiceImpl) ResolvePayout(ctx context.Context, payoutID uuid
 	})
 	if err != nil && result.Status != domain.ProviderStatusFailed {
 		return fmt.Errorf("payout %s status query: %w", payout.ID, err) // still unknown
+	}
+	// The request was lost on its way. While it may still arrive, that says nothing;
+	// afterwards nothing was paid, and the money can be released.
+	if result.Status == domain.ProviderStatusNotFound {
+		if payout.ProviderReference != "" || time.Since(payout.UpdatedAt) < arriveWithin {
+			return nil
+		}
+		result.Status = domain.ProviderStatusFailed
 	}
 	if result.Status == domain.ProviderStatusPending || result.Status == domain.ProviderStatusUnknown {
 		return nil

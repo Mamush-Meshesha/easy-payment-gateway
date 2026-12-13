@@ -222,6 +222,9 @@ module "ecs" {
   redis_port            = one(module.elasticache[*].port)
   redis_auth_secret_arn = one(module.elasticache[*].redis_auth_secret_arn)
 
+  service_settings    = var.service_settings
+  service_secret_arns = var.service_secret_arns
+
   kms_key_arns = compact([
     one(module.s3_storage[*].storage_kms_key_arn),
     one(module.rds[*].db_kms_key_arn)

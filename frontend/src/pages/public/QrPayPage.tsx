@@ -165,7 +165,7 @@ function Lookup() {
     if (isValidUuid(raw)) return navigate(`/qr/${raw.toLowerCase()}`);
     const parsed = parseQrCheckoutTarget(raw, window.location.hostname);
     if (parsed.kind === 'merchant_pay') return navigate(`/qr/${parsed.merchantId}`);
-    if (parsed.kind === 'checkout') return navigate(`/qr/${parsed.paymentId}`);
+    if (parsed.kind === 'checkout') return navigate(parsed.session ? parsed.checkoutPath : `/qr/${parsed.paymentId}`);
     setProblem(parsed.kind === 'invalid' ? parsed.reason : 'Enter an EasyPay merchant ID or payment link.');
   };
 

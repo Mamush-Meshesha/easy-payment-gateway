@@ -1,6 +1,7 @@
 package channel
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -17,6 +18,14 @@ import (
 	"payment-gateway/liquidity-service/internal/engine"
 )
 
+// always is a network whose banks work every day.
+type always struct{ nothing }
+
+func (always) Countries(context.Context) (map[string]engine.Country, error) {
+	c := engine.Country{Zone: time.UTC, Days: map[time.Weekday]bool{0: true, 1: true, 2: true, 3: true, 4: true, 5: true, 6: true}}
+	return map[string]engine.Country{"CI": c, "SN": c}, nil
+}
+
 type nothing struct {
 	engine.Payments
 	engine.Network
@@ -32,13 +41,14 @@ func TestDirectory_WithTheEngine(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, engine.Migrate(db))
 	n := nothing{}
-	e := engine.New(db, engine.Config{AnswerWithin: time.Hour}, n, n, n, n)
+	e := engine.New(db, engine.Config{AnswerWithin: time.Hour}, n, always{n}, n, n)
+	e.SetClock(func() time.Time { return time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC) })
 	d, err := NewDirectory(root)
 	require.NoError(t, err)
 	d.now = func() time.Time { return time.Now().Add(time.Minute) }
 	e.SetBank(engine.Live, engine.RoutePapss, engine.Bank{Channel: d, Kind: iso20022.CustomerTransfer, ClearingSystem: "PAPSS"})
 	for _, c := range []string{"CI", "SN"} { // one currency, XOF: nothing is exchanged
-		_, err := e.SaveAccount(ctx, engine.BankAccount{Environment: engine.Live, Country: c, Currency: "XOF", Name: "EasyPay " + c, BIC: "TEST" + c + "AB", Account: "1" + c})
+		_, err := e.SaveAccount(ctx, engine.BankAccount{Environment: engine.Live, Country: c, Currency: "XOF", Name: "EasyPay " + c, BIC: "TEST" + c + "AB", Account: "1" + c, OpensAt: "08:00", CutOff: "15:00"})
 		require.NoError(t, err)
 	}
 	i := engine.Instruction{ID: uuid.Must(uuid.NewV7()), Environment: engine.Live, FromCountry: "CI", FromCurrency: "XOF", FromAmount: 5100, ToCountry: "SN", ToCurrency: "XOF", ToAmount: 5000,

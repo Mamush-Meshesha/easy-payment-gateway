@@ -2,6 +2,25 @@ import { baseApi } from './baseApi';
 import type { PaginatedResponse } from './paymentApi';
 
 /** A payout of settled funds to the merchant's payout destination. */
+export interface InvoiceParty {
+  name: string;
+  country: string | null;
+  taxId: string | null;
+  address: string | null;
+}
+
+/** The fees of one month, already taken out of the payments. Amounts in minor units. */
+export interface Invoice {
+  id: string;
+  number: string;
+  /** YYYY-MM */
+  period: string;
+  issuedAt: string;
+  seller: InvoiceParty;
+  buyer: InvoiceParty;
+  lines: { currency: string; taxCountry: string | null; payments: number; returned: number; volume: number; fee: number; tax: number }[];
+}
+
 export interface Payout {
   id: string;
   amount: number;
@@ -64,6 +83,11 @@ export const settlementApi = baseApi.injectEndpoints({
       query: (params) => ({ url: '/dashboard/settlements', params }),
       providesTags: ['Settlement'],
     }),
+    getInvoices: builder.query<Invoice[], void>({
+      query: () => '/dashboard/invoices',
+      transformResponse: (r: { data: Invoice[] }) => r.data,
+      providesTags: ['Settlement'],
+    }),
     getSettlementBalance: builder.query<SettlementBalance, void>({
       query: () => '/dashboard/settlements/balance',
       providesTags: ['Settlement'],
@@ -87,6 +111,7 @@ export const settlementApi = baseApi.injectEndpoints({
 });
 
 export const {
+  useGetInvoicesQuery,
   useGetPayoutsQuery,
   useGetSettlementBalanceQuery,
   useGetPayoutDestinationsQuery,

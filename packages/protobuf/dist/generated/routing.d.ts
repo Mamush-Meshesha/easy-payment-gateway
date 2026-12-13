@@ -139,6 +139,16 @@ export interface Country {
      * source that publishes it, e.g. nbe. Empty = not required.
      */
     officialRateSource: string;
+    /** the days banks work: MON, TUE, … */
+    businessDays: string[];
+    /** by date */
+    holidays: Holiday[];
+}
+/** A day on which a country's banks are closed. */
+export interface Holiday {
+    /** YYYY-MM-DD, in the country */
+    date: string;
+    name: string;
 }
 export interface ListCountriesRequest {
 }
@@ -252,6 +262,7 @@ export interface ResolveCorridorRequest {
     payerCountry: string;
     sourceCurrency: string;
     settlementCurrency: string;
+    /** 0 with check_only: it is not known yet, so no limit is checked */
     amount: number;
     /** the reservation is idempotent per payment */
     paymentId: string;
@@ -272,6 +283,40 @@ export interface ResolveCorridorResponse {
     corridor: Corridor | undefined;
     /** rates the quote must carry */
     officialRates: OfficialRateSource[];
+}
+export interface ListPayerOptionsRequest {
+    merchantId: string;
+    /** the merchant's, ISO 3166-1 alpha-2 */
+    homeCountry: string;
+    /** what the merchant is paid in */
+    currency: string;
+    /** TEST or LIVE; anything else is treated as LIVE */
+    environment: string;
+    kycTier: number;
+}
+export interface PayerMethod {
+    /** of the scheme, e.g. mpesa_ke */
+    code: string;
+    name: string;
+    /** MOBILE_MONEY, BANK or CARD */
+    type: string;
+    /** provider codes that collect for it */
+    rails: string[];
+}
+export interface PayerOption {
+    country: string;
+    countryName: string;
+    /** what the payer pays in */
+    currency: string;
+    /** empty for the merchant's own country */
+    corridorId: string;
+    methods: PayerMethod[];
+    /** of the country, main first */
+    languages: string[];
+}
+export interface ListPayerOptionsResponse {
+    /** by name of the country */
+    options: PayerOption[];
 }
 export interface ListCorridorsRequest {
     /** optional: only corridors enabled for this merchant */
@@ -353,6 +398,7 @@ export declare const ListSchemeChangesRequest: MessageFns<ListSchemeChangesReque
 export declare const SchemeChange: MessageFns<SchemeChange>;
 export declare const ListSchemeChangesResponse: MessageFns<ListSchemeChangesResponse>;
 export declare const Country: MessageFns<Country>;
+export declare const Holiday: MessageFns<Holiday>;
 export declare const ListCountriesRequest: MessageFns<ListCountriesRequest>;
 export declare const ListCountriesResponse: MessageFns<ListCountriesResponse>;
 export declare const UpdateCountryRequest: MessageFns<UpdateCountryRequest>;
@@ -368,6 +414,10 @@ export declare const Corridor: MessageFns<Corridor>;
 export declare const ResolveCorridorRequest: MessageFns<ResolveCorridorRequest>;
 export declare const OfficialRateSource: MessageFns<OfficialRateSource>;
 export declare const ResolveCorridorResponse: MessageFns<ResolveCorridorResponse>;
+export declare const ListPayerOptionsRequest: MessageFns<ListPayerOptionsRequest>;
+export declare const PayerMethod: MessageFns<PayerMethod>;
+export declare const PayerOption: MessageFns<PayerOption>;
+export declare const ListPayerOptionsResponse: MessageFns<ListPayerOptionsResponse>;
 export declare const ListCorridorsRequest: MessageFns<ListCorridorsRequest>;
 export declare const ListCorridorsResponse: MessageFns<ListCorridorsResponse>;
 export declare const SetMerchantCorridorRequest: MessageFns<SetMerchantCorridorRequest>;
@@ -412,6 +462,20 @@ export declare const RoutingServiceService: {
         readonly requestDeserialize: (value: Buffer) => ResolveCorridorRequest;
         readonly responseSerialize: (value: ResolveCorridorResponse) => Buffer;
         readonly responseDeserialize: (value: Buffer) => ResolveCorridorResponse;
+    };
+    /**
+     * ListPayerOptions returns where payers of a merchant can pay from, and how:
+     * the corridors that take its payments now, and its own country. Amount
+     * limits are checked when a payment is priced.
+     */
+    readonly listPayerOptions: {
+        readonly path: "/routing.RoutingService/ListPayerOptions";
+        readonly requestStream: false;
+        readonly responseStream: false;
+        readonly requestSerialize: (value: ListPayerOptionsRequest) => Buffer;
+        readonly requestDeserialize: (value: Buffer) => ListPayerOptionsRequest;
+        readonly responseSerialize: (value: ListPayerOptionsResponse) => Buffer;
+        readonly responseDeserialize: (value: Buffer) => ListPayerOptionsResponse;
     };
     readonly upsertCorridor: {
         readonly path: "/routing.RoutingService/UpsertCorridor";
@@ -600,6 +664,12 @@ export interface RoutingServiceServer extends UntypedServiceImplementation {
      * OUT_OF_RANGE (amount or daily limit).
      */
     resolveCorridor: handleUnaryCall<ResolveCorridorRequest, ResolveCorridorResponse>;
+    /**
+     * ListPayerOptions returns where payers of a merchant can pay from, and how:
+     * the corridors that take its payments now, and its own country. Amount
+     * limits are checked when a payment is priced.
+     */
+    listPayerOptions: handleUnaryCall<ListPayerOptionsRequest, ListPayerOptionsResponse>;
     upsertCorridor: handleUnaryCall<Corridor, Corridor>;
     listCorridors: handleUnaryCall<ListCorridorsRequest, ListCorridorsResponse>;
     setMerchantCorridor: handleUnaryCall<SetMerchantCorridorRequest, SetMerchantCorridorResponse>;
@@ -663,6 +733,14 @@ export interface RoutingServiceClient extends Client {
     resolveCorridor(request: ResolveCorridorRequest, callback: (error: ServiceError | null, response: ResolveCorridorResponse) => void): ClientUnaryCall;
     resolveCorridor(request: ResolveCorridorRequest, metadata: Metadata, callback: (error: ServiceError | null, response: ResolveCorridorResponse) => void): ClientUnaryCall;
     resolveCorridor(request: ResolveCorridorRequest, metadata: Metadata, options: Partial<CallOptions>, callback: (error: ServiceError | null, response: ResolveCorridorResponse) => void): ClientUnaryCall;
+    /**
+     * ListPayerOptions returns where payers of a merchant can pay from, and how:
+     * the corridors that take its payments now, and its own country. Amount
+     * limits are checked when a payment is priced.
+     */
+    listPayerOptions(request: ListPayerOptionsRequest, callback: (error: ServiceError | null, response: ListPayerOptionsResponse) => void): ClientUnaryCall;
+    listPayerOptions(request: ListPayerOptionsRequest, metadata: Metadata, callback: (error: ServiceError | null, response: ListPayerOptionsResponse) => void): ClientUnaryCall;
+    listPayerOptions(request: ListPayerOptionsRequest, metadata: Metadata, options: Partial<CallOptions>, callback: (error: ServiceError | null, response: ListPayerOptionsResponse) => void): ClientUnaryCall;
     upsertCorridor(request: Corridor, callback: (error: ServiceError | null, response: Corridor) => void): ClientUnaryCall;
     upsertCorridor(request: Corridor, metadata: Metadata, callback: (error: ServiceError | null, response: Corridor) => void): ClientUnaryCall;
     upsertCorridor(request: Corridor, metadata: Metadata, options: Partial<CallOptions>, callback: (error: ServiceError | null, response: Corridor) => void): ClientUnaryCall;

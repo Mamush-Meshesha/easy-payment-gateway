@@ -14,6 +14,9 @@ service ProviderService {
   // GetBalance reads the float a partner holds for us.
   // UNIMPLEMENTED: the partner's API does not offer it.
   rpc GetBalance (GetBalanceRequest) returns (GetBalanceResponse);
+
+  // The partner's own record of our account from its API. UNIMPLEMENTED: it has none.
+  rpc GetStatement (GetStatementRequest) returns (GetStatementResponse);
   // VerifyCallback authenticates a provider's payment callback and reads it. The
   // caller must still compare the paid amount with its own payment.
   rpc VerifyCallback (VerifyCallbackRequest) returns (VerifyCallbackResponse);
@@ -209,4 +212,27 @@ message QueryStatusRequest {
 
 message QueryStatusResponse {
   ProviderResult result = 1;
+}
+
+message GetStatementRequest {
+  string provider_id = 1;       // UUID or code
+  string environment = 2;
+  string currency = 3;
+  string from = 4;              // RFC 3339; `to` is not included
+  string to = 5;
+}
+
+message StatementLine {
+  repeated string references = 1;
+  bool out = 2;                 // the money left our account
+  int64 amount = 3;             // minor units, without the fee
+  int64 fee = 4;                // what the partner took for it
+  string at = 5;
+  string text = 6;
+}
+
+message GetStatementResponse {
+  int64 opening_balance = 1;    // minor units
+  int64 closing_balance = 2;
+  repeated StatementLine lines = 3;
 }

@@ -15,7 +15,7 @@ export default function Footer() {
               </span>
               EasyPay
             </Link>
-            <p className="mt-3 max-w-xs text-sm text-muted-foreground">Accept mobile-wallet payments in Ethiopia and settle across borders.</p>
+            <p className="mt-3 max-w-xs text-sm text-muted-foreground">Take payments from all over Africa and be paid in your currency.</p>
           </div>
           {COLUMNS.map((col) => (
             <nav key={col.label} aria-label={col.label}>

@@ -103,7 +103,7 @@ func toPBInstruction(i *engine.Instruction) *pb.Instruction {
 		ToCountry: i.ToCountry, ToCurrency: i.ToCurrency, ToAmount: i.ToAmount, Route: i.Route, Status: i.Status, Payments: i.Payments,
 		Reference: i.Reference, SoldAmount: i.SoldAmount, BoughtAmount: i.BoughtAmount, ResolvedBy: i.ResolvedBy,
 		ResolvedAt: when(i.ResolvedAt), CreatedAt: when(&i.CreatedAt),
-		SentAt: when(i.SentAt), BankStatus: i.BankStatus, BankReason: i.BankReason, SendProblem: i.SendProblem,
+		SentAt: when(i.SentAt), BankStatus: i.BankStatus, BankReason: i.BankReason, SendProblem: i.SendProblem, SettleAt: when(i.SettleAt),
 	}
 }
 
@@ -136,7 +136,7 @@ func (s *Server) ResolveInstruction(ctx context.Context, req *pb.ResolveInstruct
 }
 
 func toPBAccount(a *engine.BankAccount) *pb.BankAccount {
-	return &pb.BankAccount{Environment: a.Environment, Country: a.Country, Currency: a.Currency, Name: a.Name, Bic: a.BIC, Account: a.Account, ActorId: a.UpdatedBy}
+	return &pb.BankAccount{Environment: a.Environment, Country: a.Country, Currency: a.Currency, Name: a.Name, Bic: a.BIC, Account: a.Account, OpensAt: a.OpensAt, CutOff: a.CutOff, ActorId: a.UpdatedBy}
 }
 
 func (s *Server) ListBankAccounts(ctx context.Context, req *pb.ListBankAccountsRequest) (*pb.ListBankAccountsResponse, error) {
@@ -153,7 +153,7 @@ func (s *Server) ListBankAccounts(ctx context.Context, req *pb.ListBankAccountsR
 
 func (s *Server) SaveBankAccount(ctx context.Context, req *pb.BankAccount) (*pb.BankAccount, error) {
 	a, err := s.engine.SaveAccount(ctx, engine.BankAccount{
-		Environment: req.Environment, Country: req.Country, Currency: req.Currency, Name: req.Name, BIC: req.Bic, Account: req.Account, UpdatedBy: req.ActorId,
+		Environment: req.Environment, Country: req.Country, Currency: req.Currency, Name: req.Name, BIC: req.Bic, Account: req.Account, OpensAt: req.OpensAt, CutOff: req.CutOff, UpdatedBy: req.ActorId,
 	})
 	if err != nil {
 		return nil, toStatus(err)

@@ -38,21 +38,19 @@ func (w *RefundWorker) Start(ctx context.Context) {
 	}
 }
 
-// RunOnce goes on with one batch of refunds.
+// RunOnce goes on with every open refund.
 func (w *RefundWorker) RunOnce(ctx context.Context) {
 	now := time.Now()
-	var ids []uuid.UUID
-	err := w.db.WithContext(ctx).Model(&domain.Refund{}).
-		Where("status IN ?", []domain.RefundState{domain.RefundStateRequested, domain.RefundStatePending, domain.RefundStateUnknown}).
-		Where("created_at BETWEEN ? AND ?", now.Add(-w.GiveUpAfter), now.Add(-w.QueryAfter)).
-		Order("created_at").Limit(50).Pluck("id", &ids).Error
-	if err != nil {
-		log.Printf("[REFUND] fetch failed: %v", err)
-		return
-	}
-	for _, id := range ids {
+	err := eachPage(func(after uuid.UUID, limit int) ([]uuid.UUID, error) {
+		return idsAfter(w.db.WithContext(ctx).Model(&domain.Refund{}).
+			Where("status IN ?", []domain.RefundState{domain.RefundStateRequested, domain.RefundStatePending, domain.RefundStateUnknown}).
+			Where("created_at BETWEEN ? AND ?", now.Add(-w.GiveUpAfter), now.Add(-w.QueryAfter)), after, limit)
+	}, func(id uuid.UUID) {
 		if err := w.orchestrator.ResolveRefund(ctx, id); err != nil {
 			log.Printf("[REFUND] %v", err)
 		}
+	})
+	if err != nil {
+		log.Printf("[REFUND] fetch failed: %v", err)
 	}
 }

@@ -52,7 +52,7 @@ func toResult(r *pbProvider.ProviderResult) domain.PayoutResult {
 	}
 	status := domain.PayoutResultStatus(strings.ToUpper(r.Status))
 	switch status {
-	case domain.ProviderStatusSuccess, domain.ProviderStatusPending, domain.ProviderStatusFailed:
+	case domain.ProviderStatusSuccess, domain.ProviderStatusPending, domain.ProviderStatusFailed, domain.ProviderStatusNotFound:
 	default:
 		status = domain.ProviderStatusUnknown
 	}

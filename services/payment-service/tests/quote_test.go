@@ -190,3 +190,16 @@ func TestQuote_ShowsTheOfficialRate(t *testing.T) {
 		t.Fatalf("got %+v", q.OfficialRates)
 	}
 }
+
+// The method is enough: its provider does not have to be named.
+func TestPayment_DomesticByMethod(t *testing.T) {
+	a := newXBApp(t, &mockProvider{status: "SUCCESS"}, true)
+	body := map[string]interface{}{"currency": "ETB", "paymentMethod": "carrier_pigeon", "providerId": nil, "payerCountry": "", "settlementCurrency": ""}
+	if w := a.create(t, "k1", body); w.Code != http.StatusUnprocessableEntity || errorCode(w) != "method_not_enabled" {
+		t.Errorf("method off: %d %s", w.Code, w.Body.String())
+	}
+	body["paymentMethod"] = "TELEBIRR"
+	if w := a.create(t, "k2", body); w.Code != http.StatusOK || a.prov.lastProvID == uuid.Nil {
+		t.Errorf("by method: %d %s, provider %s", w.Code, w.Body.String(), a.prov.lastProvID)
+	}
+}

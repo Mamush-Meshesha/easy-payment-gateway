@@ -34,6 +34,7 @@ func toPB(p *domain.Price) *pb.Price {
 		Id: p.ID, MerchantId: p.MerchantID, Currency: p.Currency, PaymentMethod: p.PaymentMethod,
 		MinVolume: p.MinVolume, RateBps: p.RateBps, FixedFee: p.FixedFee,
 		UpdatedAt: p.UpdatedAt.UnixMilli(), UpdatedBy: p.UpdatedBy,
+		CorridorId: p.CorridorID, MinFee: p.MinFee, MaxFee: p.MaxFee, AllowBelowCost: p.AllowBelowCost,
 	}
 }
 
@@ -53,6 +54,7 @@ func (h *PricingGrpcHandler) CreatePrice(ctx context.Context, req *pb.CreatePric
 	p, err := h.admin.Create(ctx, domain.Price{
 		MerchantID: req.MerchantId, Currency: req.Currency, PaymentMethod: req.PaymentMethod,
 		MinVolume: req.MinVolume, RateBps: req.RateBps, FixedFee: req.FixedFee, UpdatedBy: req.ActorId,
+		CorridorID: req.CorridorId, MinFee: req.MinFee, MaxFee: req.MaxFee, AllowBelowCost: req.AllowBelowCost,
 	}, req.Reason)
 	if err != nil {
 		return nil, adminError(err)
@@ -61,7 +63,9 @@ func (h *PricingGrpcHandler) CreatePrice(ctx context.Context, req *pb.CreatePric
 }
 
 func (h *PricingGrpcHandler) UpdatePrice(ctx context.Context, req *pb.UpdatePriceRequest) (*pb.Price, error) {
-	p, err := h.admin.Update(ctx, req.Id, req.RateBps, req.FixedFee, req.ActorId, req.Reason)
+	p, err := h.admin.Update(ctx, req.Id, domain.Charges{
+		RateBps: req.RateBps, FixedFee: req.FixedFee, MinFee: req.MinFee, MaxFee: req.MaxFee, AllowBelowCost: req.AllowBelowCost,
+	}, req.ActorId, req.Reason)
 	if err != nil {
 		return nil, adminError(err)
 	}

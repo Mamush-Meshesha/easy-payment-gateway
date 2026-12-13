@@ -56,6 +56,9 @@ func main() {
 	if err != nil {
 		log.Fatalf("failed to connect to settlement database: %v", err)
 	}
+	if err := observability.LimitDB(db); err != nil {
+		log.Fatalf("database connections: %v", err)
+	}
 
 	if err := db.AutoMigrate(&domain.Payout{}, &domain.TaxRate{}); err != nil {
 		log.Fatalf("failed to run migrations: %v", err)
@@ -114,8 +117,11 @@ func main() {
 	}
 	opts = append(opts, service.WithPayments(paymentClient))
 	settlementSvc := service.NewSettlementService(payoutRepo, ledgerClient, merchantClient, payoutProvider, payoutEnv, opts...)
-	go service.NewPayoutStatusWorker(payoutRepo, settlementSvc).Start(context.Background())
-	go service.NewPaymentPayoutWorker(payoutRepo, paymentClient, settlementSvc, payoutEnv).Start(context.Background())
+	statusWorker := service.NewPayoutStatusWorker(payoutRepo, settlementSvc)
+	payoutWorker := service.NewPaymentPayoutWorker(payoutRepo, paymentClient, settlementSvc, payoutEnv)
+	statusWorker.AtOnce, payoutWorker.AtOnce = 4, 4 // below the service's database connections
+	go statusWorker.Start(context.Background())
+	go payoutWorker.Start(context.Background())
 
 	// 6. HTTP server: health, metrics and the merchant payout list (API key).
 	r := gin.New()

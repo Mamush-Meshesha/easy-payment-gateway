@@ -348,7 +348,16 @@ exports.ListMerchantsResponse = {
     },
 };
 function createBaseListMerchantsResponse_MerchantInfo() {
-    return { id: "", legalName: "", status: "", createdAt: "" };
+    return {
+        id: "",
+        legalName: "",
+        status: "",
+        createdAt: "",
+        displayName: "",
+        representativeName: "",
+        representativeBirthDate: "",
+        country: "",
+    };
 }
 exports.ListMerchantsResponse_MerchantInfo = {
     encode(message, writer = new wire_1.BinaryWriter()) {
@@ -363,6 +372,18 @@ exports.ListMerchantsResponse_MerchantInfo = {
         }
         if (message.createdAt !== "") {
             writer.uint32(34).string(message.createdAt);
+        }
+        if (message.displayName !== "") {
+            writer.uint32(42).string(message.displayName);
+        }
+        if (message.representativeName !== "") {
+            writer.uint32(50).string(message.representativeName);
+        }
+        if (message.representativeBirthDate !== "") {
+            writer.uint32(58).string(message.representativeBirthDate);
+        }
+        if (message.country !== "") {
+            writer.uint32(66).string(message.country);
         }
         return writer;
     },
@@ -407,6 +428,34 @@ exports.ListMerchantsResponse_MerchantInfo = {
                         message.createdAt = reader.string();
                         continue;
                     }
+                    case 5: {
+                        if (tag !== 42) {
+                            break;
+                        }
+                        message.displayName = reader.string();
+                        continue;
+                    }
+                    case 6: {
+                        if (tag !== 50) {
+                            break;
+                        }
+                        message.representativeName = reader.string();
+                        continue;
+                    }
+                    case 7: {
+                        if (tag !== 58) {
+                            break;
+                        }
+                        message.representativeBirthDate = reader.string();
+                        continue;
+                    }
+                    case 8: {
+                        if (tag !== 66) {
+                            break;
+                        }
+                        message.country = reader.string();
+                        continue;
+                    }
                 }
                 if ((tag & 7) === 4 || tag === 0) {
                     break;
@@ -433,6 +482,22 @@ exports.ListMerchantsResponse_MerchantInfo = {
                 : isSet(object.created_at)
                     ? globalThis.String(object.created_at)
                     : "",
+            displayName: isSet(object.displayName)
+                ? globalThis.String(object.displayName)
+                : isSet(object.display_name)
+                    ? globalThis.String(object.display_name)
+                    : "",
+            representativeName: isSet(object.representativeName)
+                ? globalThis.String(object.representativeName)
+                : isSet(object.representative_name)
+                    ? globalThis.String(object.representative_name)
+                    : "",
+            representativeBirthDate: isSet(object.representativeBirthDate)
+                ? globalThis.String(object.representativeBirthDate)
+                : isSet(object.representative_birth_date)
+                    ? globalThis.String(object.representative_birth_date)
+                    : "",
+            country: isSet(object.country) ? globalThis.String(object.country) : "",
         };
     },
     toJSON(message) {
@@ -449,6 +514,18 @@ exports.ListMerchantsResponse_MerchantInfo = {
         if (message.createdAt !== "") {
             obj.createdAt = message.createdAt;
         }
+        if (message.displayName !== "") {
+            obj.displayName = message.displayName;
+        }
+        if (message.representativeName !== "") {
+            obj.representativeName = message.representativeName;
+        }
+        if (message.representativeBirthDate !== "") {
+            obj.representativeBirthDate = message.representativeBirthDate;
+        }
+        if (message.country !== "") {
+            obj.country = message.country;
+        }
         return obj;
     },
     create(base) {
@@ -460,6 +537,10 @@ exports.ListMerchantsResponse_MerchantInfo = {
         message.legalName = object.legalName ?? "";
         message.status = object.status ?? "";
         message.createdAt = object.createdAt ?? "";
+        message.displayName = object.displayName ?? "";
+        message.representativeName = object.representativeName ?? "";
+        message.representativeBirthDate = object.representativeBirthDate ?? "";
+        message.country = object.country ?? "";
         return message;
     },
 };
@@ -1011,7 +1092,19 @@ exports.GetMerchantRequest = {
     },
 };
 function createBaseGetMerchantResponse() {
-    return { id: "", legalName: "", status: "", displayName: "", liveEnabled: false, country: "", kycTier: 0 };
+    return {
+        id: "",
+        legalName: "",
+        status: "",
+        displayName: "",
+        liveEnabled: false,
+        country: "",
+        kycTier: 0,
+        taxId: "",
+        representativeName: "",
+        representativeBirthDate: "",
+        defaultCurrency: "",
+    };
 }
 exports.GetMerchantResponse = {
     encode(message, writer = new wire_1.BinaryWriter()) {
@@ -1035,6 +1128,18 @@ exports.GetMerchantResponse = {
         }
         if (message.kycTier !== 0) {
             writer.uint32(56).int32(message.kycTier);
+        }
+        if (message.taxId !== "") {
+            writer.uint32(66).string(message.taxId);
+        }
+        if (message.representativeName !== "") {
+            writer.uint32(74).string(message.representativeName);
+        }
+        if (message.representativeBirthDate !== "") {
+            writer.uint32(82).string(message.representativeBirthDate);
+        }
+        if (message.defaultCurrency !== "") {
+            writer.uint32(90).string(message.defaultCurrency);
         }
         return writer;
     },
@@ -1100,6 +1205,34 @@ exports.GetMerchantResponse = {
                         message.kycTier = reader.int32();
                         continue;
                     }
+                    case 8: {
+                        if (tag !== 66) {
+                            break;
+                        }
+                        message.taxId = reader.string();
+                        continue;
+                    }
+                    case 9: {
+                        if (tag !== 74) {
+                            break;
+                        }
+                        message.representativeName = reader.string();
+                        continue;
+                    }
+                    case 10: {
+                        if (tag !== 82) {
+                            break;
+                        }
+                        message.representativeBirthDate = reader.string();
+                        continue;
+                    }
+                    case 11: {
+                        if (tag !== 90) {
+                            break;
+                        }
+                        message.defaultCurrency = reader.string();
+                        continue;
+                    }
                 }
                 if ((tag & 7) === 4 || tag === 0) {
                     break;
@@ -1137,6 +1270,26 @@ exports.GetMerchantResponse = {
                 : isSet(object.kyc_tier)
                     ? globalThis.Number(object.kyc_tier)
                     : 0,
+            taxId: isSet(object.taxId)
+                ? globalThis.String(object.taxId)
+                : isSet(object.tax_id)
+                    ? globalThis.String(object.tax_id)
+                    : "",
+            representativeName: isSet(object.representativeName)
+                ? globalThis.String(object.representativeName)
+                : isSet(object.representative_name)
+                    ? globalThis.String(object.representative_name)
+                    : "",
+            representativeBirthDate: isSet(object.representativeBirthDate)
+                ? globalThis.String(object.representativeBirthDate)
+                : isSet(object.representative_birth_date)
+                    ? globalThis.String(object.representative_birth_date)
+                    : "",
+            defaultCurrency: isSet(object.defaultCurrency)
+                ? globalThis.String(object.defaultCurrency)
+                : isSet(object.default_currency)
+                    ? globalThis.String(object.default_currency)
+                    : "",
         };
     },
     toJSON(message) {
@@ -1162,6 +1315,18 @@ exports.GetMerchantResponse = {
         if (message.kycTier !== 0) {
             obj.kycTier = Math.round(message.kycTier);
         }
+        if (message.taxId !== "") {
+            obj.taxId = message.taxId;
+        }
+        if (message.representativeName !== "") {
+            obj.representativeName = message.representativeName;
+        }
+        if (message.representativeBirthDate !== "") {
+            obj.representativeBirthDate = message.representativeBirthDate;
+        }
+        if (message.defaultCurrency !== "") {
+            obj.defaultCurrency = message.defaultCurrency;
+        }
         return obj;
     },
     create(base) {
@@ -1176,6 +1341,10 @@ exports.GetMerchantResponse = {
         message.liveEnabled = object.liveEnabled ?? false;
         message.country = object.country ?? "";
         message.kycTier = object.kycTier ?? 0;
+        message.taxId = object.taxId ?? "";
+        message.representativeName = object.representativeName ?? "";
+        message.representativeBirthDate = object.representativeBirthDate ?? "";
+        message.defaultCurrency = object.defaultCurrency ?? "";
         return message;
     },
 };

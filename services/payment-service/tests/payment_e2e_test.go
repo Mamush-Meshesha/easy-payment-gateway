@@ -24,11 +24,16 @@ import (
 var mockMerchantID = uuid.New()
 
 type mockMerchant struct {
-	valid bool
+	valid   bool
+	env     string // "" = test
+	country string
 }
 
 func (m *mockMerchant) ValidateApiKey(ctx context.Context, apiKey string) (bool, uuid.UUID, string, error) {
 	if m.valid {
+		if m.env != "" {
+			return true, mockMerchantID, m.env, nil
+		}
 		return true, mockMerchantID, "test", nil
 	}
 	return false, uuid.Nil, "", nil
@@ -50,6 +55,9 @@ func (m *mockMerchant) GetMerchantProfile(ctx context.Context, merchantID uuid.U
 		ID:        merchantID,
 		LegalName: "Mock Merchant",
 		Status:    "ACTIVE",
+		Country:   m.country,
+		// Verified, as a LIVE merchant is.
+		LiveEnabled: m.env == "LIVE", KycTier: 1,
 	}, nil
 }
 
@@ -101,6 +109,9 @@ func (m *mockProvider) QueryRefundStatus(ctx context.Context, refundID, provider
 
 func (m *mockProvider) QueryPaymentStatus(ctx context.Context, paymentID, providerID uuid.UUID, externalRef, environment string) (domain.ProviderResult, error) {
 	m.queries++
+	if externalRef == "" {
+		externalRef = "found-" + paymentID.String()
+	}
 	return domain.ProviderResult{Status: m.queryStatus, ExternalRef: externalRef}, nil
 }
 
@@ -109,7 +120,7 @@ type mockLedger struct {
 	err    error
 }
 
-func (m *mockLedger) RecordJournalEntry(ctx context.Context, merchantID uuid.UUID, paymentID uuid.UUID, providerID string, providerTransactionID string, amount int64, merchantCut int64, platformCut int64, currency string, environment string) (string, error) {
+func (m *mockLedger) RecordJournalEntry(_ context.Context, p domain.DomesticPosting) (string, error) {
 	if m.err != nil {
 		return "TIMEOUT", m.err
 	}
@@ -126,8 +137,11 @@ func (m *mockLedger) RecordRefundJournalEntry(ctx context.Context, merchantID uu
 func (m *mockLedger) HoldRefund(context.Context, *domain.Refund) error   { return m.err }
 func (m *mockLedger) PayRefund(context.Context, *domain.Refund) error    { return m.err }
 func (m *mockLedger) CancelRefund(context.Context, *domain.Refund) error { return m.err }
-func (m *mockLedger) RecordReturnOwed(context.Context, uuid.UUID) error  { return m.err }
-func (m *mockLedger) RecordReturnPaid(context.Context, uuid.UUID) error  { return m.err }
+func (m *mockLedger) ShareRevenue(context.Context, *domain.Payment, []domain.PartnerShare) error {
+	return nil
+}
+func (m *mockLedger) RecordReturnOwed(context.Context, uuid.UUID) error { return m.err }
+func (m *mockLedger) RecordReturnPaid(context.Context, uuid.UUID) error { return m.err }
 
 func (m *mockLedger) RecordCrossBorderEntry(ctx context.Context, p domain.CrossBorderPosting) (int64, error) {
 	if m.err != nil {
@@ -149,19 +163,38 @@ func (m *mockLedger) GetTransactions(ctx context.Context, merchantID uuid.UUID, 
 type mockPricing struct {
 	err        error
 	lastVolume int64 // rolling volume sent with the last request
+	last       domain.FeeRequest
+	tax        int64
+	belowCost  bool
+	costs      map[string]int64 // by leg; none = not configured
+	asked      []domain.LegCost
+	shareBps   int64
 }
 
-func (m *mockPricing) CalculateFee(ctx context.Context, merchantID uuid.UUID, paymentMethod string, amount int64, currency string, rollingVolume int64) (*domain.PricingResponse, error) {
-	m.lastVolume = rollingVolume
+func (m *mockPricing) CalculateFee(_ context.Context, r domain.FeeRequest) (*domain.PricingResponse, error) {
+	m.lastVolume, m.last = r.RollingVolume, r
 	if m.err != nil {
 		return nil, m.err
 	}
-	platformCut := int64(float64(amount)*0.029) + 30
-	return &domain.PricingResponse{
-		TotalFee:    platformCut,
-		PlatformCut: platformCut,
-		MerchantCut: amount - platformCut,
-	}, nil
+	return &domain.PricingResponse{TotalFee: int64(float64(r.Amount)*0.029) + 30 + m.tax, Tax: m.tax, AllowBelowCost: m.belowCost}, nil
+}
+
+func (m *mockPricing) EstimateCosts(_ context.Context, legs []domain.LegCost) ([]*domain.LegCost, error) {
+	m.asked = legs
+	out := make([]*domain.LegCost, len(legs))
+	for i, l := range legs {
+		if amount, ok := m.costs[l.Leg]; ok {
+			out[i] = &domain.LegCost{Leg: l.Leg, Partner: l.Partner, Currency: l.Currency, Amount: amount}
+		}
+	}
+	return out, m.err
+}
+
+func (m *mockPricing) SplitRevenue(_ context.Context, _ string, fee int64) ([]domain.PartnerShare, error) {
+	if m.shareBps == 0 {
+		return nil, m.err
+	}
+	return []domain.PartnerShare{{Party: "LICENSEE", Amount: fee * m.shareBps / 10000}}, m.err
 }
 
 func setupTestApp(t *testing.T, risk *mockRisk, prov *mockProvider, ledg *mockLedger) (*gorm.DB, *gin.Engine) {
@@ -176,9 +209,9 @@ func setupTestApp(t *testing.T, risk *mockRisk, prov *mockProvider, ledg *mockLe
 	merch := &mockMerchant{valid: true}
 	pricing := &mockPricing{}
 
-	orchestrator := service.NewPaymentOrchestrator(repo, merch, nil, risk, prov, ledg, pricing)
+	orchestrator := service.NewPaymentOrchestrator(repo, merch, nil, risk, prov, ledg, pricing, cleared())
 	paymentHandler := handler.NewPaymentHandler(orchestrator, testCallbackVerifier(t))
-	r := router.SetupRouter(paymentHandler)
+	r := router.SetupRouter(paymentHandler, nil)
 
 	return db, r
 }
@@ -186,11 +219,11 @@ func setupTestApp(t *testing.T, risk *mockRisk, prov *mockProvider, ledg *mockLe
 // buildOrchestrator wires an orchestrator over db with permissive mocks.
 func buildOrchestrator(db *gorm.DB) domain.PaymentOrchestrator {
 	return service.NewPaymentOrchestrator(repository.NewPaymentRepository(db), &mockMerchant{valid: true}, nil,
-		&mockRisk{action: "ALLOW"}, &mockProvider{status: "PENDING"}, &mockLedger{status: "COMMITTED"}, &mockPricing{})
+		&mockRisk{action: "ALLOW"}, &mockProvider{status: "PENDING"}, &mockLedger{status: "COMMITTED"}, &mockPricing{}, cleared())
 }
 
 func routerFor(h *handler.PaymentHandler) *gin.Engine {
-	return router.SetupRouter(h)
+	return router.SetupRouter(h, nil)
 }
 
 func TestPayment_SuccessFlow(t *testing.T) {

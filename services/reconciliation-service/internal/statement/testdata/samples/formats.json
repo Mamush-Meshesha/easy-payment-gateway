@@ -1,0 +1,156 @@
+{
+ "telebirr_et.csv": {
+  "currency": "ETB",
+  "format": {
+   "columns": {
+    "references": [
+     "Order_ID",
+     "Trade_No"
+    ],
+    "amount": "Total_Amount",
+    "direction": "Transaction_Type",
+    "fee": "Fee",
+    "status": "Status",
+    "date": "Completed_Time",
+    "balance": "Balance"
+   },
+   "outValues": [
+    "B2C",
+    "REFUND"
+   ],
+   "okValues": [
+    "SUCCESS"
+   ],
+   "timeZone": "Africa/Addis_Ababa"
+  }
+ },
+ "cbebirr_et.csv": {
+  "currency": "ETB",
+  "format": {
+   "columns": {
+    "references": [
+     "Reference",
+     "CBE_Transaction_ID"
+    ],
+    "amount": "Gross_Amount",
+    "direction": "Dr_Cr",
+    "fee": "Commission",
+    "status": "State",
+    "date": "Posting_Date"
+   },
+   "outValues": [
+    "DR"
+   ],
+   "okValues": [
+    "SUCCESS"
+   ],
+   "thousands": ",",
+   "dateLayout": "DD/MM/YYYY HH:mm",
+   "timeZone": "Africa/Addis_Ababa"
+  }
+ },
+ "mpesa_ke.csv": {
+  "currency": "KES",
+  "format": {
+   "columns": {
+    "references": [
+     "A/C No.",
+     "Receipt No."
+    ],
+    "in": "Paid In",
+    "out": "Withdrawn",
+    "status": "Transaction Status",
+    "date": "Completion Time",
+    "text": "Details",
+    "balance": "Balance"
+   },
+   "okValues": [
+    "Completed"
+   ],
+   "skipRows": 3,
+   "thousands": ",",
+   "dateLayout": "DD-MM-YYYY HH:mm:ss",
+   "timeZone": "Africa/Nairobi"
+  }
+ },
+ "mtn_momo_gh.csv": {
+  "currency": "GHS",
+  "format": {
+   "columns": {
+    "references": [
+     "External id",
+     "Id"
+    ],
+    "amount": "Amount",
+    "direction": "Type",
+    "fee": "Fee",
+    "currency": "Currency",
+    "status": "Status",
+    "date": "Date",
+    "balance": "Balance"
+   },
+   "outValues": [
+    "Debit"
+   ],
+   "okValues": [
+    "Successful"
+   ],
+   "timeZone": "Africa/Accra"
+  }
+ },
+ "orange_money_sn.csv": {
+  "currency": "XOF",
+  "format": {
+   "columns": {
+    "references": [
+     "Référence marchand",
+     "Référence"
+    ],
+    "in": "Crédit",
+    "out": "Débit",
+    "fee": "Frais",
+    "status": "Statut",
+    "date": "Date",
+    "balance": "Solde"
+   },
+   "okValues": [
+    "Succès"
+   ],
+   "delimiter": ";",
+   "decimal": ",",
+   "dateLayout": "DD/MM/YYYY HH:mm",
+   "timeZone": "Africa/Dakar"
+  }
+ },
+ "bank_transfer_ng.csv": {
+  "currency": "NGN",
+  "format": {
+   "columns": {
+    "references": [
+     "Session ID",
+     "Narration"
+    ],
+    "in": "Credit",
+    "out": "Debit",
+    "date": "Value Date",
+    "text": "Narration",
+    "balance": "Balance"
+   },
+   "thousands": ",",
+   "dateLayout": "DD-MMM-YYYY",
+   "timeZone": "Africa/Lagos"
+  }
+ },
+ "bank_of_abyssinia_et.mt940": {
+  "currency": "ETB",
+  "format": {
+   "timeZone": "Africa/Addis_Ababa"
+  }
+ },
+ "correspondent_bank_usd.camt053.xml": {
+  "currency": "USD"
+ },
+ "papss_member_bank_kes.camt054.xml": {
+  "currency": "KES"
+ }
+}

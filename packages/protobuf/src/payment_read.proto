@@ -15,6 +15,57 @@ service PaymentReadService {
   // Cross-border payments collected in a range, measured for the corridor KPIs.
   // Platform-wide: super admins only.
   rpc GetCorridorPayments (GetCorridorPaymentsRequest) returns (GetCorridorPaymentsResponse);
+  // The merchant's monthly invoices for our fees, newest first.
+  rpc ListInvoices (ListInvoicesRequest) returns (ListInvoicesResponse);
+  // The merchant's prices given to payers, newest first. Unused ones are deleted some time after they end.
+  rpc ListQuotes (ListQuotesRequest) returns (ListQuotesResponse);
+  // Where the merchant's customers can pay from now, and how.
+  rpc ListPayerCountries (ListPayerCountriesRequest) returns (ListPayerCountriesResponse);
+}
+
+message ListQuotesRequest {
+  string merchant_id = 1;
+  int32 limit = 2;
+  int32 offset = 3;
+}
+
+message QuoteSummary {
+  string id = 1;
+  string status = 2;              // OPEN, USED or EXPIRED
+  string payer_country = 3;
+  int64 payer_amount = 4;         // minor units of payer_currency
+  string payer_currency = 5;
+  int64 merchant_amount = 6;      // after our fee, minor units of merchant_currency
+  string merchant_currency = 7;
+  int64 fee_amount = 8;           // with tax, minor units of payer_currency
+  string fx_rate = 9;             // empty when both currencies are the same
+  string payment_method = 10;
+  string payment_id = 11;         // the payment it was used for
+  string created_at = 12;         // RFC 3339
+  string expires_at = 13;         // RFC 3339
+  bool checkout = 14;             // made on a checkout page, not by the API
+}
+
+message ListQuotesResponse {
+  repeated QuoteSummary quotes = 1;
+  int32 total = 2;
+}
+
+message ListPayerCountriesRequest {
+  string merchant_id = 1;
+}
+
+message PayerCountry {
+  string country = 1;             // ISO 3166-1 alpha-2
+  string name = 2;
+  string currency = 3;            // what the payer pays in
+  bool cross_border = 4;
+  repeated string methods = 5;    // names to show
+}
+
+message ListPayerCountriesResponse {
+  repeated PayerCountry countries = 1;
+  string currency = 2;            // what the merchant is paid in
 }
 
 message GetCorridorPaymentsRequest {
@@ -33,6 +84,47 @@ message CorridorPayment {
   bool paid_out = 7;              // the PAYOUT leg completed
   int64 settlement_seconds = 8;   // collection start to payout completion, when paid_out
   string created_at = 9;          // RFC 3339
+  // ACTUAL: every partner told its cost; MODEL: at least one is the expected
+  // cost; PARTIAL: at least one is not known at all.
+  string cost_basis = 10;
+  bool margin_known = 11;
+  int64 margin = 12;              // expected when it was priced, before the partners' shares; minor units of currency
+}
+
+message ListInvoicesRequest {
+  string merchant_id = 1;
+}
+
+message InvoiceParty {
+  string name = 1;
+  string country = 2;
+  string tax_id = 3;
+  string address = 4;
+}
+
+// The fees of a month in one currency, less those given back for returned payments.
+message InvoiceLine {
+  string currency = 1;
+  string tax_country = 2;
+  int64 payments = 3;
+  int64 returned = 4;
+  int64 volume = 5;
+  int64 fee = 6;                  // without tax, minor units
+  int64 tax = 7;
+}
+
+message Invoice {
+  string id = 1;
+  string number = 2;
+  string period = 3;              // YYYY-MM
+  string issued_at = 4;           // RFC 3339
+  InvoiceParty seller = 5;
+  InvoiceParty buyer = 6;
+  repeated InvoiceLine lines = 7;
+}
+
+message ListInvoicesResponse {
+  repeated Invoice invoices = 1;
 }
 
 message GetCorridorPaymentsResponse {
@@ -99,6 +191,7 @@ message PaymentFilter {
   string to_created_at = 4;   // ISO8601 upper bound
   string payment_method = 5;  // Optional: e.g. TELEBIRR, CARD
   string reference = 6;       // Optional: exact payment id or merchant reference
+  string settlement_status = 7; // Optional: e.g. PAID_OUT; RETURN = any that goes or went back to the payer
 }
 
 message GetPaymentsRequest {
@@ -127,6 +220,8 @@ message PaymentSummary {
   int64 fee_amount = 15;          // minor units of currency
   string settlement_status = 16;
   string payer_country = 17;
+  int64 tax_amount = 18;          // the part of fee_amount that is tax
+  string reconciled_at = 19;      // RFC 3339: when every leg was found on the partners' statements; empty before
 }
 
 // One step of a payment's journey: COLLECTION, FX, PAYOUT.
@@ -136,10 +231,11 @@ message PaymentLegSummary {
   string provider_code = 3;
   int64 amount = 4;
   string currency = 5;
-  int64 cost_amount = 6;
+  int64 cost_amount = 6;    // merchants see only the FX margin, not what partners charge us
   string cost_currency = 7;
   string started_at = 8;
   string completed_at = 9;  // empty until completed
+  string expected_at = 10;  // a SETTLEMENT that missed the banks' cut-off: when it can next go on
 }
 
 message GetPaymentsResponse {

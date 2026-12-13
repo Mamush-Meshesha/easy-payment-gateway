@@ -30,7 +30,7 @@ func TestPublicQR_LiveNeedsVerifiedBusiness(t *testing.T) {
 		{"LIVE", true, true},
 		{"TEST", false, true},
 	} {
-		orch := NewPaymentOrchestrator(&MockPaymentRepo{}, &verifiedMerchant{live: c.live}, &MockCache{}, &MockRiskClient{action: "ALLOW"}, &MockProvider{}, &MockLedger{}, &MockPricing{})
+		orch := NewPaymentOrchestrator(&MockPaymentRepo{}, &verifiedMerchant{live: c.live}, &MockCache{}, &MockRiskClient{action: "ALLOW"}, &MockProvider{}, &MockLedger{}, &MockPricing{}, cleared())
 		orch.(*PaymentOrchestratorImpl).publicEnv = c.env
 
 		_, err := orch.GetPublicMerchantProfile(context.Background(), uuid.New())

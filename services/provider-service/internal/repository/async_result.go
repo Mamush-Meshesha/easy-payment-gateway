@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"errors"
+	"time"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -28,4 +29,11 @@ func (s *asyncResultStore) Get(ctx context.Context, ref string) (*domain.AsyncRe
 		return nil, err
 	}
 	return &r, nil
+}
+
+func (s *asyncResultStore) Booked(ctx context.Context, provider, currency string, before time.Time) ([]domain.AsyncResult, error) {
+	var out []domain.AsyncResult
+	err := s.db.WithContext(ctx).Where("provider = ? AND currency = ? AND status = ? AND received_at < ?", provider, currency, domain.StatusSuccess, before).
+		Order("received_at, ref").Find(&out).Error
+	return out, err
 }

@@ -42,6 +42,9 @@ func main() {
 	if err != nil {
 		log.Fatalf("Failed to connect to database: %v", err)
 	}
+	if err := observability.LimitDB(db); err != nil {
+		log.Fatalf("database connections: %v", err)
+	}
 
 	// AutoMigrate the schema
 	err = db.AutoMigrate(&domain.Provider{}, &domain.ProviderCapability{}, &domain.AsyncResult{})

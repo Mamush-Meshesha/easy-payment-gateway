@@ -8,7 +8,7 @@ import { call, minor, sendMapped } from './network.controller';
 
 const MAX_HISTORY = 200;
 const TEXT_FIELDS = ['status', 'regulator', 'papssStatus', 'fxRegime', 'officialRateSource', 'fxNotes', 'repatriationRules', 'licenceRoute', 'licensee', 'dataResidency'] as const;
-const LIST_FIELDS = ['currencies', 'languages'] as const;
+const LIST_FIELDS = ['currencies', 'languages', 'businessDays'] as const;
 
 function toCountry(c: any) {
   return {
@@ -29,6 +29,8 @@ function toCountry(c: any) {
     licenceRoute: c.licence_route,
     licensee: c.licensee,
     dataResidency: c.data_residency,
+    businessDays: c.business_days || [],
+    holidays: (c.holidays || []).map((h: any) => ({ date: h.date, name: h.name })),
     version: minor(c.version),
     updatedBy: c.updated_by || null,
     updatedAt: c.updated_at,
@@ -36,6 +38,8 @@ function toCountry(c: any) {
 }
 
 const isTextList = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
+
+const isHolidays = (v: unknown) => Array.isArray(v) && v.every((h) => typeof h?.date === 'string' && typeof h?.name === 'string');
 
 export class CountriesController {
   /** GET /countries */
@@ -52,6 +56,7 @@ export class CountriesController {
     const missing: string[] = [
       ...[...TEXT_FIELDS, 'reason'].filter((f) => typeof b[f] !== 'string'),
       ...LIST_FIELDS.filter((f) => !isTextList(b[f])),
+      ...(isHolidays(b.holidays) ? [] : ['holidays']),
       ...(Number.isSafeInteger(b.version) ? [] : ['version']),
     ];
     if (missing.length) {
@@ -73,6 +78,8 @@ export class CountriesController {
         licence_route: b.licenceRoute,
         licensee: b.licensee,
         data_residency: b.dataResidency,
+        business_days: b.businessDays,
+        holidays: b.holidays.map((h: any) => ({ date: h.date, name: h.name })),
         version: String(b.version),
       },
       actor_id: String((req as any).user?.userId ?? ''),

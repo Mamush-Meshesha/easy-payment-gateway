@@ -32,7 +32,7 @@ func TestFailedRefundReleasesReservedAmount(t *testing.T) {
 
 	prov := &mockProvider{status: "FAILED"}
 	orch := service.NewPaymentOrchestrator(repository.NewPaymentRepository(db), &mockMerchant{valid: true}, nil,
-		&mockRisk{action: "ALLOW"}, prov, &mockLedger{status: "COMMITTED"}, &mockPricing{})
+		&mockRisk{action: "ALLOW"}, prov, &mockLedger{status: "COMMITTED"}, &mockPricing{}, cleared())
 
 	res, err := orch.ProcessRefund(context.Background(), &domain.RefundRequest{
 		IdempotencyKey: "r1", PaymentID: pay.ID, Amount: 5000, APIKey: "valid-key",

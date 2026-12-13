@@ -19,6 +19,7 @@ import { roleLabel } from '@/lib/permissions';
 import {
   invitationLink,
   manageableRoles,
+  PLATFORM_TEAM,
   useChangeMemberRoleMutation,
   useGetTeamQuery,
   useRemoveMemberMutation,
@@ -27,11 +28,13 @@ import {
   type CreatedInvitation,
   type PendingInvitation,
   type TeamMember,
+  type TeamRole,
 } from '@/services/api/teamApi';
 import { OneTimeSecret } from '../developers/OneTimeSecret';
 import { InviteDialog } from './InviteDialog';
 
 const ROLE_HELP: Record<string, string> = {
+  SUPER_ADMIN: 'Everything, for every merchant',
   MERCHANT_OWNER: 'Everything, including where payouts go',
   MERCHANT_ADMIN: 'Everything except payout destinations',
   MERCHANT_DEV: 'API keys, webhooks and developer tools',
@@ -43,9 +46,10 @@ type Pending =
   | { kind: 'revoke'; invitation: PendingInvitation }
   | null;
 
-export default function TeamTab() {
+/** The people of one business, or of the platform itself. */
+export default function TeamTab({ platform = false }: { platform?: boolean }) {
   const { user, membership } = useSession();
-  const merchantId = user?.merchantId ?? '';
+  const merchantId = platform ? PLATFORM_TEAM : (user?.merchantId ?? '');
   const { data, isLoading, error, refetch } = useGetTeamQuery(merchantId, { skip: !merchantId });
   const [changeRole] = useChangeMemberRoleMutation();
   const [removeMember, { isLoading: removing }] = useRemoveMemberMutation();
@@ -54,12 +58,13 @@ export default function TeamTab() {
   const [created, setCreated] = useState<CreatedInvitation | null>(null);
   const [pending, setPending] = useState<Pending>(null);
 
-  const allowed = manageableRoles(user?.role === 'SUPER_ADMIN' ? 'SUPER_ADMIN' : membership?.role);
+  const changeable = platform ? [] : manageableRoles(user?.role === 'SUPER_ADMIN' ? 'SUPER_ADMIN' : membership?.role);
+  const allowed: readonly TeamRole[] = platform ? ['SUPER_ADMIN'] : changeable;
 
   if (isLoading) return <PageLoader />;
   if (error || !data) return <ErrorState error={error} onRetry={refetch} />;
 
-  const canManage = (m: TeamMember) => m.userId !== user?.id && allowed.includes(m.role as AssignableRole);
+  const canManage = (m: TeamMember) => m.userId !== user?.id && allowed.includes(m.role as TeamRole);
 
   const setRole = async (m: TeamMember, role: AssignableRole) => {
     try {
@@ -90,7 +95,7 @@ export default function TeamTab() {
     <div className="grid max-w-4xl gap-6">
       <Panel
         title="Members"
-        description="People who can sign in to this business."
+        description={platform ? 'People who run the platform. Some decisions, such as releasing a held payment, take two of them.' : 'People who can sign in to this business.'}
         actions={
           allowed.length > 0 && (
             <Button size="sm" onClick={() => setInviting(true)}>
@@ -126,17 +131,21 @@ export default function TeamTab() {
                     <Ellipsis />
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-52">
-                    <DropdownMenuGroup>
-                      <DropdownMenuLabel>Change role</DropdownMenuLabel>
-                      {allowed
-                        .filter((r) => r !== m.role)
-                        .map((r) => (
-                          <DropdownMenuItem key={r} onClick={() => setRole(m, r)}>
-                            Make {roleLabel(r).toLowerCase()}
-                          </DropdownMenuItem>
-                        ))}
-                    </DropdownMenuGroup>
-                    <DropdownMenuSeparator />
+                    {changeable.length > 0 && (
+                      <>
+                        <DropdownMenuGroup>
+                          <DropdownMenuLabel>Change role</DropdownMenuLabel>
+                          {changeable
+                            .filter((r) => r !== m.role)
+                            .map((r) => (
+                              <DropdownMenuItem key={r} onClick={() => setRole(m, r)}>
+                                Make {roleLabel(r).toLowerCase()}
+                              </DropdownMenuItem>
+                            ))}
+                        </DropdownMenuGroup>
+                        <DropdownMenuSeparator />
+                      </>
+                    )}
                     <DropdownMenuItem variant="destructive" onClick={() => setPending({ kind: 'remove', member: m })}>
                       Remove from team
                     </DropdownMenuItem>
@@ -199,7 +208,7 @@ export default function TeamTab() {
           title={pending.kind === 'remove' ? `Remove ${pending.member.email}?` : `Revoke the invitation for ${pending.invitation.email}?`}
           description={
             pending.kind === 'remove'
-              ? 'They lose access to this business. A session they already have open stops working when its short-lived access token expires.'
+              ? `They lose access to ${platform ? 'the platform' : 'this business'}. A session they already have open stops working when its short-lived access token expires.`
               : 'The link stops working. You can invite them again later.'
           }
           confirmLabel={pending.kind === 'remove' ? 'Remove' : 'Revoke'}

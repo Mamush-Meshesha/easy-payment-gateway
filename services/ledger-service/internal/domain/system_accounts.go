@@ -21,6 +21,45 @@ const (
 	GroupFXPosition = "FX_POSITION"
 )
 
+// Groups with one account per holder, whose code is the account's name.
+const (
+	GroupRevenueShare = "REVENUE_SHARE_PAYABLE" // holder: a partner, e.g. LICENSEE
+	GroupTax          = "TAX_PAYABLE"           // holder: a country, e.g. ET
+	// GroupPartnerBalance is our money at a partner, as its statements say.
+	GroupPartnerBalance = "PARTNER_BALANCE" // holder: the partner, e.g. sandbox_ke
+)
+
+// What statements of partners are booked against, besides PROVIDER_RECEIVABLE
+// (collected, not seen on a statement yet) and TREASURY_FLOAT.
+const (
+	// GroupPayoutsConfirmed is the part of SETTLED that statements confirm.
+	GroupPayoutsConfirmed = "PAYOUTS_CONFIRMED"
+	GroupPartnerCost      = "PARTNER_COST"     // charged by partners, and differences written off
+	GroupPartnerSuspense  = "PARTNER_SUSPENSE" // on a statement, and nobody knows why yet
+	GroupPartnerOpening   = "PARTNER_OPENING"  // what was there before the first statement
+)
+
+// HasHolders reports whether the group has one account per holder.
+func HasHolders(group string) bool { return IsPayable(group) || group == GroupPartnerBalance }
+
+// IsPayable reports whether the group is owed to its holders.
+func IsPayable(group string) bool { return group == GroupRevenueShare || group == GroupTax }
+
+// OnStatements reports whether a partner's statement may be booked on the group.
+func OnStatements(group string) bool {
+	switch group {
+	case GroupPartnerBalance, GroupProviderReceivable, GroupTreasuryFloat, GroupPayoutsConfirmed, GroupPartnerCost, GroupPartnerSuspense, GroupPartnerOpening:
+		return true
+	}
+	return false
+}
+
+// HolderID is the owner of a holder's accounts. It is stable, so concurrent first
+// postings open one account.
+func HolderID(group, holder string) uuid.UUID {
+	return uuid.NewSHA1(uuid.NameSpaceDNS, []byte("ledger.holder."+group+"."+holder))
+}
+
 // Merchant-owned account groups (read by payment-service and dashboard-service).
 const (
 	GroupMerchantPayable   = "MERCHANT_PAYABLE"   // available balance
@@ -35,6 +74,13 @@ var systemAccountTypes = map[string]AccountType{
 	GroupPayerReturnPayable: AccountTypeLiability,
 	GroupTreasuryFloat:      AccountTypeAsset,
 	GroupFXPosition:         AccountTypeAsset,
+	GroupRevenueShare:       AccountTypeLiability,
+	GroupTax:                AccountTypeLiability,
+	GroupPartnerBalance:     AccountTypeAsset,
+	GroupPayoutsConfirmed:   AccountTypeAsset,
+	GroupPartnerCost:        AccountTypeExpense,
+	GroupPartnerSuspense:    AccountTypeLiability,
+	GroupPartnerOpening:     AccountTypeEquity,
 }
 
 // SystemAccountType reports whether group is a system group and its type.

@@ -92,7 +92,8 @@ def main():
             raise SystemExit(f"{iso}: calling code {code} differs from libphonenumber")
         o, mobile = OVERRIDES.get(iso, {}), t.find("mobile")
         pattern = o.get("mobile") or squash(mobile, "nationalNumberPattern")
-        rule = {"code": code, "trunk": o.get("trunk", t.get("nationalPrefix") or ""), "mobile": pattern}
+        rule = {"code": code, "trunk": o.get("trunk", t.get("nationalPrefix") or ""), "mobile": pattern,
+                "example": o.get("sample") or squash(mobile, "exampleNumber")}
 
         names, wallets = WALLETS.get(iso, {}), {}
         if names:
@@ -106,7 +107,7 @@ def main():
             rule["wallets"] = {k: sorted(v) for k, v in sorted(wallets.items())}
         rules[iso] = rule
 
-        samples[iso] = {"mobile": o.get("sample") or squash(mobile, "exampleNumber")}
+        samples[iso] = {"mobile": rule["example"]}
         landline = squash(t.find("fixedLine"), "exampleNumber")
         if not re.fullmatch(pattern, landline):
             samples[iso]["landline"] = landline

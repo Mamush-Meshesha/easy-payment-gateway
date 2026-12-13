@@ -220,7 +220,7 @@ resource "aws_security_group_rule" "merchant_grpc_from_callers" {
 
 # Internal gRPC for Auth & Payment Service (50051):
 # Called strictly by: Tier 2 Dashboard (payment/refund reads), Tier 1 Merchant Service (auth token validation)
-# and Tier 3 Settlement Service (payouts of cross-border payments)
+# and Tier 3 Settlement, Compliance and Reconciliation Service
 resource "aws_security_group_rule" "auth_payment_grpc_from_callers" {
   for_each = {
     "tier2_admin"   = aws_security_group.tier2_admin.id
@@ -304,6 +304,14 @@ resource "aws_security_group" "tier3_private" {
   }
 
   ingress {
+    description     = "Compliance gRPC from Tier 1 Payment and Merchant Service, and Tier 2 Admin"
+    from_port       = 50070
+    to_port         = 50070
+    protocol        = "tcp"
+    security_groups = [aws_security_group.tier1_public.id, aws_security_group.tier2_admin.id]
+  }
+
+  ingress {
     description     = "Liquidity gRPC from Tier 2 Admin"
     from_port       = 50069
     to_port         = 50069
@@ -376,14 +384,14 @@ resource "aws_security_group" "tier3_private" {
 
   # ----------------------------------------------------------------------------
   # Reconciliation Service:
-  # HTTP (3011) called strictly by Tier 2 (admin-service for audit trigger/status)
+  # gRPC (50071) called strictly by Tier 2 (admin-service)
   # ----------------------------------------------------------------------------
   ingress {
-    description     = "Reconciliation HTTP from Tier 2 Admin and ALB"
-    from_port       = 3011
-    to_port         = 3011
+    description     = "Reconciliation gRPC from Tier 2 Admin"
+    from_port       = 50071
+    to_port         = 50071
     protocol        = "tcp"
-    security_groups = [aws_security_group.tier2_admin.id, aws_security_group.alb.id]
+    security_groups = [aws_security_group.tier2_admin.id]
   }
 
   # ----------------------------------------------------------------------------

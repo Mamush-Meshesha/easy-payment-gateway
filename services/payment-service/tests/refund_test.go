@@ -69,7 +69,7 @@ func newRefundWorld(t *testing.T) *refundWorld {
 	}
 	w := &refundWorld{xbApp: a, led: &refundLedger{balance: 200000}}
 	w.orch = service.NewPaymentOrchestrator(repository.NewPaymentRepository(a.db), &mockMerchant{valid: true}, nil,
-		&mockRisk{action: "ALLOW"}, a.prov, w.led, &a.pricing, service.WithFX(a.fx), service.WithRouting(a.route), service.WithSettlement(repo))
+		&mockRisk{action: "ALLOW"}, a.prov, w.led, &a.pricing, service.WithFX(a.fx), service.WithRouting(a.route), service.WithSettlement(repo), cleared())
 	w.pay, _ = a.only(t)
 	return w
 }

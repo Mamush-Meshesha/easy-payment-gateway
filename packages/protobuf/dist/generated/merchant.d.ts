@@ -23,6 +23,12 @@ export interface ListMerchantsResponse_MerchantInfo {
     legalName: string;
     status: string;
     createdAt: string;
+    /** For screening. The representative's are empty until the business gave them. */
+    displayName: string;
+    representativeName: string;
+    representativeBirthDate: string;
+    /** ISO 3166-1 alpha-2; empty when unknown */
+    country: string;
 }
 export interface SuspendMerchantRequest {
     merchantId: string;
@@ -63,6 +69,13 @@ export interface GetMerchantResponse {
     country: string;
     /** how deeply it was verified, 1 to 3; 0 = not verified */
     kycTier: number;
+    /** as given for its verification, for invoices; may be empty */
+    taxId: string;
+    /** for screening; may be empty */
+    representativeName: string;
+    representativeBirthDate: string;
+    /** ISO 4217 */
+    defaultCurrency: string;
 }
 export interface ValidateApiKeyRequest {
     apiKey: string;

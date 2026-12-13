@@ -10,6 +10,7 @@ import (
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+	"payment-gateway/go-observability"
 	"payment-gateway/pricing-service/internal/domain"
 )
 
@@ -22,23 +23,30 @@ func NewPricingRepository(dsn string) (*PricingRepository, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := observability.LimitDB(db); err != nil {
+		return nil, err
+	}
 	// The earlier pricing_profiles / fee_rules tables are no longer used (and
 	// were empty); they are left in place, not dropped.
-	if err := db.AutoMigrate(&domain.Price{}, &domain.PriceChange{}); err != nil {
+	if err := db.AutoMigrate(&domain.Price{}, &domain.PriceChange{}, &domain.Setting{}); err != nil {
+		return nil, err
+	}
+	// The scope without the corridor, replaced by idx_price_key.
+	if err := db.Exec("DROP INDEX IF EXISTS idx_price_scope").Error; err != nil {
 		return nil, err
 	}
 	return &PricingRepository{db: db}, nil
 }
 
-func (r *PricingRepository) FindPrice(ctx context.Context, merchantID, currency, paymentMethod string, volume int64) (*domain.Price, error) {
+func (r *PricingRepository) FindPrice(ctx context.Context, merchantID, corridorID, currency, paymentMethod string, volume int64) (*domain.Price, error) {
 	var p domain.Price
 	err := r.db.WithContext(ctx).
-		Where("currency = ? AND merchant_id IN ('', ?) AND payment_method IN ('', ?) AND min_volume <= ?",
-			currency, merchantID, strings.ToUpper(paymentMethod), volume).
-		// Most specific first: merchant over default, named method over any,
-		// then the highest tier reached. Take (not First): First would add its
+		Where("currency = ? AND merchant_id IN ('', ?) AND corridor_id IN ('', ?) AND payment_method IN ('', ?) AND min_volume <= ?",
+			currency, merchantID, corridorID, strings.ToUpper(paymentMethod), volume).
+		// Most specific first: merchant over default, corridor over any, named
+		// method over any, then the highest tier reached. Take (not First): First would add its
 		// own ORDER BY id and override this order.
-		Order("(merchant_id = '') ASC").Order("(payment_method = '') ASC").Order("min_volume DESC").
+		Order("(merchant_id = '') ASC").Order("(corridor_id = '') ASC").Order("(payment_method = '') ASC").Order("min_volume DESC").
 		Take(&p).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
@@ -58,7 +66,7 @@ func (r *PricingRepository) ListPrices(ctx context.Context, f domain.PriceFilter
 		q = q.Where("merchant_id = ?", f.MerchantID)
 	}
 	var out []domain.Price
-	err := q.Order("currency").Order("merchant_id").Order("payment_method").Order("min_volume").Find(&out).Error
+	err := q.Order("currency").Order("merchant_id").Order("corridor_id").Order("payment_method").Order("min_volume").Find(&out).Error
 	return out, err
 }
 
@@ -78,7 +86,7 @@ func (r *PricingRepository) CreatePrice(ctx context.Context, p *domain.Price, re
 	})
 }
 
-func (r *PricingRepository) UpdatePrice(ctx context.Context, id string, rateBps, fixedFee int64, actor, reason string) (*domain.Price, error) {
+func (r *PricingRepository) UpdatePrice(ctx context.Context, id string, c domain.Charges, actor, reason string) (*domain.Price, error) {
 	var out domain.Price
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		before, err := lockPrice(tx, id)
@@ -86,9 +94,11 @@ func (r *PricingRepository) UpdatePrice(ctx context.Context, id string, rateBps,
 			return err
 		}
 		out = *before
-		out.RateBps, out.FixedFee, out.UpdatedBy, out.UpdatedAt = rateBps, fixedFee, actor, time.Now()
+		out.SetCharges(c)
+		out.UpdatedBy, out.UpdatedAt = actor, time.Now()
 		if err := tx.Model(&domain.Price{}).Where("id = ?", id).Updates(map[string]any{
-			"rate_bps": rateBps, "fixed_fee": fixedFee, "updated_by": actor, "updated_at": out.UpdatedAt,
+			"rate_bps": c.RateBps, "fixed_fee": c.FixedFee, "min_fee": c.MinFee, "max_fee": c.MaxFee, "allow_below_cost": c.AllowBelowCost,
+			"updated_by": actor, "updated_at": out.UpdatedAt,
 		}).Error; err != nil {
 			return err
 		}
@@ -127,6 +137,23 @@ func (r *PricingRepository) ListPriceChanges(ctx context.Context, currency strin
 	}
 	var out []domain.PriceChange
 	err := q.Order("changed_at DESC").Order("id").Limit(limit).Find(&out).Error
+	return out, err
+}
+
+func (r *PricingRepository) Current(ctx context.Context, kind string) ([]domain.Setting, error) {
+	var out []domain.Setting
+	newest := r.db.Model(&domain.Setting{}).Select("MAX(id)").Where("kind = ?", kind).Group("key")
+	err := r.db.WithContext(ctx).Where("id IN (?) AND NOT removed", newest).Order("key").Find(&out).Error
+	return out, err
+}
+
+func (r *PricingRepository) Save(ctx context.Context, s *domain.Setting) error {
+	return r.db.WithContext(ctx).Create(s).Error
+}
+
+func (r *PricingRepository) History(ctx context.Context, kind string, limit int) ([]domain.Setting, error) {
+	var out []domain.Setting
+	err := r.db.WithContext(ctx).Where("kind = ?", kind).Order("id DESC").Limit(limit).Find(&out).Error
 	return out, err
 }
 

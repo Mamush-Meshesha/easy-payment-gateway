@@ -1,10 +1,12 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 	"time"
 
@@ -25,7 +27,7 @@ func (o *PaymentOrchestratorImpl) collectionRails(ctx context.Context, p *domain
 		return named, nil
 	}
 	req := domain.RailRequest{
-		Method: p.PaymentMethod, Country: p.PayerCountry, Currency: p.Currency, Amount: p.Amount, Environment: p.Environment,
+		Method: cmp.Or(p.Scheme, p.PaymentMethod), Country: p.PayerCountry, Currency: p.Currency, Amount: p.Amount, Environment: p.Environment,
 	}
 	if p.ProviderID != nil && *p.ProviderID != uuid.Nil {
 		req.ProviderID = p.ProviderID.String()
@@ -39,6 +41,13 @@ func (o *PaymentOrchestratorImpl) collectionRails(ctx context.Context, p *domain
 	case err != nil:
 		log.Printf("[ROUTING] payment %s keeps provider %s: %v", p.ID, p.ProviderID, err)
 		return named, nil
+	}
+	if p.CorridorID != "" && p.Scheme != "" && !slices.Contains(rails.Codes, p.PaymentMethod) {
+		// The corridor's provider collects, whatever else serves the payer's scheme.
+		if !strings.EqualFold(p.Environment, "TEST") {
+			return nil, fmt.Errorf("%w: %s does not collect %s", domain.ErrRailRefused, p.PaymentMethod, p.Scheme)
+		}
+		rails.Codes = []string{p.PaymentMethod} // a sandbox plays every scheme
 	}
 	o.useRail(p, rails.Codes[0])
 	return rails, nil
@@ -60,7 +69,12 @@ func (o *PaymentOrchestratorImpl) useRail(p *domain.Payment, code string) {
 // could charge the payer twice. The next rail is stored before it is called, so
 // callbacks and status queries go to the rail that was asked last.
 func (o *PaymentOrchestratorImpl) collect(ctx context.Context, p *domain.Payment, rails *domain.Rails) (domain.ProviderResult, error) {
-	payer := domain.Payer{Msisdn: p.PayerMsisdn, Country: p.PayerCountry}
+	number, err := p.PayerMsisdn.Number(ctx)
+	if err != nil { // nothing was asked of the provider yet
+		log.Printf("[COLLECT] payment %s: %v", p.ID, err)
+		return domain.ProviderResult{Status: "FAILED"}, nil
+	}
+	payer := domain.Payer{Msisdn: number, Country: p.PayerCountry}
 	for i := 0; ; i++ {
 		start := time.Now()
 		res, err := o.provider.InitiatePayment(ctx, p.ID, *p.ProviderID, p.Amount, p.Currency, p.Environment, payer, rails.Scheme)

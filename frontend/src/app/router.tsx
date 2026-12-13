@@ -19,6 +19,8 @@ const PaymentsList = React.lazy(() => import('../pages/merchant/PaymentsList'));
 const PaymentDetails = React.lazy(() => import('../pages/merchant/PaymentDetails'));
 const TransactionsList = React.lazy(() => import('../pages/merchant/TransactionsList'));
 const RefundsList = React.lazy(() => import('../pages/merchant/RefundsList'));
+const CrossBorder = React.lazy(() => import('../pages/merchant/CrossBorder'));
+const Invoices = React.lazy(() => import('../pages/merchant/Invoices'));
 const SettlementsList = React.lazy(() => import('../pages/merchant/SettlementsList'));
 const ApiKeys = React.lazy(() => import('../pages/merchant/ApiKeys'));
 const WebhooksList = React.lazy(() => import('../pages/merchant/WebhooksList'));
@@ -45,14 +47,30 @@ const AdminDashboard = React.lazy(() => import('../pages/admin/AdminDashboard'))
 const MerchantsManagement = React.lazy(() => import('../pages/admin/MerchantsManagement'));
 const MerchantDetailsAdmin = React.lazy(() => import('../pages/admin/MerchantDetailsAdmin'));
 const ProvidersManagement = React.lazy(() => import('../pages/admin/ProvidersManagement'));
+const ComplianceCases = React.lazy(() => import('../pages/admin/compliance/Cases'));
+const ComplianceCase = React.lazy(() => import('../pages/admin/compliance/CaseDetail'));
+const ScreeningLists = React.lazy(() => import('../pages/admin/compliance/Lists'));
+const ComplianceRules = React.lazy(() => import('../pages/admin/compliance/Rules'));
+const ComplianceReports = React.lazy(() => import('../pages/admin/compliance/Reports'));
+const Administrators = React.lazy(() => import('../pages/admin/Administrators'));
+const Approvals = React.lazy(() => import('../pages/admin/Approvals'));
+const Returns = React.lazy(() => import('../pages/admin/Returns'));
+const Schemes = React.lazy(() => import('../pages/admin/Schemes'));
 const Liquidity = React.lazy(() => import('../pages/admin/Liquidity'));
 const NetworkConfig = React.lazy(() => import('../pages/admin/NetworkConfig'));
 const Countries = React.lazy(() => import('../pages/admin/Countries'));
 const PriceList = React.lazy(() => import('../pages/admin/PriceList'));
+const pricingSettings = () => import('../pages/admin/pricing/PricingSettings');
+const PartnerCosts = React.lazy(() => pricingSettings().then((m) => ({ default: m.PartnerCosts })));
+const RevenueShares = React.lazy(() => pricingSettings().then((m) => ({ default: m.RevenueShares })));
+const FeeTaxes = React.lazy(() => pricingSettings().then((m) => ({ default: m.FeeTaxes })));
+const Payables = React.lazy(() => import('../pages/admin/pricing/Payables'));
 const CorridorKpis = React.lazy(() => import('../pages/admin/CorridorKpis'));
 const RiskRules = React.lazy(() => import('../pages/admin/RiskRules'));
-const ReconciliationUpload = React.lazy(() => import('../pages/admin/ReconciliationUpload'));
-const ReconciliationJobDetail = React.lazy(() => import('../pages/admin/ReconciliationJobDetail'));
+const ReconciliationBreaks = React.lazy(() => import('../pages/admin/reconciliation/Breaks'));
+const ReconciliationBreak = React.lazy(() => import('../pages/admin/reconciliation/BreakDetail'));
+const ReconciliationAccounts = React.lazy(() => import('../pages/admin/reconciliation/Accounts'));
+const ReconciliationProof = React.lazy(() => import('../pages/admin/reconciliation/Proof'));
 const SystemHealth = React.lazy(() => import('../pages/admin/SystemHealth'));
 const AdminKycReview = React.lazy(() => import('../pages/admin/AdminKycReview'));
 const AdminKycDetail = React.lazy(() => import('../pages/admin/AdminKycDetail'));
@@ -145,14 +163,29 @@ export const router = createBrowserRouter([
       { path: 'merchants', element: <MerchantsManagement /> },
       { path: 'merchants/:id', element: <MerchantDetailsAdmin /> },
       { path: 'providers', element: <ProvidersManagement /> },
+      { path: 'approvals', element: <Approvals /> },
+      { path: 'returns', element: <Returns /> },
+      { path: 'schemes', element: <Schemes /> },
       { path: 'corridors', element: <NetworkConfig /> },
+      { path: 'team', element: <Administrators /> },
       { path: 'liquidity', element: <Liquidity /> },
+      { path: 'compliance', element: <ComplianceCases /> },
+      { path: 'compliance/cases/:id', element: <ComplianceCase /> },
+      { path: 'compliance/lists', element: <ScreeningLists /> },
+      { path: 'compliance/rules', element: <ComplianceRules /> },
+      { path: 'compliance/reports', element: <ComplianceReports /> },
       { path: 'countries', element: <Countries /> },
       { path: 'pricing', element: <PriceList /> },
+      { path: 'pricing/costs', element: <PartnerCosts /> },
+      { path: 'pricing/shares', element: <RevenueShares /> },
+      { path: 'pricing/taxes', element: <FeeTaxes /> },
+      { path: 'pricing/owed', element: <Payables /> },
       { path: 'kpis', element: <CorridorKpis /> },
       { path: 'risk', element: <RiskRules /> },
-      { path: 'reconciliation', element: <ReconciliationUpload /> },
-      { path: 'reconciliation/:jobId', element: <ReconciliationJobDetail /> },
+      { path: 'reconciliation', element: <ReconciliationBreaks /> },
+      { path: 'reconciliation/breaks/:id', element: <ReconciliationBreak /> },
+      { path: 'reconciliation/accounts', element: <ReconciliationAccounts /> },
+      { path: 'reconciliation/proof', element: <ReconciliationProof /> },
       { path: 'health', element: <SystemHealth /> },
       { path: 'kyc', element: <AdminKycReview /> },
       { path: 'kyc/:id', element: <AdminKycDetail /> },
@@ -183,6 +216,8 @@ export const router = createBrowserRouter([
       { path: 'transactions', element: guard('payments.read', <TransactionsList />) },
       { path: 'refunds', element: guard('payments.read', <RefundsList />) },
       { path: 'settlements', element: guard('balances.read', <SettlementsList />) },
+      { path: 'cross-border', element: guard('payments.read', <CrossBorder />) },
+      { path: 'invoices', element: guard('balances.read', <Invoices />) },
       { path: 'api-keys', element: guard('apikeys.manage', <ApiKeys />) },
       { path: 'webhooks', element: guard('webhooks.manage', <WebhooksList />) },
       { path: 'webhooks/deliveries', element: <Navigate to="/dashboard/webhooks" replace /> },

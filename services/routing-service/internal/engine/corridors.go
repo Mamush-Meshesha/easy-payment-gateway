@@ -230,7 +230,9 @@ type ResolveRequest struct {
 // Resolve picks the corridor for a payment and reserves the amount against the
 // corridor's daily limit, idempotently per payment. Every check fails closed.
 func (s *CorridorStore) Resolve(req ResolveRequest) (*Corridor, error) {
-	if req.PaymentID == "" || req.Amount <= 0 {
+	// A payer who picks a country has no amount yet: no limit is checked then.
+	noAmount := req.CheckOnly && req.Amount == 0
+	if !noAmount && (req.PaymentID == "" || req.Amount <= 0) {
 		return nil, fmt.Errorf("%w: payment ID and a positive amount are required", ErrInvalidCorridor)
 	}
 	var matches []Corridor
@@ -280,6 +282,9 @@ func (s *CorridorStore) Resolve(req ResolveRequest) (*Corridor, error) {
 	}
 	if err := s.railsAllow(c, req.Environment); err != nil {
 		return nil, err
+	}
+	if noAmount {
+		return &c, nil
 	}
 	if (c.MinAmount > 0 && req.Amount < c.MinAmount) || (c.MaxAmount > 0 && req.Amount > c.MaxAmount) {
 		return nil, ErrAmountOutOfRange

@@ -90,3 +90,35 @@ func TestSetSpread_Validates(t *testing.T) {
 	require.Len(t, list, 1)
 	require.Equal(t, int64(50), list[0].SpreadBps)
 }
+
+// The payer's amount is the least in whole units that brings what was asked.
+func TestLockRate_ForAnAmountToReceive(t *testing.T) {
+	for _, c := range []struct {
+		name           string
+		bps, min, max  int64
+		src, tgt, rate string
+		target, amount int64
+	}{
+		{"exact", 0, 0, 0, "USD", "ETB", "100", 100000, 1000},
+		{"rounded up", 0, 0, 0, "USD", "ETB", "100", 100001, 1100},
+		{"with the spread", 200, 0, 0, "USD", "ETB", "100", 98000, 1000},
+		{"one more", 200, 0, 0, "USD", "ETB", "100", 98001, 1100},
+		{"with the least margin", 0, 5000, 0, "USD", "ETB", "100", 5000, 100},
+		{"no decimals", 100, 0, 0, "UGX", "KES", "0.035", 100000, 28861},
+		{"very little", 0, 0, 0, "USD", "ETB", "100", 1, 100},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e, _ := testEngine(t)
+			e.SetRate(c.src, c.tgt, c.rate, "nbe", "")
+			e.SetRate(c.src, c.tgt, c.rate, "bank", "")
+			_, err := e.SetSpread(Spread{CorridorID: testCorridor, SourceCurrency: c.src, TargetCurrency: c.tgt, SpreadBps: c.bps, MinMargin: c.min, MaxMargin: c.max})
+			require.NoError(t, err)
+			l, err := e.LockRate(context.Background(), LockRequest{CorridorID: testCorridor, Environment: "TEST", Source: c.src, Target: c.tgt, TargetAmount: c.target})
+			require.NoError(t, err)
+			require.Equal(t, c.amount, l.AmountMinor)
+			require.GreaterOrEqual(t, l.ConvertedMinor, c.target)
+			_, err = e.LockRate(context.Background(), LockRequest{CorridorID: testCorridor, Environment: "TEST", Source: c.src, Target: c.tgt, Amount: 1000, TargetAmount: c.target})
+			require.Error(t, err, "one of the two")
+		})
+	}
+}

@@ -31,7 +31,7 @@ func newQueryFixture(t *testing.T, answer string) *queryFixture {
 		&domain.Refund{}, &domain.RefundStateHistory{})
 	f := &queryFixture{db: db, prov: &mockProvider{status: "SUCCESS", queryStatus: answer}, ledger: &recordingLedger{}}
 	orch := service.NewPaymentOrchestrator(repository.NewPaymentRepository(db), &mockMerchant{valid: true}, nil,
-		&mockRisk{action: "ALLOW"}, f.prov, f.ledger, &mockPricing{})
+		&mockRisk{action: "ALLOW"}, f.prov, f.ledger, &mockPricing{}, cleared())
 	f.worker = workers.NewStatusQueryWorker(db, orch)
 	return f
 }
@@ -77,22 +77,68 @@ func TestStatusQuery_NoFinalAnswerLeavesPaymentWaiting(t *testing.T) {
 	}
 }
 
-func TestStatusQuery_SkipsFreshAndUnreferencedPayments(t *testing.T) {
+func TestStatusQuery_SkipsFreshAndOldPayments(t *testing.T) {
 	f := newQueryFixture(t, "FAILED")
 	fresh := f.waiting(t, "ws_CO_1", 10*time.Second) // callback may still come
-	noRef := f.waiting(t, "", 5*time.Minute)         // nothing to ask the provider about
 	tooOld := f.waiting(t, "ws_CO_2", 48*time.Hour)  // past the window: manual review
 	f.worker.RunOnce(context.Background())
 	if f.prov.queries != 0 {
 		t.Fatalf("provider queried %d times, want 0", f.prov.queries)
 	}
-	for _, id := range []uuid.UUID{fresh, noRef, tooOld} {
+	for _, id := range []uuid.UUID{fresh, tooOld} {
 		assertStatus(t, f.db, id, domain.StatePending)
 	}
 }
 
 // A refund sends the provider its own reference of the original payment
 // (e.g. the M-Pesa receipt), not our refund ID.
+// The provider's answer was lost, or the service stopped while it waited for it:
+// the payer may have been debited, so the provider is asked by our own reference.
+func TestStatusQuery_LostAnswerIsAskedByOurReference(t *testing.T) {
+	for _, state := range []domain.PaymentState{domain.StateUnknown, domain.StateProcessing} {
+		f := newQueryFixture(t, "SUCCESS")
+		id := f.waiting(t, "", 5*time.Minute)
+		f.db.Model(&domain.Payment{}).Where("id = ?", id).UpdateColumn("status", state)
+
+		f.worker.RunOnce(context.Background())
+
+		assertStatus(t, f.db, id, domain.StateSucceeded)
+		var p domain.Payment
+		f.db.First(&p, "id = ?", id)
+		if p.CollectionRef() != "found-"+id.String() || f.ledger.posts != 1 {
+			t.Fatalf("%s: reference %q, %d ledger posts", state, p.CollectionRef(), f.ledger.posts)
+		}
+	}
+}
+
+// The provider is certain it never got the request (an outage swallowed it): the
+// payment fails, but only when the request cannot be on its way any more.
+func TestStatusQuery_RequestThatNeverArrivedFails(t *testing.T) {
+	f := newQueryFixture(t, "NOT_FOUND")
+	lost, fresh, accepted := f.waiting(t, "", 10*time.Minute), f.waiting(t, "", 3*time.Minute), f.waiting(t, "ws_CO_1", 10*time.Minute)
+	f.worker.RunOnce(context.Background())
+	assertStatus(t, f.db, lost, domain.StateFailed)
+	assertStatus(t, f.db, fresh, domain.StatePending)
+	assertStatus(t, f.db, accepted, domain.StatePending)
+}
+
+// The service stopped before it asked a provider: nobody paid, so the merchant is
+// told it failed. A request that may still be running is left alone.
+func TestStatusQuery_PaymentThatNeverStartedFails(t *testing.T) {
+	f := newQueryFixture(t, "SUCCESS")
+	old, fresh := f.waiting(t, "", time.Hour), f.waiting(t, "", time.Minute)
+	for id, age := range map[uuid.UUID]time.Duration{old: time.Hour, fresh: time.Minute} {
+		f.db.Model(&domain.Payment{}).Where("id = ?", id).
+			UpdateColumns(map[string]any{"status": domain.StateCreated, "created_at": time.Now().Add(-age)})
+	}
+	f.worker.RunOnce(context.Background())
+	assertStatus(t, f.db, old, domain.StateFailed)
+	assertStatus(t, f.db, fresh, domain.StateCreated)
+	if f.prov.queries != 0 {
+		t.Fatal("no provider knows these payments")
+	}
+}
+
 func TestRefund_SendsOriginalProviderReference(t *testing.T) {
 	f := newQueryFixture(t, "")
 	provID := uuid.New()
@@ -100,7 +146,7 @@ func TestRefund_SendsOriginalProviderReference(t *testing.T) {
 		Status: domain.StateSucceeded, ProviderID: &provID, PaymentMethod: "mpesa", ProviderTxID: "QKJ12ABC", ProviderRef: "ws_CO_1"}
 	f.db.Create(pay)
 	orch := service.NewPaymentOrchestrator(repository.NewPaymentRepository(f.db), &mockMerchant{valid: true}, nil,
-		&mockRisk{action: "ALLOW"}, f.prov, &mockLedger{status: "COMMITTED"}, &mockPricing{})
+		&mockRisk{action: "ALLOW"}, f.prov, &mockLedger{status: "COMMITTED"}, &mockPricing{}, cleared())
 
 	if _, err := orch.ProcessRefund(context.Background(), &domain.RefundRequest{
 		IdempotencyKey: "r1", PaymentID: pay.ID, Amount: 1000, APIKey: "valid-key"}, "h1"); err != nil {
@@ -123,5 +169,17 @@ func TestPayment_StoresProviderReference(t *testing.T) {
 	db.First(&p)
 	if p.Status != domain.StatePending || p.ProviderRef != "ws_CO_77" {
 		t.Fatalf("status=%s providerRef=%q, want PENDING/ws_CO_77", p.Status, p.ProviderRef)
+	}
+}
+
+// Payers who never answer must not keep the others from being asked about.
+func TestStatusQuery_ManyWaitingDoNotHoldUpTheRest(t *testing.T) {
+	f := newQueryFixture(t, "PENDING")
+	for range 120 {
+		f.waiting(t, "ws_CO_1", 10*time.Minute)
+	}
+	f.worker.RunOnce(context.Background())
+	if f.prov.queries != 120 {
+		t.Fatalf("asked about %d of 120 payments", f.prov.queries)
 	}
 }

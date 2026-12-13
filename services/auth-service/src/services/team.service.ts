@@ -9,6 +9,12 @@ export const ASSIGNABLE_ROLES = ['MERCHANT_ADMIN', 'MERCHANT_DEV', 'MERCHANT_MEM
 export type AssignableRole = (typeof ASSIGNABLE_ROLES)[number];
 
 const OWNER = 'MERCHANT_OWNER';
+const SUPER_ADMIN = 'SUPER_ADMIN';
+
+/** The team that runs the platform, in place of a merchant id. Only its own members manage it. */
+export const PLATFORM = 'platform';
+/** Its members have a role without a merchant. */
+const membersOf = (merchantId: string) => (merchantId === PLATFORM ? { merchantId: null, role: { name: SUPER_ADMIN } } : { merchantId });
 const HOUR_MS = 60 * 60 * 1000;
 const inviteTtlMs = () => Number(process.env.INVITATION_TTL_HOURS || 168) * HOUR_MS;
 
@@ -29,7 +35,8 @@ const sameEmail = (email: string) => ({ equals: email, mode: 'insensitive' as co
 
 /** The roles this actor may grant, change or remove in this merchant. */
 export function manageableRoles(actor: Actor, merchantId: string): readonly string[] {
-  const isSuperAdmin = actor.roles.some((r) => r.role === 'SUPER_ADMIN');
+  const isSuperAdmin = actor.roles.some((r) => r.role === SUPER_ADMIN);
+  if (merchantId === PLATFORM) return isSuperAdmin ? [SUPER_ADMIN] : [];
   const role = actor.roles.find((r) => r.merchantId === merchantId)?.role;
   if (isSuperAdmin || role === OWNER) return ASSIGNABLE_ROLES;
   if (role === 'MERCHANT_ADMIN') return ['MERCHANT_DEV', 'MERCHANT_MEMBER'];
@@ -52,10 +59,11 @@ async function audit(actorId: string | null, action: string, merchantId: string,
 }
 
 export class TeamService {
-  static async list(merchantId: string) {
+  static async list(actor: Actor, merchantId: string) {
+    if (merchantId === PLATFORM) assertCanManage(actor, merchantId, SUPER_ADMIN);
     const [rows, invitations] = await Promise.all([
       prisma.userRole.findMany({
-        where: { merchantId },
+        where: membersOf(merchantId),
         include: { user: true, role: true },
         orderBy: { createdAt: 'asc' },
       }),
@@ -84,11 +92,15 @@ export class TeamService {
   }
 
   /** Creates an invitation and returns its token once; only the hash is kept. */
-  static async invite(actor: Actor, merchantId: string, rawEmail: string, role: AssignableRole) {
+  static async invite(actor: Actor, merchantId: string, rawEmail: string, role: string) {
     assertCanManage(actor, merchantId, role);
     const email = normalizeEmail(rawEmail);
 
-    const member = await prisma.userRole.findFirst({ where: { merchantId, user: { email: sameEmail(email) } } });
+    // An administrator's account is used for nothing else.
+    if (merchantId === PLATFORM && (await prisma.user.findFirst({ where: { email: sameEmail(email) } }))) {
+      throw new ConflictError(`${email} already has an account. Use an email of its own for an administrator.`);
+    }
+    const member = await prisma.userRole.findFirst({ where: { ...membersOf(merchantId), user: { email: sameEmail(email) } } });
     if (member) throw new ConflictError(`${email} is already on this team`);
     const pending = await prisma.invitation.findFirst({ where: { merchantId, email, ...pendingWhere() } });
     if (pending) throw new ConflictError(`${email} already has a pending invitation. Revoke it to send a new one.`);
@@ -121,7 +133,7 @@ export class TeamService {
 
   private static async memberRoles(actor: Actor, merchantId: string, userId: string) {
     if (userId === actor.userId) throw new ForbiddenError('You cannot change your own access');
-    const rows = await prisma.userRole.findMany({ where: { merchantId, userId }, include: { role: true } });
+    const rows = await prisma.userRole.findMany({ where: { ...membersOf(merchantId), userId }, include: { role: true } });
     if (rows.length === 0) throw new NotFoundError('Member not found');
     if (rows.some((r) => r.role.name === OWNER)) throw new ForbiddenError('The owner cannot be changed or removed');
     assertCanManage(actor, merchantId, ...rows.map((r) => r.role.name));
@@ -150,7 +162,7 @@ export class TeamService {
     const invitation = await prisma.invitation.findFirst({ where: { tokenHash: hashToken(token), ...pendingWhere() } });
     if (!invitation) throw new NotFoundError('This invitation is invalid or has expired');
     const [merchant, user] = await Promise.all([
-      getMerchantSummary(invitation.merchantId),
+      invitation.merchantId === PLATFORM ? null : getMerchantSummary(invitation.merchantId),
       prisma.user.findFirst({ where: { email: sameEmail(invitation.email) } }),
     ]);
     return {
@@ -174,6 +186,7 @@ export class TeamService {
 
     const existing = await prisma.user.findFirst({ where: { email: sameEmail(invitation.email) }, include: { credentials: true } });
     if (existing) {
+      if (invitation.merchantId === PLATFORM) throw new ForbiddenError('This email already has an account');
       if (existing.status !== 'ACTIVE' || !existing.credentials) throw new ForbiddenError('This account cannot sign in');
       if (!(await comparePassword(password, existing.credentials.passwordHash))) {
         throw new WrongPasswordError('Wrong password for this account');
@@ -194,8 +207,9 @@ export class TeamService {
           data: { email: invitation.email, credentials: { create: { passwordHash: passwordHash! } } },
         }));
       const role = await tx.role.upsert({ where: { name: invitation.role }, update: {}, create: { name: invitation.role } });
-      const already = await tx.userRole.findFirst({ where: { userId: user.id, merchantId: invitation.merchantId } });
-      if (!already) await tx.userRole.create({ data: { userId: user.id, roleId: role.id, merchantId: invitation.merchantId } });
+      const merchantId = invitation.merchantId === PLATFORM ? null : invitation.merchantId;
+      const already = await tx.userRole.findFirst({ where: { userId: user.id, merchantId } });
+      if (!already) await tx.userRole.create({ data: { userId: user.id, roleId: role.id, merchantId } });
       return user.id;
     });
 

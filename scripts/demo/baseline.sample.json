@@ -1,8 +1,0 @@
-{
-  "label": "SAMPLE baseline (illustrative, NOT measured). Replace with the immersion week-2 measurement of the current route (plan P2 / step 3.11).",
-  "corridor": "ET-KE",
-  "route": "Bank wire through a correspondent bank",
-  "amountBand": "about USD 200",
-  "settlementTimeMinutes": 2880,
-  "totalCostPct": 7.0
-}

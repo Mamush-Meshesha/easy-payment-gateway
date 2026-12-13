@@ -929,8 +929,12 @@ type LockExchangeRateRequest struct {
 	CorridorId     string                 `protobuf:"bytes,4,opt,name=corridor_id,json=corridorId,proto3" json:"corridor_id,omitempty"`          // whose spread applies; in its direction, or back for a refund
 	OfficialRates  []*OfficialRate        `protobuf:"bytes,6,rep,name=official_rates,json=officialRates,proto3" json:"official_rates,omitempty"` // currency and source of each rate the quote must carry; refused when one is missing
 	Environment    string                 `protobuf:"bytes,5,opt,name=environment,proto3" json:"environment,omitempty"`                          // TEST or LIVE: whose currency positions count; anything but TEST is LIVE
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Instead of amount: what the conversion must bring, in minor units of
+	// target_currency. The amount is then the least that does, in whole units of
+	// source_currency, because some wallets take no cents.
+	TargetAmount  int64 `protobuf:"varint,7,opt,name=target_amount,json=targetAmount,proto3" json:"target_amount,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *LockExchangeRateRequest) Reset() {
@@ -1005,6 +1009,13 @@ func (x *LockExchangeRateRequest) GetEnvironment() string {
 	return ""
 }
 
+func (x *LockExchangeRateRequest) GetTargetAmount() int64 {
+	if x != nil {
+		return x.TargetAmount
+	}
+	return 0
+}
+
 // The rate an official source gives for the conversion. It is shown next to the
 // locked rate and does not change it.
 type OfficialRate struct {
@@ -1077,6 +1088,7 @@ type LockExchangeRateResponse struct {
 	SpreadCost      int64                  `protobuf:"varint,6,opt,name=spread_cost,json=spreadCost,proto3" json:"spread_cost,omitempty"`                // platform FX margin on this amount, in target minor units
 	Pivot           string                 `protobuf:"bytes,7,opt,name=pivot,proto3" json:"pivot,omitempty"`                                             // set when no source gives the pair: the currency it was priced through
 	OfficialRates   []*OfficialRate        `protobuf:"bytes,8,rep,name=official_rates,json=officialRates,proto3" json:"official_rates,omitempty"`
+	Amount          int64                  `protobuf:"varint,9,opt,name=amount,proto3" json:"amount,omitempty"` // what is converted, in source minor units
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -1165,6 +1177,13 @@ func (x *LockExchangeRateResponse) GetOfficialRates() []*OfficialRate {
 		return x.OfficialRates
 	}
 	return nil
+}
+
+func (x *LockExchangeRateResponse) GetAmount() int64 {
+	if x != nil {
+		return x.Amount
+	}
+	return 0
 }
 
 type ConsumeExchangeRateLockRequest struct {
@@ -1512,7 +1531,7 @@ const file_fx_proto_rawDesc = "" +
 	"\x04rate\x18\x01 \x01(\x01R\x04rate\x12\x1c\n" +
 	"\ttimestamp\x18\x02 \x01(\x03R\ttimestamp\x12\x1a\n" +
 	"\bprovider\x18\x03 \x01(\tR\bprovider\x12!\n" +
-	"\frate_decimal\x18\x04 \x01(\tR\vrateDecimal\"\xff\x01\n" +
+	"\frate_decimal\x18\x04 \x01(\tR\vrateDecimal\"\xa4\x02\n" +
 	"\x17LockExchangeRateRequest\x12'\n" +
 	"\x0fsource_currency\x18\x01 \x01(\tR\x0esourceCurrency\x12'\n" +
 	"\x0ftarget_currency\x18\x02 \x01(\tR\x0etargetCurrency\x12\x16\n" +
@@ -1520,11 +1539,12 @@ const file_fx_proto_rawDesc = "" +
 	"\vcorridor_id\x18\x04 \x01(\tR\n" +
 	"corridorId\x127\n" +
 	"\x0eofficial_rates\x18\x06 \x03(\v2\x10.fx.OfficialRateR\rofficialRates\x12 \n" +
-	"\venvironment\x18\x05 \x01(\tR\venvironment\"V\n" +
+	"\venvironment\x18\x05 \x01(\tR\venvironment\x12#\n" +
+	"\rtarget_amount\x18\a \x01(\x03R\ftargetAmount\"V\n" +
 	"\fOfficialRate\x12\x1a\n" +
 	"\bcurrency\x18\x01 \x01(\tR\bcurrency\x12\x16\n" +
 	"\x06source\x18\x02 \x01(\tR\x06source\x12\x12\n" +
-	"\x04rate\x18\x03 \x01(\tR\x04rate\"\xa4\x02\n" +
+	"\x04rate\x18\x03 \x01(\tR\x04rate\"\xbc\x02\n" +
 	"\x18LockExchangeRateResponse\x12\x17\n" +
 	"\alock_id\x18\x01 \x01(\tR\x06lockId\x12\x12\n" +
 	"\x04rate\x18\x02 \x01(\x01R\x04rate\x12\x1d\n" +
@@ -1535,7 +1555,8 @@ const file_fx_proto_rawDesc = "" +
 	"\vspread_cost\x18\x06 \x01(\x03R\n" +
 	"spreadCost\x12\x14\n" +
 	"\x05pivot\x18\a \x01(\tR\x05pivot\x127\n" +
-	"\x0eofficial_rates\x18\b \x03(\v2\x10.fx.OfficialRateR\rofficialRates\"\xe2\x01\n" +
+	"\x0eofficial_rates\x18\b \x03(\v2\x10.fx.OfficialRateR\rofficialRates\x12\x16\n" +
+	"\x06amount\x18\t \x01(\x03R\x06amount\"\xe2\x01\n" +
 	"\x1eConsumeExchangeRateLockRequest\x12\x17\n" +
 	"\alock_id\x18\x01 \x01(\tR\x06lockId\x12'\n" +
 	"\x0fsource_currency\x18\x02 \x01(\tR\x0esourceCurrency\x12'\n" +

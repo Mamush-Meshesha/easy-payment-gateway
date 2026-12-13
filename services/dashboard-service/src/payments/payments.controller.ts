@@ -4,7 +4,7 @@ import { resolveTenantOrReply } from '../context/tenant';
 import { replyGrpcError } from '../utils/grpc-errors';
 import { callPaymentRead } from './payment-read.client';
 import { quoteRefund, refundPayment } from './payment-write.client';
-import { csvCell, toHistoryEntry, toLeg, toPayment, toRefund, toStats } from './payment.mapper';
+import { csvCell, toHistoryEntry, toInvoice, toLeg, toPayment, toQuote, toRefund, toStats } from './payment.mapper';
 
 /** Rows per page the dashboard may ask for, and the most a CSV export contains. */
 const MAX_PAGE_SIZE = 100;
@@ -20,6 +20,7 @@ function filterFrom(req: Request) {
     currency: str(req.query.currency),
     payment_method: str(req.query.method),
     reference: str(req.query.reference),
+    settlement_status: str(req.query.settlement),
     from_created_at: str(req.query.from),
     to_created_at: str(req.query.to),
   };
@@ -62,6 +63,48 @@ export class PaymentsController {
       res.json({ ...toPayment(p.payment), legs: (p.legs || []).map(toLeg), history: (h.entries || []).map(toHistoryEntry) });
     } catch (err) {
       replyGrpcError(res, err, 'payment');
+    }
+  }
+
+  /** GET /invoices → the merchant's monthly invoices for our fees, newest first. */
+  async invoices(req: Request, res: Response) {
+    const s = scope(req, res);
+    if (!s) return;
+    try {
+      const r: any = await callPaymentRead('ListInvoices', { merchant_id: s.tenant.merchantId }, s.metadata);
+      res.json({ data: (r.invoices || []).map(toInvoice) });
+    } catch (err) {
+      replyGrpcError(res, err, 'invoices');
+    }
+  }
+
+  /** GET /quotes?page&limit → prices given to payers, newest first. */
+  async quotes(req: Request, res: Response) {
+    const s = scope(req, res);
+    if (!s) return;
+    const limit = Math.min(Math.max(parseInt(String(req.query.limit), 10) || DEFAULT_PAGE_SIZE, 1), MAX_PAGE_SIZE);
+    const page = Math.max(parseInt(String(req.query.page), 10) || 1, 1);
+    try {
+      const r = await callPaymentRead('ListQuotes', { merchant_id: s.tenant.merchantId, limit, offset: (page - 1) * limit }, s.metadata);
+      const total = Number(r.total) || 0;
+      res.json({ data: (r.quotes || []).map(toQuote), total, page, limit, totalPages: Math.ceil(total / limit) });
+    } catch (err) {
+      replyGrpcError(res, err, 'quotes');
+    }
+  }
+
+  /** GET /payer-countries → where customers can pay from now, and how. */
+  async payerCountries(req: Request, res: Response) {
+    const s = scope(req, res);
+    if (!s) return;
+    try {
+      const r = await callPaymentRead('ListPayerCountries', { merchant_id: s.tenant.merchantId }, s.metadata);
+      res.json({
+        currency: r.currency,
+        countries: (r.countries || []).map((c: any) => ({ country: c.country, name: c.name, currency: c.currency, crossBorder: Boolean(c.cross_border), methods: c.methods || [] })),
+      });
+    } catch (err) {
+      replyGrpcError(res, err, 'payer countries');
     }
   }
 
@@ -138,6 +181,8 @@ export class PaymentsController {
       ['settlement_amount_minor', (p) => p.settlementAmount],
       ['settlement_currency', (p) => p.settlementCurrency],
       ['fx_rate', (p) => p.fxRate],
+      ['settlement_status', (p) => p.settlementStatus],
+      ['reconciled_at', (p) => p.reconciledAt],
     ];
     const lines = [columns.map(([h]) => h).join(','), ...rows.slice(0, EXPORT_MAX_ROWS).map((p) => columns.map(([, f]) => csvCell(f(p))).join(','))];
     const stamp = new Date().toISOString().slice(0, 10);

@@ -52,6 +52,7 @@ export function kpiCsv(data: CorridorKpis): string {
     'corridor', 'payer_currency', 'settlement_currency', 'band', 'current_route', 'baseline_source', 'baseline_measured_on',
     'baseline_settlement_minutes', 'baseline_cost_pct', 'payments_collected', 'settled_end_to_end',
     'settlement_median_minutes', 'settlement_p90_minutes', 'cost_measured_payments', 'cost_median_pct', 'cost_p90_pct',
+    'cost_actual_payments', 'margin_payments', 'margin_total_minor', 'margin_pct',
     'environment', 'from', 'to',
   ];
   const row = (route: string, band: string, sample: KpiSample, c: CorridorKpis['corridors'][number]['corridor'], b?: KpiBaseline) => [
@@ -59,6 +60,7 @@ export function kpiCsv(data: CorridorKpis): string {
     b?.settlementTimeMinutes ?? null, b ? pct(bpsToRatio(b.totalCostBps)) : null, sample.payments, sample.paidOut,
     minutes(sample.settlementSeconds?.median), minutes(sample.settlementSeconds?.p90), sample.costKnown,
     pct(sample.costPpm ? ppmToRatio(sample.costPpm.median) : undefined), pct(sample.costPpm ? ppmToRatio(sample.costPpm.p90) : undefined),
+    sample.costActual, sample.margin?.payments ?? 0, sample.margin?.total ?? null, pct(sample.margin ? ppmToRatio(sample.margin.ppm) : undefined),
     data.environment, data.from, data.to,
   ];
   const rows = data.corridors.flatMap(({ corridor, sample, baselines }) => [

@@ -23,6 +23,11 @@ export interface JournalLineRequest {
     accountGroup: string;
     /** refuse the entry if the account holds less than amount */
     noOverdraft: boolean;
+    /**
+     * For REVENUE_SHARE_PAYABLE and TAX_PAYABLE, which have one account per
+     * holder: the party (e.g. LICENSEE) or the country (e.g. ET).
+     */
+    holder: string;
 }
 export interface RecordCrossBorderEntryRequest {
     paymentId: string;
@@ -41,6 +46,10 @@ export interface RecordCrossBorderEntryRequest {
     /** source_amount converted at the locked rate (minor units) */
     targetAmount: number;
     fxLockId: string;
+    /** the part of platform_fee that is tax */
+    taxAmount: number;
+    /** whose tax it is; required with tax_amount */
+    taxCountry: string;
 }
 export interface RecordCrossBorderEntryResponse {
     success: boolean;
@@ -77,6 +86,39 @@ export interface RecordFxTradeRequest {
  * ALREADY_EXISTS: the trade_id is booked with other amounts.
  */
 export interface RecordFxTradeResponse {
+}
+export interface ListPayablesRequest {
+    /** TEST or LIVE */
+    environment: string;
+}
+export interface Payable {
+    /** REVENUE_SHARE_PAYABLE or TAX_PAYABLE */
+    accountGroup: string;
+    /** the party or the country */
+    holder: string;
+    currency: string;
+    /** owed, minor units */
+    balance: number;
+}
+export interface ListPayablesResponse {
+    payables: Payable[];
+}
+export interface PayPayableRequest {
+    /** UUID chosen by the caller */
+    paymentId: string;
+    environment: string;
+    accountGroup: string;
+    holder: string;
+    currency: string;
+    /** minor units */
+    amount: number;
+    bankReference: string;
+}
+/**
+ * INVALID_ARGUMENT: something is missing. FAILED_PRECONDITION: more than is owed.
+ * ALREADY_EXISTS: the payment_id is booked with another amount.
+ */
+export interface PayPayableResponse {
 }
 export interface RecordReturnRequest {
     paymentId: string;
@@ -251,6 +293,37 @@ export interface GetMerchantStatementResponse {
     /** any other movement of the available balance (signed) */
     other: number;
 }
+/**
+ * One amount moved between two accounts of the platform. PARTNER_BALANCE is the
+ * partner's own; the others exist once per currency: PROVIDER_RECEIVABLE,
+ * PAYOUTS_CONFIRMED, TREASURY_FLOAT, PARTNER_COST, PARTNER_SUSPENSE, PARTNER_OPENING.
+ */
+export interface PartnerEntry {
+    /** a repeated one changes nothing */
+    referenceId: string;
+    environment: string;
+    partner: string;
+    currency: string;
+    /** minor units, above 0 */
+    amount: number;
+    debitGroup: string;
+    creditGroup: string;
+}
+export interface RecordPartnerEntriesRequest {
+    /** at most 500 */
+    entries: PartnerEntry[];
+}
+/** INVALID_ARGUMENT: something is missing. ALREADY_EXISTS: booked with other figures. */
+export interface RecordPartnerEntriesResponse {
+}
+export interface GetPartnerBalanceRequest {
+    environment: string;
+    partner: string;
+    currency: string;
+}
+export interface GetPartnerBalanceResponse {
+    balance: number;
+}
 export declare const RecordJournalEntryRequest: MessageFns<RecordJournalEntryRequest>;
 export declare const JournalLineRequest: MessageFns<JournalLineRequest>;
 export declare const RecordCrossBorderEntryRequest: MessageFns<RecordCrossBorderEntryRequest>;
@@ -260,6 +333,11 @@ export declare const CurrencyPosition: MessageFns<CurrencyPosition>;
 export declare const ListFxPositionsResponse: MessageFns<ListFxPositionsResponse>;
 export declare const RecordFxTradeRequest: MessageFns<RecordFxTradeRequest>;
 export declare const RecordFxTradeResponse: MessageFns<RecordFxTradeResponse>;
+export declare const ListPayablesRequest: MessageFns<ListPayablesRequest>;
+export declare const Payable: MessageFns<Payable>;
+export declare const ListPayablesResponse: MessageFns<ListPayablesResponse>;
+export declare const PayPayableRequest: MessageFns<PayPayableRequest>;
+export declare const PayPayableResponse: MessageFns<PayPayableResponse>;
 export declare const RecordReturnRequest: MessageFns<RecordReturnRequest>;
 export declare const RecordReturnResponse: MessageFns<RecordReturnResponse>;
 export declare const RecordJournalEntryResponse: MessageFns<RecordJournalEntryResponse>;
@@ -282,6 +360,11 @@ export declare const GetLedgerEntriesPaginatedRequest: MessageFns<GetLedgerEntri
 export declare const GetLedgerEntriesPaginatedResponse: MessageFns<GetLedgerEntriesPaginatedResponse>;
 export declare const GetMerchantStatementRequest: MessageFns<GetMerchantStatementRequest>;
 export declare const GetMerchantStatementResponse: MessageFns<GetMerchantStatementResponse>;
+export declare const PartnerEntry: MessageFns<PartnerEntry>;
+export declare const RecordPartnerEntriesRequest: MessageFns<RecordPartnerEntriesRequest>;
+export declare const RecordPartnerEntriesResponse: MessageFns<RecordPartnerEntriesResponse>;
+export declare const GetPartnerBalanceRequest: MessageFns<GetPartnerBalanceRequest>;
+export declare const GetPartnerBalanceResponse: MessageFns<GetPartnerBalanceResponse>;
 export type LedgerServiceService = typeof LedgerServiceService;
 export declare const LedgerServiceService: {
     readonly recordJournalEntry: {
@@ -342,6 +425,29 @@ export declare const LedgerServiceService: {
         readonly responseSerialize: (value: RecordFxTradeResponse) => Buffer;
         readonly responseDeserialize: (value: Buffer) => RecordFxTradeResponse;
     };
+    /**
+     * ListPayables returns what the platform owes its partners (revenue shares)
+     * and the tax offices.
+     */
+    readonly listPayables: {
+        readonly path: "/ledger.LedgerService/ListPayables";
+        readonly requestStream: false;
+        readonly responseStream: false;
+        readonly requestSerialize: (value: ListPayablesRequest) => Buffer;
+        readonly requestDeserialize: (value: Buffer) => ListPayablesRequest;
+        readonly responseSerialize: (value: ListPayablesResponse) => Buffer;
+        readonly responseDeserialize: (value: Buffer) => ListPayablesResponse;
+    };
+    /** PayPayable books a bank payment of such a debt. Idempotent by payment_id. */
+    readonly payPayable: {
+        readonly path: "/ledger.LedgerService/PayPayable";
+        readonly requestStream: false;
+        readonly responseStream: false;
+        readonly requestSerialize: (value: PayPayableRequest) => Buffer;
+        readonly requestDeserialize: (value: Buffer) => PayPayableRequest;
+        readonly responseSerialize: (value: PayPayableResponse) => Buffer;
+        readonly responseDeserialize: (value: Buffer) => PayPayableResponse;
+    };
     readonly getLedgerEntriesByReferences: {
         readonly path: "/ledger.LedgerService/GetLedgerEntriesByReferences";
         readonly requestStream: false;
@@ -350,6 +456,25 @@ export declare const LedgerServiceService: {
         readonly requestDeserialize: (value: Buffer) => GetLedgerEntriesRequest;
         readonly responseSerialize: (value: GetLedgerEntriesResponse) => Buffer;
         readonly responseDeserialize: (value: Buffer) => GetLedgerEntriesResponse;
+    };
+    /** Books what partners' statements say, for reconciliation-service. */
+    readonly recordPartnerEntries: {
+        readonly path: "/ledger.LedgerService/RecordPartnerEntries";
+        readonly requestStream: false;
+        readonly responseStream: false;
+        readonly requestSerialize: (value: RecordPartnerEntriesRequest) => Buffer;
+        readonly requestDeserialize: (value: Buffer) => RecordPartnerEntriesRequest;
+        readonly responseSerialize: (value: RecordPartnerEntriesResponse) => Buffer;
+        readonly responseDeserialize: (value: Buffer) => RecordPartnerEntriesResponse;
+    };
+    readonly getPartnerBalance: {
+        readonly path: "/ledger.LedgerService/GetPartnerBalance";
+        readonly requestStream: false;
+        readonly responseStream: false;
+        readonly requestSerialize: (value: GetPartnerBalanceRequest) => Buffer;
+        readonly requestDeserialize: (value: Buffer) => GetPartnerBalanceRequest;
+        readonly responseSerialize: (value: GetPartnerBalanceResponse) => Buffer;
+        readonly responseDeserialize: (value: Buffer) => GetPartnerBalanceResponse;
     };
     /** Settlement Financial Operations */
     readonly reserveFunds: {
@@ -441,7 +566,17 @@ export interface LedgerServiceServer extends UntypedServiceImplementation {
      * brings the positions of both currencies back. Idempotent by trade_id.
      */
     recordFxTrade: handleUnaryCall<RecordFxTradeRequest, RecordFxTradeResponse>;
+    /**
+     * ListPayables returns what the platform owes its partners (revenue shares)
+     * and the tax offices.
+     */
+    listPayables: handleUnaryCall<ListPayablesRequest, ListPayablesResponse>;
+    /** PayPayable books a bank payment of such a debt. Idempotent by payment_id. */
+    payPayable: handleUnaryCall<PayPayableRequest, PayPayableResponse>;
     getLedgerEntriesByReferences: handleUnaryCall<GetLedgerEntriesRequest, GetLedgerEntriesResponse>;
+    /** Books what partners' statements say, for reconciliation-service. */
+    recordPartnerEntries: handleUnaryCall<RecordPartnerEntriesRequest, RecordPartnerEntriesResponse>;
+    getPartnerBalance: handleUnaryCall<GetPartnerBalanceRequest, GetPartnerBalanceResponse>;
     /** Settlement Financial Operations */
     reserveFunds: handleUnaryCall<ReserveFundsRequest, ReserveFundsResponse>;
     releaseReservedFunds: handleUnaryCall<ReleaseReservedFundsRequest, ReleaseReservedFundsResponse>;
@@ -486,9 +621,27 @@ export interface LedgerServiceClient extends Client {
     recordFxTrade(request: RecordFxTradeRequest, callback: (error: ServiceError | null, response: RecordFxTradeResponse) => void): ClientUnaryCall;
     recordFxTrade(request: RecordFxTradeRequest, metadata: Metadata, callback: (error: ServiceError | null, response: RecordFxTradeResponse) => void): ClientUnaryCall;
     recordFxTrade(request: RecordFxTradeRequest, metadata: Metadata, options: Partial<CallOptions>, callback: (error: ServiceError | null, response: RecordFxTradeResponse) => void): ClientUnaryCall;
+    /**
+     * ListPayables returns what the platform owes its partners (revenue shares)
+     * and the tax offices.
+     */
+    listPayables(request: ListPayablesRequest, callback: (error: ServiceError | null, response: ListPayablesResponse) => void): ClientUnaryCall;
+    listPayables(request: ListPayablesRequest, metadata: Metadata, callback: (error: ServiceError | null, response: ListPayablesResponse) => void): ClientUnaryCall;
+    listPayables(request: ListPayablesRequest, metadata: Metadata, options: Partial<CallOptions>, callback: (error: ServiceError | null, response: ListPayablesResponse) => void): ClientUnaryCall;
+    /** PayPayable books a bank payment of such a debt. Idempotent by payment_id. */
+    payPayable(request: PayPayableRequest, callback: (error: ServiceError | null, response: PayPayableResponse) => void): ClientUnaryCall;
+    payPayable(request: PayPayableRequest, metadata: Metadata, callback: (error: ServiceError | null, response: PayPayableResponse) => void): ClientUnaryCall;
+    payPayable(request: PayPayableRequest, metadata: Metadata, options: Partial<CallOptions>, callback: (error: ServiceError | null, response: PayPayableResponse) => void): ClientUnaryCall;
     getLedgerEntriesByReferences(request: GetLedgerEntriesRequest, callback: (error: ServiceError | null, response: GetLedgerEntriesResponse) => void): ClientUnaryCall;
     getLedgerEntriesByReferences(request: GetLedgerEntriesRequest, metadata: Metadata, callback: (error: ServiceError | null, response: GetLedgerEntriesResponse) => void): ClientUnaryCall;
     getLedgerEntriesByReferences(request: GetLedgerEntriesRequest, metadata: Metadata, options: Partial<CallOptions>, callback: (error: ServiceError | null, response: GetLedgerEntriesResponse) => void): ClientUnaryCall;
+    /** Books what partners' statements say, for reconciliation-service. */
+    recordPartnerEntries(request: RecordPartnerEntriesRequest, callback: (error: ServiceError | null, response: RecordPartnerEntriesResponse) => void): ClientUnaryCall;
+    recordPartnerEntries(request: RecordPartnerEntriesRequest, metadata: Metadata, callback: (error: ServiceError | null, response: RecordPartnerEntriesResponse) => void): ClientUnaryCall;
+    recordPartnerEntries(request: RecordPartnerEntriesRequest, metadata: Metadata, options: Partial<CallOptions>, callback: (error: ServiceError | null, response: RecordPartnerEntriesResponse) => void): ClientUnaryCall;
+    getPartnerBalance(request: GetPartnerBalanceRequest, callback: (error: ServiceError | null, response: GetPartnerBalanceResponse) => void): ClientUnaryCall;
+    getPartnerBalance(request: GetPartnerBalanceRequest, metadata: Metadata, callback: (error: ServiceError | null, response: GetPartnerBalanceResponse) => void): ClientUnaryCall;
+    getPartnerBalance(request: GetPartnerBalanceRequest, metadata: Metadata, options: Partial<CallOptions>, callback: (error: ServiceError | null, response: GetPartnerBalanceResponse) => void): ClientUnaryCall;
     /** Settlement Financial Operations */
     reserveFunds(request: ReserveFundsRequest, callback: (error: ServiceError | null, response: ReserveFundsResponse) => void): ClientUnaryCall;
     reserveFunds(request: ReserveFundsRequest, metadata: Metadata, callback: (error: ServiceError | null, response: ReserveFundsResponse) => void): ClientUnaryCall;

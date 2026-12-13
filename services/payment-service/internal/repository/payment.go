@@ -101,6 +101,48 @@ func (r *PaymentRepositoryImpl) GetPaymentByID(ctx context.Context, id uuid.UUID
 	return &p, nil
 }
 
+func (r *PaymentRepositoryImpl) GetPaymentStatuses(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]domain.PaymentState, error) {
+	var rows []struct {
+		ID     uuid.UUID
+		Status domain.PaymentState
+	}
+	if err := r.db.WithContext(ctx).Model(&domain.Payment{}).Select("id, status").Where("id IN ?", ids).Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	out := make(map[uuid.UUID]domain.PaymentState, len(rows))
+	for _, p := range rows {
+		out[p.ID] = p.Status
+	}
+	return out, nil
+}
+
+// ForgetMsisdns leaves payments alone that may still need the number.
+func (r *PaymentRepositoryImpl) ForgetMsisdns(ctx context.Context, before time.Time) (int64, error) {
+	res := r.db.WithContext(ctx).Model(&domain.Payment{}).
+		Where("created_at < ? AND payer_msisdn <> '' AND status IN ?", before,
+			[]domain.PaymentState{domain.StateSucceeded, domain.StateFailed, domain.StateCancelled, domain.StateExpired}).
+		UpdateColumn("payer_msisdn", "")
+	return res.RowsAffected, errors.Join(res.Error, domain.ForgetMsisdnsElsewhere(ctx, before))
+}
+
+// SealMsisdns encrypts phone numbers stored before they were encrypted.
+func SealMsisdns(db *gorm.DB) (int64, error) {
+	var done int64
+	for {
+		var rows []domain.Payment
+		err := db.Select("id", "payer_msisdn").Where("payer_msisdn <> '' AND payer_msisdn NOT LIKE 'enc:%' AND payer_msisdn NOT LIKE 'reg:%'").Limit(500).Find(&rows).Error
+		if err != nil || len(rows) == 0 {
+			return done, err
+		}
+		for _, p := range rows {
+			if err := db.Model(&domain.Payment{}).Where("id = ?", p.ID).UpdateColumn("payer_msisdn", p.PayerMsisdn).Error; err != nil {
+				return done, err
+			}
+			done++
+		}
+	}
+}
+
 func (r *PaymentRepositoryImpl) ListPayments(ctx context.Context, q domain.PaymentQuery) ([]*domain.Payment, error) {
 	query := r.db.WithContext(ctx)
 	if q.MerchantID != uuid.Nil {
@@ -124,6 +166,13 @@ func (r *PaymentRepositoryImpl) ListPayments(ctx context.Context, q domain.Payme
 		} else {
 			query = query.Where("merchant_reference = ?", q.Reference)
 		}
+	}
+	switch q.SettlementStatus {
+	case "":
+	case domain.SettlementReturn:
+		query = query.Where("settlement_status IN ?", []string{domain.SettlementReturnPending, domain.SettlementReturned, domain.SettlementReturnFailed})
+	default:
+		query = query.Where("settlement_status = ?", q.SettlementStatus)
 	}
 	if q.CreatedFrom != nil {
 		query = query.Where("created_at >= ?", *q.CreatedFrom)
@@ -278,6 +327,8 @@ func (r *PaymentRepositoryImpl) UpdatePaymentState(ctx context.Context, payment 
 				"payment_method": payment.PaymentMethod,
 				"payer_msisdn":   payment.PayerMsisdn,
 				"payer_country":  payment.PayerCountry,
+				"ip_address":     payment.IPAddress,
+				"checkout_url":   payment.CheckoutURL,
 				"provider_tx_id": payment.ProviderTxID,
 				"provider_ref":   payment.ProviderRef,
 				// cross-border
@@ -288,6 +339,10 @@ func (r *PaymentRepositoryImpl) UpdatePaymentState(ctx context.Context, payment 
 				"fx_lock_id":          payment.FxLockID,
 				"fx_rate":             payment.FxRate,
 				"fee_amount":          payment.FeeAmount,
+				"tax_amount":          payment.TaxAmount,
+				"tax_country":         payment.TaxCountry,
+				"margin":              payment.Margin,
+				"expected_costs":      domain.CostsColumn(payment.ExpectedCosts),
 				"priced_at":           payment.PricedAt,
 				"quote_id":            payment.QuoteID,
 				"settlement_status":   payment.SettlementStatus,
@@ -555,7 +610,7 @@ func upsertLeg(tx *gorm.DB, leg domain.PaymentLeg) error {
 		Columns: []clause.Column{{Name: "payment_id"}, {Name: "leg"}},
 		DoUpdates: clause.Set{
 			{Column: clause.Column{Name: "status"}, Value: gorm.Expr("excluded.status")},
-			keepText("provider_code"), keepText("external_ref"), keepText("currency"), keepText("cost_currency"),
+			keepText("provider_code"), keepText("external_ref"), keepText("currency"), keepText("cost_currency"), keepText("cost_source"),
 			keepNum("amount"), keepNum("cost_amount"),
 			{Column: clause.Column{Name: "completed_at"}, Value: gorm.Expr("COALESCE(excluded.completed_at, payment_legs.completed_at)")},
 		},

@@ -119,3 +119,38 @@ describe('accept', () => {
     expect(prisma.userRole.create).toHaveBeenCalledWith({ data: { userId: 'new-user', roleId: 'role-1', merchantId: M } });
   });
 });
+
+describe('the platform team', () => {
+  const root = { userId: 'root', roles: [{ role: 'SUPER_ADMIN' }] } as any;
+
+  it('is managed by super admins only, who hand out nothing else there', async () => {
+    expect(manageableRoles(root, 'platform')).toEqual(['SUPER_ADMIN']);
+    expect(manageableRoles(root, M)).not.toContain('SUPER_ADMIN');
+    for (const someone of [owner, admin]) {
+      await expect(TeamService.list(someone, 'platform')).rejects.toBeInstanceOf(ForbiddenError);
+      await expect(TeamService.invite(someone, 'platform', 'a@example.com', 'SUPER_ADMIN')).rejects.toBeInstanceOf(ForbiddenError);
+    }
+    await expect(TeamService.invite(root, M, 'a@example.com', 'SUPER_ADMIN')).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(TeamService.invite(root, 'platform', 'a@example.com', 'MERCHANT_DEV')).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
+  it('takes only an email without an account, and gives a role without a merchant', async () => {
+    mock(prisma.user.findFirst).mockResolvedValueOnce({ id: 'u1' });
+    await expect(TeamService.invite(root, 'platform', 'used@example.com', 'SUPER_ADMIN')).rejects.toBeInstanceOf(ConflictError);
+
+    const invitation = { id: 'inv-1', merchantId: 'platform', email: 'new@example.com', role: 'SUPER_ADMIN' };
+    mock(prisma.invitation.findFirst).mockResolvedValue(invitation);
+    mock(prisma.user.findFirst).mockResolvedValueOnce({ id: 'u1', status: 'ACTIVE', credentials: { passwordHash: 'x' } });
+    await expect(TeamService.accept('t', 'long-enough')).rejects.toBeInstanceOf(ForbiddenError);
+
+    mock(prisma.user.findFirst).mockResolvedValueOnce(null);
+    mock(prisma.user.create).mockResolvedValue({ id: 'u2' });
+    mock(prisma.invitation.updateMany).mockResolvedValue({ count: 1 });
+    await TeamService.accept('t', 'long-enough');
+    expect(prisma.userRole.create).toHaveBeenCalledWith({ data: { userId: 'u2', roleId: 'role-1', merchantId: null } });
+  });
+
+  it('keeps its members from removing themselves, so one always stays', async () => {
+    await expect(TeamService.remove(root, 'platform', 'root')).rejects.toBeInstanceOf(ForbiddenError);
+  });
+});

@@ -7,6 +7,7 @@ const row = {
 const price = {
   id: 'p-1', merchantId: null, currency: 'KES', paymentMethod: 'MPESA', minVolume: 0,
   rateBps: 250, fixedFee: 1000, updatedAt: new Date(1765000000000).toISOString(), updatedBy: 'admin-1',
+  corridorId: null, minFee: null, maxFee: null, allowBelowCost: false,
 };
 
 jest.mock('../src/services/network.clients', () => ({
@@ -16,6 +17,8 @@ jest.mock('../src/services/network.clients', () => ({
     UpdatePrice: jest.fn(),
     DeletePrice: jest.fn(),
     ListPriceChanges: jest.fn(),
+    ListSettings: jest.fn(),
+    SaveSetting: jest.fn(),
   },
 }));
 
@@ -58,7 +61,7 @@ describe('Admin price list', () => {
       .send({ currency: 'KES', paymentMethod: 'MPESA', rateBps: 250, fixedFee: 1000, reason: 'Kenya launch', actorId: 'someone-else' });
     expect(res.status).toBe(200);
     expect(client.CreatePrice.mock.calls[0][0]).toEqual({
-      currency: 'KES', merchant_id: '', payment_method: 'MPESA', min_volume: '0', rate_bps: '250', fixed_fee: '1000', actor_id: 'admin-1', reason: 'Kenya launch',
+      currency: 'KES', merchant_id: '', payment_method: 'MPESA', corridor_id: '', allow_below_cost: false, min_volume: '0', rate_bps: '250', fixed_fee: '1000', min_fee: '0', max_fee: '0', actor_id: 'admin-1', reason: 'Kenya launch',
     });
   });
 
@@ -90,5 +93,41 @@ describe('Admin price list', () => {
     expect(res.body.data).toEqual([
       { id: 'c-1', priceId: 'p-1', action: 'DELETE', before: price, after: null, actorId: 'admin-1', reason: 'retired', changedAt: new Date(1765000000000).toISOString() },
     ]);
+  });
+
+  describe('partner costs, revenue shares and taxes', () => {
+    const settings = '/api/v1/admin/pricing/settings';
+    const meta = { id: '7', removed: false, changed_at: '1765000000000', actor_id: 'admin-1', reason: 'new contract' };
+
+    it('lists each kind with its own value', async () => {
+      answer('ListSettings', { settings: [{ ...meta, share: { corridor_id: '', lines: [{ party: 'LICENSEE', bps: '2000' }] } }] });
+      const res = await request(app).get(`${settings}?kind=SHARE`).set('Authorization', admin);
+      expect(res.body.data).toEqual([
+        { id: 7, removed: false, changedAt: new Date(1765000000000).toISOString(), actorId: 'admin-1', reason: 'new contract', value: { corridorId: null, lines: [{ party: 'LICENSEE', bps: 2000 }] } },
+      ]);
+      expect((await request(app).get(`${settings}?kind=FEES`).set('Authorization', admin)).status).toBe(400);
+      expect((await request(app).get(`${settings}?kind=COST`).set('Authorization', merchant)).status).toBe(403);
+    });
+
+    it('saves a cost as the signed-in admin', async () => {
+      answer('SaveSetting', { ...meta, cost: { leg: 'PAYOUT', partner: 'MPESA', currency: 'KES', rate_bps: '50' } });
+      const value = { leg: 'PAYOUT', partner: 'mpesa', currency: 'KES', rateBps: 50 };
+      const res = await request(app).put(settings).set('Authorization', admin).send({ kind: 'COST', value, reason: 'new contract' });
+      expect(res.status).toBe(200);
+      expect(client.SaveSetting.mock.calls[0][0]).toEqual({
+        setting: {
+          cost: { leg: 'PAYOUT', partner: 'mpesa', currency: 'KES', rate_bps: '50', fixed_fee: '0', message_fee: '0', payments_per_message: '1' },
+          removed: false, actor_id: 'admin-1', reason: 'new contract',
+        },
+      });
+    });
+
+    it.each([
+      ['a fraction', { kind: 'TAX', value: { country: 'ET', name: 'VAT', rateBps: 15.5 }, reason: 'new law' }],
+      ['an unknown kind', { kind: 'FEE', value: {}, reason: 'new law' }],
+      ['no reason', { kind: 'TAX', value: { country: 'ET', name: 'VAT', rateBps: 1500 } }],
+    ])('refuses %s', async (_label, body) => {
+      expect((await request(app).put(settings).set('Authorization', admin).send(body)).status).toBe(400);
+    });
   });
 });

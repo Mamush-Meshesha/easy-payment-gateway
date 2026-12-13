@@ -5,6 +5,7 @@ export const PAYMENT_STATUSES = [
   'PENDING',
   'PROCESSING',
   'REQUIRES_ACTION',
+  'IN_REVIEW',
   'COMPLETION_PENDING',
   'UNKNOWN',
   'FAILED',
@@ -19,6 +20,15 @@ export const TERMINAL_STATUSES = new Set(['SUCCEEDED', 'FAILED', 'CANCELLED', 'E
 
 /** The money's state is not settled yet and the gateway is still confirming it. */
 export const NEEDS_CONFIRMATION_STATUSES = new Set(['UNKNOWN', 'COMPLETION_PENDING']);
+
+/** Where the money of a cross-border payment is, as a list filter. */
+export const SETTLEMENT_FILTERS = [
+  { value: 'PENDING', label: 'On its way' },
+  { value: 'SETTLED', label: 'Settled, not paid out' },
+  { value: 'PAID_OUT', label: 'Paid out' },
+  { value: 'FAILED', label: 'Payout failed' },
+  { value: 'RETURN', label: 'Returned to payer' },
+];
 
 /** Order of a payment's journey on the detail page. */
 export const LEG_ORDER = ['COLLECTION', 'FX', 'SETTLEMENT', 'PAYOUT', 'RETURN'];

@@ -47,6 +47,12 @@ export interface ListMerchantsResponse_MerchantInfo {
   legalName: string;
   status: string;
   createdAt: string;
+  /** For screening. The representative's are empty until the business gave them. */
+  displayName: string;
+  representativeName: string;
+  representativeBirthDate: string;
+  /** ISO 3166-1 alpha-2; empty when unknown */
+  country: string;
 }
 
 export interface SuspendMerchantRequest {
@@ -95,6 +101,13 @@ export interface GetMerchantResponse {
   country: string;
   /** how deeply it was verified, 1 to 3; 0 = not verified */
   kycTier: number;
+  /** as given for its verification, for invoices; may be empty */
+  taxId: string;
+  /** for screening; may be empty */
+  representativeName: string;
+  representativeBirthDate: string;
+  /** ISO 4217 */
+  defaultCurrency: string;
 }
 
 export interface ValidateApiKeyRequest {
@@ -528,7 +541,16 @@ export const ListMerchantsResponse: MessageFns<ListMerchantsResponse> = {
 };
 
 function createBaseListMerchantsResponse_MerchantInfo(): ListMerchantsResponse_MerchantInfo {
-  return { id: "", legalName: "", status: "", createdAt: "" };
+  return {
+    id: "",
+    legalName: "",
+    status: "",
+    createdAt: "",
+    displayName: "",
+    representativeName: "",
+    representativeBirthDate: "",
+    country: "",
+  };
 }
 
 export const ListMerchantsResponse_MerchantInfo: MessageFns<ListMerchantsResponse_MerchantInfo> = {
@@ -544,6 +566,18 @@ export const ListMerchantsResponse_MerchantInfo: MessageFns<ListMerchantsRespons
     }
     if (message.createdAt !== "") {
       writer.uint32(34).string(message.createdAt);
+    }
+    if (message.displayName !== "") {
+      writer.uint32(42).string(message.displayName);
+    }
+    if (message.representativeName !== "") {
+      writer.uint32(50).string(message.representativeName);
+    }
+    if (message.representativeBirthDate !== "") {
+      writer.uint32(58).string(message.representativeBirthDate);
+    }
+    if (message.country !== "") {
+      writer.uint32(66).string(message.country);
     }
     return writer;
   },
@@ -593,6 +627,38 @@ export const ListMerchantsResponse_MerchantInfo: MessageFns<ListMerchantsRespons
             message.createdAt = reader.string();
             continue;
           }
+          case 5: {
+            if (tag !== 42) {
+              break;
+            }
+
+            message.displayName = reader.string();
+            continue;
+          }
+          case 6: {
+            if (tag !== 50) {
+              break;
+            }
+
+            message.representativeName = reader.string();
+            continue;
+          }
+          case 7: {
+            if (tag !== 58) {
+              break;
+            }
+
+            message.representativeBirthDate = reader.string();
+            continue;
+          }
+          case 8: {
+            if (tag !== 66) {
+              break;
+            }
+
+            message.country = reader.string();
+            continue;
+          }
         }
         if ((tag & 7) === 4 || tag === 0) {
           break;
@@ -619,6 +685,22 @@ export const ListMerchantsResponse_MerchantInfo: MessageFns<ListMerchantsRespons
         : isSet(object.created_at)
         ? globalThis.String(object.created_at)
         : "",
+      displayName: isSet(object.displayName)
+        ? globalThis.String(object.displayName)
+        : isSet(object.display_name)
+        ? globalThis.String(object.display_name)
+        : "",
+      representativeName: isSet(object.representativeName)
+        ? globalThis.String(object.representativeName)
+        : isSet(object.representative_name)
+        ? globalThis.String(object.representative_name)
+        : "",
+      representativeBirthDate: isSet(object.representativeBirthDate)
+        ? globalThis.String(object.representativeBirthDate)
+        : isSet(object.representative_birth_date)
+        ? globalThis.String(object.representative_birth_date)
+        : "",
+      country: isSet(object.country) ? globalThis.String(object.country) : "",
     };
   },
 
@@ -636,6 +718,18 @@ export const ListMerchantsResponse_MerchantInfo: MessageFns<ListMerchantsRespons
     if (message.createdAt !== "") {
       obj.createdAt = message.createdAt;
     }
+    if (message.displayName !== "") {
+      obj.displayName = message.displayName;
+    }
+    if (message.representativeName !== "") {
+      obj.representativeName = message.representativeName;
+    }
+    if (message.representativeBirthDate !== "") {
+      obj.representativeBirthDate = message.representativeBirthDate;
+    }
+    if (message.country !== "") {
+      obj.country = message.country;
+    }
     return obj;
   },
 
@@ -652,6 +746,10 @@ export const ListMerchantsResponse_MerchantInfo: MessageFns<ListMerchantsRespons
     message.legalName = object.legalName ?? "";
     message.status = object.status ?? "";
     message.createdAt = object.createdAt ?? "";
+    message.displayName = object.displayName ?? "";
+    message.representativeName = object.representativeName ?? "";
+    message.representativeBirthDate = object.representativeBirthDate ?? "";
+    message.country = object.country ?? "";
     return message;
   },
 };
@@ -1252,7 +1350,19 @@ export const GetMerchantRequest: MessageFns<GetMerchantRequest> = {
 };
 
 function createBaseGetMerchantResponse(): GetMerchantResponse {
-  return { id: "", legalName: "", status: "", displayName: "", liveEnabled: false, country: "", kycTier: 0 };
+  return {
+    id: "",
+    legalName: "",
+    status: "",
+    displayName: "",
+    liveEnabled: false,
+    country: "",
+    kycTier: 0,
+    taxId: "",
+    representativeName: "",
+    representativeBirthDate: "",
+    defaultCurrency: "",
+  };
 }
 
 export const GetMerchantResponse: MessageFns<GetMerchantResponse> = {
@@ -1277,6 +1387,18 @@ export const GetMerchantResponse: MessageFns<GetMerchantResponse> = {
     }
     if (message.kycTier !== 0) {
       writer.uint32(56).int32(message.kycTier);
+    }
+    if (message.taxId !== "") {
+      writer.uint32(66).string(message.taxId);
+    }
+    if (message.representativeName !== "") {
+      writer.uint32(74).string(message.representativeName);
+    }
+    if (message.representativeBirthDate !== "") {
+      writer.uint32(82).string(message.representativeBirthDate);
+    }
+    if (message.defaultCurrency !== "") {
+      writer.uint32(90).string(message.defaultCurrency);
     }
     return writer;
   },
@@ -1350,6 +1472,38 @@ export const GetMerchantResponse: MessageFns<GetMerchantResponse> = {
             message.kycTier = reader.int32();
             continue;
           }
+          case 8: {
+            if (tag !== 66) {
+              break;
+            }
+
+            message.taxId = reader.string();
+            continue;
+          }
+          case 9: {
+            if (tag !== 74) {
+              break;
+            }
+
+            message.representativeName = reader.string();
+            continue;
+          }
+          case 10: {
+            if (tag !== 82) {
+              break;
+            }
+
+            message.representativeBirthDate = reader.string();
+            continue;
+          }
+          case 11: {
+            if (tag !== 90) {
+              break;
+            }
+
+            message.defaultCurrency = reader.string();
+            continue;
+          }
         }
         if ((tag & 7) === 4 || tag === 0) {
           break;
@@ -1387,6 +1541,26 @@ export const GetMerchantResponse: MessageFns<GetMerchantResponse> = {
         : isSet(object.kyc_tier)
         ? globalThis.Number(object.kyc_tier)
         : 0,
+      taxId: isSet(object.taxId)
+        ? globalThis.String(object.taxId)
+        : isSet(object.tax_id)
+        ? globalThis.String(object.tax_id)
+        : "",
+      representativeName: isSet(object.representativeName)
+        ? globalThis.String(object.representativeName)
+        : isSet(object.representative_name)
+        ? globalThis.String(object.representative_name)
+        : "",
+      representativeBirthDate: isSet(object.representativeBirthDate)
+        ? globalThis.String(object.representativeBirthDate)
+        : isSet(object.representative_birth_date)
+        ? globalThis.String(object.representative_birth_date)
+        : "",
+      defaultCurrency: isSet(object.defaultCurrency)
+        ? globalThis.String(object.defaultCurrency)
+        : isSet(object.default_currency)
+        ? globalThis.String(object.default_currency)
+        : "",
     };
   },
 
@@ -1413,6 +1587,18 @@ export const GetMerchantResponse: MessageFns<GetMerchantResponse> = {
     if (message.kycTier !== 0) {
       obj.kycTier = Math.round(message.kycTier);
     }
+    if (message.taxId !== "") {
+      obj.taxId = message.taxId;
+    }
+    if (message.representativeName !== "") {
+      obj.representativeName = message.representativeName;
+    }
+    if (message.representativeBirthDate !== "") {
+      obj.representativeBirthDate = message.representativeBirthDate;
+    }
+    if (message.defaultCurrency !== "") {
+      obj.defaultCurrency = message.defaultCurrency;
+    }
     return obj;
   },
 
@@ -1428,6 +1614,10 @@ export const GetMerchantResponse: MessageFns<GetMerchantResponse> = {
     message.liveEnabled = object.liveEnabled ?? false;
     message.country = object.country ?? "";
     message.kycTier = object.kycTier ?? 0;
+    message.taxId = object.taxId ?? "";
+    message.representativeName = object.representativeName ?? "";
+    message.representativeBirthDate = object.representativeBirthDate ?? "";
+    message.defaultCurrency = object.defaultCurrency ?? "";
     return message;
   },
 };

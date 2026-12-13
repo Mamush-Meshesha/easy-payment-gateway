@@ -5,7 +5,7 @@
 //   protoc               v3.21.12
 // source: payment_settlement.proto
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.PaymentLiquidityServiceClient = exports.PaymentLiquidityServiceService = exports.PaymentDisputeServiceClient = exports.PaymentDisputeServiceService = exports.PaymentSettlementServiceClient = exports.PaymentSettlementServiceService = exports.GetPayoutOutcomesResponse = exports.PayoutOutcome = exports.GetPayoutOutcomesRequest = exports.CompleteSettlementResponse = exports.CompleteSettlementRequest = exports.ListSettlementsDueResponse = exports.SettlementDue = exports.ListSettlementsDueRequest = exports.GetDisputeTermsResponse = exports.GetDisputeTermsRequest = exports.RecordPayoutResponse = exports.RecordPayoutRequest = exports.GetUnpaidAmountResponse = exports.GetUnpaidAmountRequest = exports.ListPayoutsDueResponse = exports.PayoutDue = exports.ListPayoutsDueRequest = exports.protobufPackage = void 0;
+exports.PaymentComplianceServiceClient = exports.PaymentComplianceServiceService = exports.PaymentLiquidityServiceClient = exports.PaymentLiquidityServiceService = exports.PaymentDisputeServiceClient = exports.PaymentDisputeServiceService = exports.PaymentSettlementServiceClient = exports.PaymentSettlementServiceService = exports.GetPaymentStatusesResponse = exports.PaymentStatusEntry = exports.GetPaymentStatusesRequest = exports.ResolveReviewResponse = exports.ResolveReviewRequest = exports.GetPayoutOutcomesResponse = exports.PayoutOutcome = exports.GetPayoutOutcomesRequest = exports.ExpectSettlementResponse = exports.ExpectSettlementRequest = exports.CompleteSettlementResponse = exports.CompleteSettlementRequest = exports.ListSettlementsDueResponse = exports.SettlementDue = exports.ListSettlementsDueRequest = exports.GetDisputeTermsResponse = exports.GetDisputeTermsRequest = exports.RecordPayoutResponse = exports.RecordPayoutRequest = exports.GetUnpaidAmountResponse = exports.GetUnpaidAmountRequest = exports.ListPayoutsDueResponse = exports.PayoutDue = exports.ListPayoutsDueRequest = exports.protobufPackage = void 0;
 /* eslint-disable */
 const wire_1 = require("@bufbuild/protobuf/wire");
 const grpc_js_1 = require("@grpc/grpc-js");
@@ -1500,6 +1500,139 @@ exports.CompleteSettlementResponse = {
         return message;
     },
 };
+function createBaseExpectSettlementRequest() {
+    return { paymentId: "", expectedAt: "" };
+}
+exports.ExpectSettlementRequest = {
+    encode(message, writer = new wire_1.BinaryWriter()) {
+        if (message.paymentId !== "") {
+            writer.uint32(10).string(message.paymentId);
+        }
+        if (message.expectedAt !== "") {
+            writer.uint32(18).string(message.expectedAt);
+        }
+        return writer;
+    },
+    decode(input, length) {
+        const reader = input instanceof wire_1.BinaryReader ? input : new wire_1.BinaryReader(input);
+        const previousRecursionDepth = reader.__tsProtoDecodeDepth ?? 0;
+        if (previousRecursionDepth >= 100) {
+            throw new globalThis.Error("protobuf decode recursion limit exceeded");
+        }
+        reader.__tsProtoDecodeDepth = previousRecursionDepth + 1;
+        try {
+            const end = length === undefined ? reader.len : reader.pos + length;
+            const message = createBaseExpectSettlementRequest();
+            while (reader.pos < end) {
+                const tag = reader.uint32();
+                switch (tag >>> 3) {
+                    case 1: {
+                        if (tag !== 10) {
+                            break;
+                        }
+                        message.paymentId = reader.string();
+                        continue;
+                    }
+                    case 2: {
+                        if (tag !== 18) {
+                            break;
+                        }
+                        message.expectedAt = reader.string();
+                        continue;
+                    }
+                }
+                if ((tag & 7) === 4 || tag === 0) {
+                    break;
+                }
+                reader.skip(tag & 7);
+            }
+            return message;
+        }
+        finally {
+            reader.__tsProtoDecodeDepth = previousRecursionDepth;
+        }
+    },
+    fromJSON(object) {
+        return {
+            paymentId: isSet(object.paymentId)
+                ? globalThis.String(object.paymentId)
+                : isSet(object.payment_id)
+                    ? globalThis.String(object.payment_id)
+                    : "",
+            expectedAt: isSet(object.expectedAt)
+                ? globalThis.String(object.expectedAt)
+                : isSet(object.expected_at)
+                    ? globalThis.String(object.expected_at)
+                    : "",
+        };
+    },
+    toJSON(message) {
+        const obj = {};
+        if (message.paymentId !== "") {
+            obj.paymentId = message.paymentId;
+        }
+        if (message.expectedAt !== "") {
+            obj.expectedAt = message.expectedAt;
+        }
+        return obj;
+    },
+    create(base) {
+        return exports.ExpectSettlementRequest.fromPartial(base ?? {});
+    },
+    fromPartial(object) {
+        const message = createBaseExpectSettlementRequest();
+        message.paymentId = object.paymentId ?? "";
+        message.expectedAt = object.expectedAt ?? "";
+        return message;
+    },
+};
+function createBaseExpectSettlementResponse() {
+    return {};
+}
+exports.ExpectSettlementResponse = {
+    encode(_, writer = new wire_1.BinaryWriter()) {
+        return writer;
+    },
+    decode(input, length) {
+        const reader = input instanceof wire_1.BinaryReader ? input : new wire_1.BinaryReader(input);
+        const previousRecursionDepth = reader.__tsProtoDecodeDepth ?? 0;
+        if (previousRecursionDepth >= 100) {
+            throw new globalThis.Error("protobuf decode recursion limit exceeded");
+        }
+        reader.__tsProtoDecodeDepth = previousRecursionDepth + 1;
+        try {
+            const end = length === undefined ? reader.len : reader.pos + length;
+            const message = createBaseExpectSettlementResponse();
+            while (reader.pos < end) {
+                const tag = reader.uint32();
+                switch (tag >>> 3) {
+                }
+                if ((tag & 7) === 4 || tag === 0) {
+                    break;
+                }
+                reader.skip(tag & 7);
+            }
+            return message;
+        }
+        finally {
+            reader.__tsProtoDecodeDepth = previousRecursionDepth;
+        }
+    },
+    fromJSON(_) {
+        return {};
+    },
+    toJSON(_) {
+        const obj = {};
+        return obj;
+    },
+    create(base) {
+        return exports.ExpectSettlementResponse.fromPartial(base ?? {});
+    },
+    fromPartial(_) {
+        const message = createBaseExpectSettlementResponse();
+        return message;
+    },
+};
 function createBaseGetPayoutOutcomesRequest() {
     return { paymentIds: [] };
 }
@@ -1737,6 +1870,363 @@ exports.GetPayoutOutcomesResponse = {
         return message;
     },
 };
+function createBaseResolveReviewRequest() {
+    return { paymentId: "", release: false };
+}
+exports.ResolveReviewRequest = {
+    encode(message, writer = new wire_1.BinaryWriter()) {
+        if (message.paymentId !== "") {
+            writer.uint32(10).string(message.paymentId);
+        }
+        if (message.release !== false) {
+            writer.uint32(16).bool(message.release);
+        }
+        return writer;
+    },
+    decode(input, length) {
+        const reader = input instanceof wire_1.BinaryReader ? input : new wire_1.BinaryReader(input);
+        const previousRecursionDepth = reader.__tsProtoDecodeDepth ?? 0;
+        if (previousRecursionDepth >= 100) {
+            throw new globalThis.Error("protobuf decode recursion limit exceeded");
+        }
+        reader.__tsProtoDecodeDepth = previousRecursionDepth + 1;
+        try {
+            const end = length === undefined ? reader.len : reader.pos + length;
+            const message = createBaseResolveReviewRequest();
+            while (reader.pos < end) {
+                const tag = reader.uint32();
+                switch (tag >>> 3) {
+                    case 1: {
+                        if (tag !== 10) {
+                            break;
+                        }
+                        message.paymentId = reader.string();
+                        continue;
+                    }
+                    case 2: {
+                        if (tag !== 16) {
+                            break;
+                        }
+                        message.release = reader.bool();
+                        continue;
+                    }
+                }
+                if ((tag & 7) === 4 || tag === 0) {
+                    break;
+                }
+                reader.skip(tag & 7);
+            }
+            return message;
+        }
+        finally {
+            reader.__tsProtoDecodeDepth = previousRecursionDepth;
+        }
+    },
+    fromJSON(object) {
+        return {
+            paymentId: isSet(object.paymentId)
+                ? globalThis.String(object.paymentId)
+                : isSet(object.payment_id)
+                    ? globalThis.String(object.payment_id)
+                    : "",
+            release: isSet(object.release) ? globalThis.Boolean(object.release) : false,
+        };
+    },
+    toJSON(message) {
+        const obj = {};
+        if (message.paymentId !== "") {
+            obj.paymentId = message.paymentId;
+        }
+        if (message.release !== false) {
+            obj.release = message.release;
+        }
+        return obj;
+    },
+    create(base) {
+        return exports.ResolveReviewRequest.fromPartial(base ?? {});
+    },
+    fromPartial(object) {
+        const message = createBaseResolveReviewRequest();
+        message.paymentId = object.paymentId ?? "";
+        message.release = object.release ?? false;
+        return message;
+    },
+};
+function createBaseResolveReviewResponse() {
+    return { status: "" };
+}
+exports.ResolveReviewResponse = {
+    encode(message, writer = new wire_1.BinaryWriter()) {
+        if (message.status !== "") {
+            writer.uint32(10).string(message.status);
+        }
+        return writer;
+    },
+    decode(input, length) {
+        const reader = input instanceof wire_1.BinaryReader ? input : new wire_1.BinaryReader(input);
+        const previousRecursionDepth = reader.__tsProtoDecodeDepth ?? 0;
+        if (previousRecursionDepth >= 100) {
+            throw new globalThis.Error("protobuf decode recursion limit exceeded");
+        }
+        reader.__tsProtoDecodeDepth = previousRecursionDepth + 1;
+        try {
+            const end = length === undefined ? reader.len : reader.pos + length;
+            const message = createBaseResolveReviewResponse();
+            while (reader.pos < end) {
+                const tag = reader.uint32();
+                switch (tag >>> 3) {
+                    case 1: {
+                        if (tag !== 10) {
+                            break;
+                        }
+                        message.status = reader.string();
+                        continue;
+                    }
+                }
+                if ((tag & 7) === 4 || tag === 0) {
+                    break;
+                }
+                reader.skip(tag & 7);
+            }
+            return message;
+        }
+        finally {
+            reader.__tsProtoDecodeDepth = previousRecursionDepth;
+        }
+    },
+    fromJSON(object) {
+        return { status: isSet(object.status) ? globalThis.String(object.status) : "" };
+    },
+    toJSON(message) {
+        const obj = {};
+        if (message.status !== "") {
+            obj.status = message.status;
+        }
+        return obj;
+    },
+    create(base) {
+        return exports.ResolveReviewResponse.fromPartial(base ?? {});
+    },
+    fromPartial(object) {
+        const message = createBaseResolveReviewResponse();
+        message.status = object.status ?? "";
+        return message;
+    },
+};
+function createBaseGetPaymentStatusesRequest() {
+    return { paymentIds: [] };
+}
+exports.GetPaymentStatusesRequest = {
+    encode(message, writer = new wire_1.BinaryWriter()) {
+        for (const v of message.paymentIds) {
+            writer.uint32(10).string(v);
+        }
+        return writer;
+    },
+    decode(input, length) {
+        const reader = input instanceof wire_1.BinaryReader ? input : new wire_1.BinaryReader(input);
+        const previousRecursionDepth = reader.__tsProtoDecodeDepth ?? 0;
+        if (previousRecursionDepth >= 100) {
+            throw new globalThis.Error("protobuf decode recursion limit exceeded");
+        }
+        reader.__tsProtoDecodeDepth = previousRecursionDepth + 1;
+        try {
+            const end = length === undefined ? reader.len : reader.pos + length;
+            const message = createBaseGetPaymentStatusesRequest();
+            while (reader.pos < end) {
+                const tag = reader.uint32();
+                switch (tag >>> 3) {
+                    case 1: {
+                        if (tag !== 10) {
+                            break;
+                        }
+                        message.paymentIds.push(reader.string());
+                        continue;
+                    }
+                }
+                if ((tag & 7) === 4 || tag === 0) {
+                    break;
+                }
+                reader.skip(tag & 7);
+            }
+            return message;
+        }
+        finally {
+            reader.__tsProtoDecodeDepth = previousRecursionDepth;
+        }
+    },
+    fromJSON(object) {
+        return {
+            paymentIds: globalThis.Array.isArray(object?.paymentIds)
+                ? object.paymentIds.map((e) => globalThis.String(e))
+                : globalThis.Array.isArray(object?.payment_ids)
+                    ? object.payment_ids.map((e) => globalThis.String(e))
+                    : [],
+        };
+    },
+    toJSON(message) {
+        const obj = {};
+        if (message.paymentIds?.length) {
+            obj.paymentIds = message.paymentIds;
+        }
+        return obj;
+    },
+    create(base) {
+        return exports.GetPaymentStatusesRequest.fromPartial(base ?? {});
+    },
+    fromPartial(object) {
+        const message = createBaseGetPaymentStatusesRequest();
+        message.paymentIds = object.paymentIds?.map((e) => e) || [];
+        return message;
+    },
+};
+function createBasePaymentStatusEntry() {
+    return { paymentId: "", status: "" };
+}
+exports.PaymentStatusEntry = {
+    encode(message, writer = new wire_1.BinaryWriter()) {
+        if (message.paymentId !== "") {
+            writer.uint32(10).string(message.paymentId);
+        }
+        if (message.status !== "") {
+            writer.uint32(18).string(message.status);
+        }
+        return writer;
+    },
+    decode(input, length) {
+        const reader = input instanceof wire_1.BinaryReader ? input : new wire_1.BinaryReader(input);
+        const previousRecursionDepth = reader.__tsProtoDecodeDepth ?? 0;
+        if (previousRecursionDepth >= 100) {
+            throw new globalThis.Error("protobuf decode recursion limit exceeded");
+        }
+        reader.__tsProtoDecodeDepth = previousRecursionDepth + 1;
+        try {
+            const end = length === undefined ? reader.len : reader.pos + length;
+            const message = createBasePaymentStatusEntry();
+            while (reader.pos < end) {
+                const tag = reader.uint32();
+                switch (tag >>> 3) {
+                    case 1: {
+                        if (tag !== 10) {
+                            break;
+                        }
+                        message.paymentId = reader.string();
+                        continue;
+                    }
+                    case 2: {
+                        if (tag !== 18) {
+                            break;
+                        }
+                        message.status = reader.string();
+                        continue;
+                    }
+                }
+                if ((tag & 7) === 4 || tag === 0) {
+                    break;
+                }
+                reader.skip(tag & 7);
+            }
+            return message;
+        }
+        finally {
+            reader.__tsProtoDecodeDepth = previousRecursionDepth;
+        }
+    },
+    fromJSON(object) {
+        return {
+            paymentId: isSet(object.paymentId)
+                ? globalThis.String(object.paymentId)
+                : isSet(object.payment_id)
+                    ? globalThis.String(object.payment_id)
+                    : "",
+            status: isSet(object.status) ? globalThis.String(object.status) : "",
+        };
+    },
+    toJSON(message) {
+        const obj = {};
+        if (message.paymentId !== "") {
+            obj.paymentId = message.paymentId;
+        }
+        if (message.status !== "") {
+            obj.status = message.status;
+        }
+        return obj;
+    },
+    create(base) {
+        return exports.PaymentStatusEntry.fromPartial(base ?? {});
+    },
+    fromPartial(object) {
+        const message = createBasePaymentStatusEntry();
+        message.paymentId = object.paymentId ?? "";
+        message.status = object.status ?? "";
+        return message;
+    },
+};
+function createBaseGetPaymentStatusesResponse() {
+    return { payments: [] };
+}
+exports.GetPaymentStatusesResponse = {
+    encode(message, writer = new wire_1.BinaryWriter()) {
+        for (const v of message.payments) {
+            exports.PaymentStatusEntry.encode(v, writer.uint32(10).fork()).join();
+        }
+        return writer;
+    },
+    decode(input, length) {
+        const reader = input instanceof wire_1.BinaryReader ? input : new wire_1.BinaryReader(input);
+        const previousRecursionDepth = reader.__tsProtoDecodeDepth ?? 0;
+        if (previousRecursionDepth >= 100) {
+            throw new globalThis.Error("protobuf decode recursion limit exceeded");
+        }
+        reader.__tsProtoDecodeDepth = previousRecursionDepth + 1;
+        try {
+            const end = length === undefined ? reader.len : reader.pos + length;
+            const message = createBaseGetPaymentStatusesResponse();
+            while (reader.pos < end) {
+                const tag = reader.uint32();
+                switch (tag >>> 3) {
+                    case 1: {
+                        if (tag !== 10) {
+                            break;
+                        }
+                        message.payments.push(exports.PaymentStatusEntry.decode(reader, reader.uint32()));
+                        continue;
+                    }
+                }
+                if ((tag & 7) === 4 || tag === 0) {
+                    break;
+                }
+                reader.skip(tag & 7);
+            }
+            return message;
+        }
+        finally {
+            reader.__tsProtoDecodeDepth = previousRecursionDepth;
+        }
+    },
+    fromJSON(object) {
+        return {
+            payments: globalThis.Array.isArray(object?.payments)
+                ? object.payments.map((e) => exports.PaymentStatusEntry.fromJSON(e))
+                : [],
+        };
+    },
+    toJSON(message) {
+        const obj = {};
+        if (message.payments?.length) {
+            obj.payments = message.payments.map((e) => exports.PaymentStatusEntry.toJSON(e));
+        }
+        return obj;
+    },
+    create(base) {
+        return exports.GetPaymentStatusesResponse.fromPartial(base ?? {});
+    },
+    fromPartial(object) {
+        const message = createBaseGetPaymentStatusesResponse();
+        message.payments = object.payments?.map((e) => exports.PaymentStatusEntry.fromPartial(e)) || [];
+        return message;
+    },
+};
 exports.PaymentSettlementServiceService = {
     /**
      * Settled payments of one environment that need a payout: the first one, or
@@ -1819,6 +2309,19 @@ exports.PaymentLiquidityServiceService = {
         responseSerialize: (value) => Buffer.from(exports.CompleteSettlementResponse.encode(value).finish()),
         responseDeserialize: (value) => exports.CompleteSettlementResponse.decode(value),
     },
+    /**
+     * When money for a payment that waits can next arrive; shown on its leg. Harmless
+     * when it does not wait any more.
+     */
+    expectSettlement: {
+        path: "/payment_settlement.PaymentLiquidityService/ExpectSettlement",
+        requestStream: false,
+        responseStream: false,
+        requestSerialize: (value) => Buffer.from(exports.ExpectSettlementRequest.encode(value).finish()),
+        requestDeserialize: (value) => exports.ExpectSettlementRequest.decode(value),
+        responseSerialize: (value) => Buffer.from(exports.ExpectSettlementResponse.encode(value).finish()),
+        responseDeserialize: (value) => exports.ExpectSettlementResponse.decode(value),
+    },
     /** What became of settled payments. */
     getPayoutOutcomes: {
         path: "/payment_settlement.PaymentLiquidityService/GetPayoutOutcomes",
@@ -1831,6 +2334,31 @@ exports.PaymentLiquidityServiceService = {
     },
 };
 exports.PaymentLiquidityServiceClient = (0, grpc_js_1.makeGenericClientConstructor)(exports.PaymentLiquidityServiceService, "payment_settlement.PaymentLiquidityService");
+exports.PaymentComplianceServiceService = {
+    /**
+     * Releases a held payment (it is collected now) or refuses it. Deciding a
+     * payment that is no longer held changes nothing.
+     */
+    resolveReview: {
+        path: "/payment_settlement.PaymentComplianceService/ResolveReview",
+        requestStream: false,
+        responseStream: false,
+        requestSerialize: (value) => Buffer.from(exports.ResolveReviewRequest.encode(value).finish()),
+        requestDeserialize: (value) => exports.ResolveReviewRequest.decode(value),
+        responseSerialize: (value) => Buffer.from(exports.ResolveReviewResponse.encode(value).finish()),
+        responseDeserialize: (value) => exports.ResolveReviewResponse.decode(value),
+    },
+    getPaymentStatuses: {
+        path: "/payment_settlement.PaymentComplianceService/GetPaymentStatuses",
+        requestStream: false,
+        responseStream: false,
+        requestSerialize: (value) => Buffer.from(exports.GetPaymentStatusesRequest.encode(value).finish()),
+        requestDeserialize: (value) => exports.GetPaymentStatusesRequest.decode(value),
+        responseSerialize: (value) => Buffer.from(exports.GetPaymentStatusesResponse.encode(value).finish()),
+        responseDeserialize: (value) => exports.GetPaymentStatusesResponse.decode(value),
+    },
+};
+exports.PaymentComplianceServiceClient = (0, grpc_js_1.makeGenericClientConstructor)(exports.PaymentComplianceServiceService, "payment_settlement.PaymentComplianceService");
 function longToNumber(int64) {
     const num = globalThis.Number(int64.toString());
     if (num > globalThis.Number.MAX_SAFE_INTEGER) {

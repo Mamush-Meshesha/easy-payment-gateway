@@ -18,6 +18,7 @@ import (
 	"payment-gateway/dispute-service/internal/infrastructure/workers"
 	"payment-gateway/dispute-service/internal/repository"
 	"payment-gateway/dispute-service/internal/service"
+	"payment-gateway/go-observability"
 )
 
 func main() {
@@ -30,6 +31,9 @@ func main() {
 	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
 	if err != nil {
 		log.Fatalf("Failed to connect to database: %v", err)
+	}
+	if err := observability.LimitDB(db); err != nil {
+		log.Fatalf("database connections: %v", err)
 	}
 
 	log.Println("Running AutoMigrate...")

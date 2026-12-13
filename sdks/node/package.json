@@ -1,11 +1,12 @@
 {
   "name": "easypay-node-sdk-uni",
-  "version": "1.0.1",
-  "description": "Official Node.js SDK for the Payment Gateway",
+  "version": "1.1.0",
+  "description": "Official Node.js SDK for EasyPay",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
     "build": "tsc",
+    "test": "npm run build && node --test tests/",
     "prepublishOnly": "npm run build"
   },
   "dependencies": {},

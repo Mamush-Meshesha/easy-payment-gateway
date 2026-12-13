@@ -3,12 +3,15 @@ package engine
 import (
 	"errors"
 	"fmt"
+	"math"
 	"math/big"
 	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+
+	"payment-gateway/go-money"
 )
 
 // Spread is the platform's margin on one corridor's conversions: SpreadBps of
@@ -99,4 +102,55 @@ func (s *Spread) apply(amount, atBase int64, src, tgt string, base *big.Rat) (in
 		return 0, nil, fmt.Errorf("%w: the margin takes all of it", ErrAmountTooSmall)
 	}
 	return converted, effective, nil
+}
+
+// amountFor returns the least amount, in whole units of src, whose conversion
+// brings target after the margin.
+func (s *Spread) amountFor(target int64, src, tgt string, base *big.Rat) (int64, error) {
+	exp, err := money.Exponent(src)
+	if err != nil {
+		return 0, err
+	}
+	unit := int64(1)
+	for range exp {
+		unit *= 10
+	}
+	enough := func(units int64) (bool, error) {
+		atBase, err := Convert(units*unit, src, tgt, base)
+		if err != nil {
+			return false, err
+		}
+		got, _, err := s.apply(units*unit, atBase, src, tgt, base)
+		if errors.Is(err, ErrAmountTooSmall) {
+			return false, nil
+		}
+		return got >= target, err
+	}
+	// A bigger amount never brings less, so the answer can be searched for.
+	low, high := int64(0), int64(1) // low is not enough
+	for {
+		ok, err := enough(high)
+		if err != nil {
+			return 0, err
+		}
+		if ok {
+			break
+		}
+		if low, high = high, high*2; high > math.MaxInt64/unit/2 {
+			return 0, fmt.Errorf("%w: no amount brings this much", ErrInvalidRate)
+		}
+	}
+	for high-low > 1 {
+		mid := low + (high-low)/2
+		ok, err := enough(mid)
+		if err != nil {
+			return 0, err
+		}
+		if ok {
+			high = mid
+		} else {
+			low = mid
+		}
+	}
+	return high * unit, nil
 }

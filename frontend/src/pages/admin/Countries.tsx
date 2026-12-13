@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import { useSearchParams } from 'react-router-dom';
 import { ANY, DataTable, DateTime, FilterBar, FilterSelect, PageHeader, Panel, StatusBadge } from '@/components/patterns';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -31,13 +32,35 @@ const FX_REGIMES: Option[] = [NOT_REVIEWED, { value: 'FREE', label: 'Free' }, { 
 const LICENCES: Option[] = [NOT_REVIEWED, { value: 'PARTNER', label: 'Licensed partner' }, { value: 'OWN', label: 'Own licence' }, { value: 'SPONSOR_BANK', label: 'Sponsor bank' }];
 const RESIDENCY: Option[] = [NOT_REVIEWED, { value: 'NONE', label: 'No restriction' }, { value: 'REGION', label: 'Within the region' }, { value: 'IN_COUNTRY', label: 'In the country' }];
 
+const WEEK_DAYS: Option[] = [
+  { value: 'MON', label: 'Mon' },
+  { value: 'TUE', label: 'Tue' },
+  { value: 'WED', label: 'Wed' },
+  { value: 'THU', label: 'Thu' },
+  { value: 'FRI', label: 'Fri' },
+  { value: 'SAT', label: 'Sat' },
+  { value: 'SUN', label: 'Sun' },
+];
+
+type Holiday = Country['holidays'][number];
+const holidayText = (list: Holiday[]) => list.map((h) => `${h.date} ${h.name}`).join('\n');
+
+/** One holiday per line: the date, then its name. null: a line is not readable. */
+function parseHolidays(text: string): Holiday[] | null {
+  const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+  const list = lines.map((l) => /^(\d{4}-\d{2}-\d{2})\s+(.+)$/.exec(l));
+  return list.every((m) => m !== null) ? list.map((m) => ({ date: m[1], name: m[2] })) : null;
+}
+
 /** What must be known before a country can go live (routing-service enforces it). */
-function missingForLive(c: Pick<Country, 'fxRegime' | 'licenceRoute' | 'licensee' | 'dataResidency'>): string[] {
+function missingForLive(c: Pick<Country, 'fxRegime' | 'licenceRoute' | 'licensee' | 'dataResidency' | 'holidays'>): string[] {
+  const today = new Date().toISOString().slice(0, 10);
   return [
     c.fxRegime === NOT_REVIEWED.value ? 'FX regime' : null,
     c.licenceRoute === NOT_REVIEWED.value ? 'licence route' : null,
     !c.licensee.trim() ? 'licensee' : null,
     c.dataResidency === NOT_REVIEWED.value ? 'data residency' : null,
+    !c.holidays.some((h) => h.date >= today) ? 'coming holidays' : null,
   ].filter((x): x is string => x !== null);
 }
 
@@ -54,10 +77,12 @@ const FIELDS: { key: keyof Country; label: string; options?: Option[] }[] = [
   { key: 'licenceRoute', label: 'Licence route', options: LICENCES },
   { key: 'licensee', label: 'Licensee' },
   { key: 'dataResidency', label: 'Data residency', options: RESIDENCY },
+  { key: 'businessDays', label: 'Business days' },
+  { key: 'holidays', label: 'Holidays' },
 ];
 
 function show(c: Country, f: (typeof FIELDS)[number]): string {
-  const v = c[f.key];
+  const v = f.key === 'holidays' ? c.holidays.map((h) => `${h.date} ${h.name}`) : c[f.key];
   const text = Array.isArray(v) ? v.join(', ') : String(v ?? '');
   return f.options?.find((o) => o.value === text)?.label ?? (text || 'empty');
 }
@@ -202,16 +227,21 @@ function History({ names }: { names: Country[] | undefined }) {
 
 function CountryDialog({ country, onClose }: { country: Country; onClose: () => void }) {
   const [save, { isLoading }] = useUpdateCountryMutation();
-  const [f, setF] = useState({ ...country, currencies: country.currencies.join(', '), languages: country.languages.join(', ') });
+  const [f, setF] = useState({ ...country, currencies: country.currencies.join(', '), languages: country.languages.join(', '), holidays: holidayText(country.holidays) });
   const [reason, setReason] = useState('');
   const set = (key: keyof typeof f, value: string) => setF((x) => ({ ...x, [key]: value }));
 
-  const missing = f.status === 'LIVE' ? missingForLive(f) : [];
+  const holidays = parseHolidays(f.holidays);
+  const missing = f.status === 'LIVE' ? missingForLive({ ...f, holidays: holidays ?? [] }) : [];
   const problem = !splitCodes(f.currencies).length
     ? 'At least one currency is required'
     : !splitCodes(f.languages).length
       ? 'At least one language is required'
-      : missing.length
+      : !f.businessDays.length
+        ? 'At least one business day is required'
+        : !holidays
+          ? 'Write each holiday on its own line, e.g. 2026-12-25 Christmas Day'
+          : missing.length
         ? `Before going live, fill in: ${missing.join(', ')}`
         : reason.trim().length < MIN_REASON
           ? 'Give a reason'
@@ -233,6 +263,8 @@ function CountryDialog({ country, onClose }: { country: Country; onClose: () => 
         licenceRoute: f.licenceRoute,
         licensee: f.licensee,
         dataResidency: f.dataResidency,
+        businessDays: f.businessDays,
+        holidays: holidays ?? [],
         version: f.version,
         reason: reason.trim(),
       }).unwrap();
@@ -293,6 +325,25 @@ function CountryDialog({ country, onClose }: { country: Country; onClose: () => 
           {select('licenceRoute', 'Licence route', LICENCES)}
           {input('licensee', 'Licensee', 'Who holds the licence')}
           {select('dataResidency', 'Data residency', RESIDENCY)}
+          <fieldset className="grid gap-1.5 sm:col-span-2">
+            <legend className="mb-1.5 text-sm font-medium">Days banks work</legend>
+            <div className="flex flex-wrap gap-x-4 gap-y-2">
+              {WEEK_DAYS.map((d) => (
+                <label key={d.value} className="flex items-center gap-2 text-sm">
+                  <Checkbox
+                    checked={f.businessDays.includes(d.value)}
+                    onCheckedChange={(on) => setF((x) => ({ ...x, businessDays: on ? [...x.businessDays, d.value] : x.businessDays.filter((v) => v !== d.value) }))}
+                  />
+                  {d.label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <div className="grid gap-1.5 sm:col-span-2">
+            <Label htmlFor="co-holidays">Bank holidays, one per line</Label>
+            <Textarea id="co-holidays" value={f.holidays} rows={4} onChange={(e) => set('holidays', e.target.value)} placeholder={'2026-12-25 Christmas Day\n2027-01-01 New Year'} />
+            <p className="text-xs text-muted-foreground">No money is moved between banks on these days. Add the next year's before it starts.</p>
+          </div>
           {note('fxNotes', 'FX notes')}
           {note('repatriationRules', 'Repatriation rules')}
           <div className="grid gap-1.5 sm:col-span-2">

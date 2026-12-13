@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useSession } from '@/hooks/useSession';
+import { saidDone } from '@/lib/approvals';
 import { describeError } from '@/lib/errors';
 import { toMajorUnits, toMinorUnits } from '@/lib/format';
 import type { Tone } from '@/lib/status';
@@ -117,8 +118,7 @@ function LimitDialog({ current, environment, onClose }: { current: FxPosition | 
   const submit = async () => {
     if (!ready) return;
     try {
-      await save({ environment, currency, limit: minor }).unwrap();
-      toast.success(`Limit for ${currency} saved.`);
+      saidDone(await save({ environment, currency, limit: minor }).unwrap(), `Limit for ${currency} saved.`);
       onClose();
     } catch (err) {
       toast.error(describeError(err).message);
@@ -130,7 +130,7 @@ function LimitDialog({ current, environment, onClose }: { current: FxPosition | 
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{current ? `Limit for ${current.currency}` : 'Add a position limit'}</DialogTitle>
-          <DialogDescription>The most the platform may hold too much, or be short, in this currency. It applies to new quotes at once.</DialogDescription>
+          <DialogDescription>The most the platform may hold too much, or be short, in this currency. {environment === 'TEST' ? 'It applies to new quotes at once.' : 'A second administrator has to approve it.'}</DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="grid gap-1.5">
@@ -179,8 +179,7 @@ function TradeDialog({ environment, positions, onClose }: { environment: 'TEST' 
     const key = JSON.stringify(trade);
     if (attempt.current?.key !== key) attempt.current = { key, id: crypto.randomUUID() };
     try {
-      await record({ id: attempt.current.id, ...trade }).unwrap();
-      toast.success('Trade booked.');
+      saidDone(await record({ id: attempt.current.id, ...trade }).unwrap(), 'Trade booked.');
       onClose();
     } catch (err) {
       toast.error(describeError(err).message);
@@ -206,7 +205,7 @@ function TradeDialog({ environment, positions, onClose }: { environment: 'TEST' 
         <DialogHeader>
           <DialogTitle>Record a bank trade</DialogTitle>
           <DialogDescription>
-            Book an exchange that was already made at the bank ({environment === 'TEST' ? 'test' : 'live'} money). It moves no money itself, and it cannot be undone here.
+            Book an exchange that was already made at the bank ({environment === 'TEST' ? 'test' : 'live'} money). It moves no money itself, and it cannot be undone here.{environment === 'LIVE' && ' A second administrator has to approve it.'}
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 sm:grid-cols-2">

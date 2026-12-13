@@ -20,8 +20,10 @@ export function toPayment(p: any) {
     settlementAmount: p.is_cross_border ? num(p.settlement_amount) : null,
     fxRate: p.fx_rate || null,
     feeAmount: num(p.fee_amount),
+    taxAmount: num(p.tax_amount),
     settlementStatus: p.settlement_status || null,
     payerCountry: p.payer_country || null,
+    reconciledAt: p.reconciled_at || null,
   };
 }
 
@@ -36,6 +38,47 @@ export function toLeg(l: any) {
     costCurrency: l.cost_currency || null,
     startedAt: l.started_at,
     completedAt: l.completed_at || null,
+    expectedAt: l.expected_at || null,
+  };
+}
+
+export function toQuote(q: any) {
+  return {
+    id: q.id,
+    status: q.status,
+    payerCountry: q.payer_country || null,
+    payerAmount: num(q.payer_amount),
+    payerCurrency: q.payer_currency,
+    merchantAmount: num(q.merchant_amount),
+    merchantCurrency: q.merchant_currency,
+    feeAmount: num(q.fee_amount),
+    fxRate: q.fx_rate || null,
+    method: q.payment_method,
+    paymentId: q.payment_id || null,
+    checkout: Boolean(q.checkout),
+    createdAt: q.created_at,
+    expiresAt: q.expires_at,
+  };
+}
+
+export function toInvoice(i: any) {
+  const party = (p: any) => ({ name: p?.name || '', country: p?.country || null, taxId: p?.tax_id || null, address: p?.address || null });
+  return {
+    id: i.id,
+    number: i.number,
+    period: i.period,
+    issuedAt: i.issued_at,
+    seller: party(i.seller),
+    buyer: party(i.buyer),
+    lines: (i.lines || []).map((l: any) => ({
+      currency: l.currency,
+      taxCountry: l.tax_country || null,
+      payments: num(l.payments),
+      returned: num(l.returned),
+      volume: num(l.volume),
+      fee: num(l.fee),
+      tax: num(l.tax),
+    })),
   };
 }
 

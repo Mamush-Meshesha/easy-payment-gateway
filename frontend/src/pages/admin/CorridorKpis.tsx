@@ -61,9 +61,19 @@ function GatewayCost({ sample, baseline }: { sample: KpiSample; baseline?: KpiBa
       <span className="text-sm tabular-nums">
         {formatPercent(ppmToRatio(median), 2)} <span className="text-muted-foreground">· p90 {formatPercent(ppmToRatio(p90), 2)}</span>
       </span>
+      {sample.costActual < sample.costKnown && (
+        <span className="text-xs text-muted-foreground">{sample.costActual ? `Expected cost on ${formatNumber(sample.costKnown - sample.costActual)}` : 'Expected costs'}</span>
+      )}
       {baseline && <Delta {...costDelta(median, baseline.totalCostBps)} />}
     </span>
   );
+}
+
+/** " · expected margin 644.00 ETB (1.20%) on 12 of them", before the partners' shares. */
+function marginText({ margin, payments }: KpiSample, currency: string): string {
+  if (!margin) return '';
+  const on = margin.payments < payments ? ` on ${formatNumber(margin.payments)} of them` : '';
+  return ` · expected margin ${toMajorUnits(margin.total, currency)} ${currency} (${formatPercent(ppmToRatio(margin.ppm), 2)})${on}`;
 }
 
 export default function CorridorKpis() {
@@ -226,7 +236,7 @@ export default function CorridorKpis() {
             }
             description={`${formatNumber(sample.payments)} payments collected · ${formatNumber(sample.paidOut)} settled end to end${
               sample.payments > sample.costKnown ? ` · cost measured on ${formatNumber(sample.costKnown)}` : ''
-            }`}
+            }${marginText(sample, corridor.srcCurrency)}`}
             actions={
               <Button variant="outline" size="sm" onClick={() => setEditing({ corridor, baseline: null })}>
                 Add baseline
@@ -253,6 +263,7 @@ export default function CorridorKpis() {
       <p className="text-xs text-muted-foreground">
         Settlement time runs from the start of collection to the payout reaching the merchant. All-in cost is the provider fees and FX spread recorded on a payment&apos;s legs, as a
         share of what the payer paid; costs in the settlement currency are converted at the payment&apos;s locked rate. Median and p90 use the nearest rank.
+        Where a partner has not told its cost, the expected cost from Pricing counts. The expected margin is the fee and FX margin less those costs, without tax and before the partners&apos; shares.
       </p>
 
       {editing && <BaselineDialog corridor={editing.corridor} baseline={editing.baseline} onClose={() => setEditing(null)} />}

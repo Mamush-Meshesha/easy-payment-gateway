@@ -12,13 +12,13 @@ type fakeRepo struct {
 	price *domain.Price
 	err   error
 	got   struct {
-		merchant, currency, method string
-		volume                     int64
+		merchant, corridor, currency, method string
+		volume                               int64
 	}
 }
 
-func (f *fakeRepo) FindPrice(_ context.Context, merchantID, currency, method string, volume int64) (*domain.Price, error) {
-	f.got.merchant, f.got.currency, f.got.method, f.got.volume = merchantID, currency, method, volume
+func (f *fakeRepo) FindPrice(_ context.Context, merchantID, corridorID, currency, method string, volume int64) (*domain.Price, error) {
+	f.got.merchant, f.got.corridor, f.got.currency, f.got.method, f.got.volume = merchantID, corridorID, currency, method, volume
 	return f.price, f.err
 }
 
@@ -38,7 +38,7 @@ func TestCalculateFee_IntegerMath(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			e := NewPricingEngine(&fakeRepo{price: &domain.Price{ID: "p1", RateBps: tc.bps, FixedFee: tc.fixed}})
+			e := NewPricingEngine(&fakeRepo{price: &domain.Price{ID: "p1", RateBps: tc.bps, FixedFee: tc.fixed}}, NewSettings(&memSettings{}))
 			r, err := e.CalculateFee(context.Background(), domain.CalculateFeeRequest{MerchantID: "m", Amount: tc.amount, Currency: "ETB"})
 			if err != nil {
 				t.Fatal(err)
@@ -51,7 +51,7 @@ func TestCalculateFee_IntegerMath(t *testing.T) {
 }
 
 func TestCalculateFee_NoPriceRefuses(t *testing.T) {
-	e := NewPricingEngine(&fakeRepo{})
+	e := NewPricingEngine(&fakeRepo{}, NewSettings(&memSettings{}))
 	_, err := e.CalculateFee(context.Background(), domain.CalculateFeeRequest{MerchantID: "m", Amount: 1000, Currency: "XOF"})
 	if !errors.Is(err, domain.ErrNoPrice) {
 		t.Fatalf("err = %v, want ErrNoPrice (no default fee)", err)
@@ -60,7 +60,7 @@ func TestCalculateFee_NoPriceRefuses(t *testing.T) {
 
 func TestCalculateFee_PassesScopeAndVolume(t *testing.T) {
 	repo := &fakeRepo{price: &domain.Price{ID: "p1", RateBps: 100}}
-	e := NewPricingEngine(repo)
+	e := NewPricingEngine(repo, NewSettings(&memSettings{}))
 	_, err := e.CalculateFee(context.Background(), domain.CalculateFeeRequest{
 		MerchantID: "m1", Amount: 1000, Currency: " kes ", PaymentMethod: "mpesa", RollingVolume: 5_000_000,
 	})
@@ -73,7 +73,7 @@ func TestCalculateFee_PassesScopeAndVolume(t *testing.T) {
 }
 
 func TestCalculateFee_InvalidRequests(t *testing.T) {
-	e := NewPricingEngine(&fakeRepo{price: &domain.Price{}})
+	e := NewPricingEngine(&fakeRepo{price: &domain.Price{}}, NewSettings(&memSettings{}))
 	for _, req := range []domain.CalculateFeeRequest{
 		{Amount: 0, Currency: "ETB"},
 		{Amount: -5, Currency: "ETB"},

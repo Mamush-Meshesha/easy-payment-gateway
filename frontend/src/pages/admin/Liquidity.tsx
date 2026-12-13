@@ -181,6 +181,11 @@ export default function Liquidity() {
             {row.original.sendProblem && row.original.status === 'OPEN' && (
               <span className="max-w-64 text-xs whitespace-normal text-destructive">Cannot be sent: {row.original.sendProblem}</span>
             )}
+            {row.original.settleAt && row.original.status === 'OPEN' && (
+              <span className="max-w-64 text-xs whitespace-normal text-muted-foreground">
+                The bank is closed. Goes out <DateTime value={row.original.settleAt} />
+              </span>
+            )}
             {(row.original.bankStatus || row.original.bankReason) && row.original.status !== 'CONFIRMED' && (
               <span className="max-w-64 text-xs whitespace-normal text-muted-foreground">
                 {row.original.bankStatus ? (BANK_STATUS[row.original.bankStatus] ?? row.original.bankStatus) : 'refused by the first bank'}
@@ -230,6 +235,12 @@ export default function Liquidity() {
             <span>{row.original.account}</span>
           </span>
         ),
+      },
+      {
+        id: 'hours',
+        header: 'Open',
+        enableSorting: false,
+        cell: ({ row }) => <span className="text-sm">{row.original.cutOff ? `${row.original.opensAt} to ${row.original.cutOff}` : 'Always'}</span>,
       },
       {
         id: 'actions',
@@ -446,12 +457,13 @@ function PoolDialog({ pool, environment, onClose }: { pool: LiquidityPool | null
 
 function AccountDialog({ account, environment, onClose }: { account: SettlementAccount | null; environment: 'TEST' | 'LIVE'; onClose: () => void }) {
   const [save, { isLoading }] = useSaveSettlementAccountMutation();
-  const [f, setF] = useState({ country: account?.country ?? '', currency: account?.currency ?? '', name: account?.name ?? '', bic: account?.bic ?? '', account: account?.account ?? '' });
+  const [f, setF] = useState({ country: account?.country ?? '', currency: account?.currency ?? '', name: account?.name ?? '', bic: account?.bic ?? '', account: account?.account ?? '', opensAt: account?.opensAt ?? '', cutOff: account?.cutOff ?? '' });
+  const hours = f.opensAt && f.cutOff ? f.opensAt < f.cutOff : environment === 'TEST' && !f.opensAt && !f.cutOff;
   const set = (k: keyof typeof f, v: string) => setF((x) => ({ ...x, [k]: v }));
-  const ready = /^[A-Z]{2}$/.test(f.country) && !!f.currency && !!f.name.trim() && /^[A-Z0-9]{8}([A-Z0-9]{3})?$/.test(f.bic) && !!f.account.trim();
+  const ready = /^[A-Z]{2}$/.test(f.country) && !!f.currency && !!f.name.trim() && /^[A-Z0-9]{8}([A-Z0-9]{3})?$/.test(f.bic) && !!f.account.trim() && hours;
   const submit = async () => {
     try {
-      await save({ environment, country: f.country, currency: f.currency, name: f.name.trim(), bic: f.bic, account: f.account.trim() }).unwrap();
+      await save({ environment, country: f.country, currency: f.currency, name: f.name.trim(), bic: f.bic, account: f.account.trim(), opensAt: f.opensAt, cutOff: f.cutOff }).unwrap();
       toast.success(`Account in ${f.country} saved.`);
       onClose();
     } catch (err) {
@@ -486,6 +498,18 @@ function AccountDialog({ account, environment, onClose }: { account: SettlementA
             <Label htmlFor="la-account">IBAN or account number</Label>
             <Input id="la-account" value={f.account} maxLength={34} onChange={(e) => set('account', e.target.value)} />
           </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="la-opens">Bank opens</Label>
+            <Input id="la-opens" type="time" value={f.opensAt} onChange={(e) => set('opensAt', e.target.value)} />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="la-cutoff">Cut-off</Label>
+            <Input id="la-cutoff" type="time" value={f.cutOff} onChange={(e) => set('cutOff', e.target.value)} />
+          </div>
+          <p className="text-xs text-muted-foreground sm:col-span-2">
+            In the country's own time. An instruction after the cut-off waits for the next working day.
+            {environment === 'TEST' && ' Leave both empty and the simulated bank never closes.'}
+          </p>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={isLoading}>

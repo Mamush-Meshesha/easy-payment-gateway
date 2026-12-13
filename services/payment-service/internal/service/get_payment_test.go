@@ -60,7 +60,7 @@ func TestGetPaymentForAPIKey(t *testing.T) {
 			if c.key != "" {
 				merchant.key = c.key
 			}
-			orch := NewPaymentOrchestrator(&envRepo{stored: payment}, merchant, &MockCache{}, &MockRiskClient{action: "ALLOW"}, &MockProvider{}, &MockLedger{}, &MockPricing{})
+			orch := NewPaymentOrchestrator(&envRepo{stored: payment}, merchant, &MockCache{}, &MockRiskClient{action: "ALLOW"}, &MockProvider{}, &MockLedger{}, &MockPricing{}, cleared())
 
 			got, err := orch.GetPaymentForAPIKey(context.Background(), c.key, c.paymentID)
 			if c.want != nil {

@@ -77,6 +77,33 @@ func (s *RoutingGrpcServer) ResolveCorridor(ctx context.Context, req *pb.Resolve
 	return out, nil
 }
 
+func (s *RoutingGrpcServer) ListPayerOptions(ctx context.Context, req *pb.ListPayerOptionsRequest) (*pb.ListPayerOptionsResponse, error) {
+	st, err := s.store()
+	if err != nil {
+		return nil, err
+	}
+	merchantID, err := uuid.Parse(req.MerchantId)
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, "merchant_id must be a UUID")
+	}
+	list, err := st.PayerOptions(merchantID, req.HomeCountry, req.Currency, req.Environment, req.KycTier)
+	if err != nil {
+		return nil, corridorStatus(err)
+	}
+	out := &pb.ListPayerOptionsResponse{}
+	for _, o := range list {
+		row := &pb.PayerOption{Country: o.Country.ISO2, CountryName: o.Country.Name, Currency: o.Currency, Languages: o.Country.Languages}
+		if o.CorridorID != uuid.Nil {
+			row.CorridorId = o.CorridorID.String()
+		}
+		for _, m := range o.Methods {
+			row.Methods = append(row.Methods, &pb.PayerMethod{Code: m.Code, Name: m.Name, Type: m.Type, Rails: m.Rails})
+		}
+		out.Options = append(out.Options, row)
+	}
+	return out, nil
+}
+
 func (s *RoutingGrpcServer) UpsertCorridor(ctx context.Context, req *pb.Corridor) (*pb.Corridor, error) {
 	st, err := s.store()
 	if err != nil {

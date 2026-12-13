@@ -195,3 +195,27 @@
     cursor: pointer;
   }
 }
+
+/* Printing an invoice prints only the invoice. */
+@media print {
+  body:has(.print-area) * {
+    visibility: hidden;
+  }
+  .print-area,
+  .print-area * {
+    visibility: visible !important;
+  }
+  .print-area {
+    position: absolute !important;
+    inset: 0 auto auto 0 !important;
+    max-width: none !important;
+    max-height: none !important;
+    transform: none !important;
+    translate: none !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+  .print-area button {
+    display: none !important;
+  }
+}

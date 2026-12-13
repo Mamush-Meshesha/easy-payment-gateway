@@ -47,13 +47,23 @@ func TestSettlement_FourLegsToPaidOut(t *testing.T) {
 	if due, _ := repo.ListPayoutsDue(ctx, p.Environment, uuid.Nil, 10); len(due) != 0 {
 		t.Fatal("paid out before the money is there")
 	}
+	next := time.Date(2026, 12, 14, 5, 0, 0, 0, time.UTC)
+	if err := repo.ExpectSettlement(ctx, p.ID, next); err != nil {
+		t.Fatal(err)
+	}
 	a.settle(t)
 	a.settle(t)
+	if err := repo.ExpectSettlement(ctx, p.ID, next.Add(time.Hour)); err != nil {
+		t.Fatalf("harmless once it is settled: %v", err)
+	}
 	if err := repo.CompleteSettlement(ctx, p.ID, "telebirr", "pool-1"); err != nil {
 		t.Fatalf("repeating is harmless: %v", err)
 	}
 	p, legs := a.only(t)
 	s := legs[domain.LegSettlement]
+	if s.ExpectedAt == nil || !s.ExpectedAt.Equal(next) {
+		t.Fatalf("next settlement %v", s.ExpectedAt)
+	}
 	if p.SettlementStatus != domain.SettlementSettled || s.Status != domain.LegCompleted || s.CompletedAt == nil || s.Amount != 95000 || s.Currency != "ETB" || s.ProviderCode != "telebirr" {
 		t.Fatalf("payment %s, leg %+v", p.SettlementStatus, s)
 	}
@@ -139,7 +149,11 @@ func newXBReturn(t *testing.T) *xbReturn {
 	a.create(t, "k1", nil)
 	a.settle(t)
 	p, _ := a.only(t)
-	return &xbReturn{xbApp: a, repo: repository.NewSettlementRepository(a.db), id: p.ID}
+	return newSettled(a, p.ID)
+}
+
+func newSettled(a *xbApp, id uuid.UUID) *xbReturn {
+	return &xbReturn{xbApp: a, repo: repository.NewSettlementRepository(a.db), id: id}
 }
 
 func (x *xbReturn) payout(t *testing.T, attempt int32, status string) error {
@@ -275,6 +289,30 @@ func TestReturn_RefusedRefundIsRetriedThenLeftToAPerson(t *testing.T) {
 	}
 	if p, legs := x.only(t); p.SettlementStatus != domain.SettlementReturnFailed || p.RefundedAmount != 0 || legs[domain.LegReturn].Status != domain.LegFailed {
 		t.Fatalf("%s %+v", p.SettlementStatus, legs[domain.LegReturn])
+	}
+
+	// A person asks the provider once more; refused again, it waits for a person again.
+	if _, err := x.orch.ResolveReturn(context.Background(), x.id, "LIVE-other", ""); err == nil {
+		t.Error("another environment must not be reached")
+	}
+	p, _ := x.only(t)
+	if _, err := x.orch.ResolveReturn(context.Background(), x.id, p.Environment, ""); err != nil {
+		t.Fatal(err)
+	}
+	x.run()
+	if p, _ := x.only(t); x.prov.refunds != 3 || p.SettlementStatus != domain.SettlementReturnFailed {
+		t.Fatalf("%d refunds, %s", x.prov.refunds, p.SettlementStatus)
+	}
+	// Paid back at a bank: closed with its reference, once.
+	if _, err := x.orch.ResolveReturn(context.Background(), x.id, p.Environment, "BANK-77"); err != nil {
+		t.Fatal(err)
+	}
+	p, legs := x.only(t)
+	if r := legs[domain.LegReturn]; p.SettlementStatus != domain.SettlementReturned || p.RefundedAmount != p.Amount || r.Status != domain.LegCompleted || r.ExternalRef != "BANK-77" || r.ProviderCode != "BANK" {
+		t.Fatalf("%s %+v", p.SettlementStatus, r)
+	}
+	if _, err := x.orch.ResolveReturn(context.Background(), x.id, p.Environment, "BANK-78"); !errors.Is(err, domain.ErrInvalidState) || x.prov.refunds != 3 || x.events(t, domain.EventReturned) != 1 {
+		t.Errorf("%v", err)
 	}
 }
 

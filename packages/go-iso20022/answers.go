@@ -154,6 +154,7 @@ type Entry struct {
 	BookedOn   time.Time
 	EndToEndID string // of the transfer, if the bank passes it on
 	Reference  string // the bank's own
+	Text       string
 }
 
 type entryXML struct {
@@ -168,6 +169,7 @@ type entryXML struct {
 	Date      string `xml:"BookgDt>Dt"`
 	DateTime  string `xml:"BookgDt>DtTm"`
 	Reference string `xml:"AcctSvcrRef"`
+	Text      string `xml:"AddtlNtryInf"`
 	Details   []struct {
 		EndToEndID string `xml:"Refs>EndToEndId"`
 		Reference  string `xml:"Refs>AcctSvcrRef"`
@@ -177,14 +179,126 @@ type entryXML struct {
 }
 
 type accountXML struct {
-	IBAN    string     `xml:"Acct>Id>IBAN"`
-	Other   string     `xml:"Acct>Id>Othr>Id"`
-	Entries []entryXML `xml:"Ntry"`
+	IBAN     string     `xml:"Acct>Id>IBAN"`
+	Other    string     `xml:"Acct>Id>Othr>Id"`
+	Entries  []entryXML `xml:"Ntry"`
+	From     string     `xml:"FrToDt>FrDtTm"`
+	To       string     `xml:"FrToDt>ToDtTm"`
+	Balances []struct {
+		Type     string `xml:"Tp>CdOrPrtry>Cd"`
+		Amount   amount `xml:"Amt"`
+		Side     string `xml:"CdtDbtInd"`
+		Date     string `xml:"Dt>Dt"`
+		DateTime string `xml:"Dt>DtTm"`
+	} `xml:"Bal"`
+}
+
+// moment reads a date or a date and time; without a zone it is UTC.
+func moment(values ...string) time.Time {
+	for _, v := range values {
+		for _, layout := range []string{time.RFC3339Nano, "2006-01-02T15:04:05.999999999", time.DateOnly} {
+			if t, err := time.Parse(layout, strings.TrimSpace(v)); err == nil {
+				return t
+			}
+		}
+	}
+	return time.Time{}
+}
+
+// AccountStatement is a camt.053 with its balances, or a camt.054 without.
+type AccountStatement struct {
+	Account          string
+	Currency         string
+	From, To         time.Time // To is not included; zero when not given
+	Opening, Closing *int64    // minor units
+	Entries          []Entry
+}
+
+// ParseStatement reads the statement of one account, in one or more parts.
+func ParseStatement(data []byte) (*AccountStatement, error) {
+	parts, err := accounts(data)
+	if err != nil {
+		return nil, err
+	}
+	if len(parts) == 0 {
+		return nil, fmt.Errorf("%w: there is no statement in it", ErrInvalid)
+	}
+	out := &AccountStatement{Account: parts[0].IBAN + parts[0].Other}
+	for _, acc := range parts {
+		if acc.IBAN+acc.Other != out.Account {
+			return nil, fmt.Errorf("%w: statements of several accounts", ErrInvalid)
+		}
+		for _, b := range acc.Balances {
+			first := b.Type == "OPBD" || b.Type == "PRCD"
+			if !first && b.Type != "CLBD" {
+				continue
+			}
+			n, err := money.ParseMajor(strings.TrimSpace(b.Amount.Value), b.Amount.Currency)
+			if err != nil || (out.Currency != "" && out.Currency != b.Amount.Currency) {
+				return nil, fmt.Errorf("%w: balance %q %s", ErrInvalid, b.Amount.Value, b.Amount.Currency)
+			}
+			if b.Side == "DBIT" {
+				n = -n
+			}
+			out.Currency = b.Amount.Currency
+			day := moment(b.Date, b.DateTime)
+			if first && out.Opening == nil {
+				out.Opening = &n
+			}
+			if b.Type == "CLBD" {
+				out.Closing = &n
+				if !day.IsZero() {
+					out.To = day.Truncate(24*time.Hour).AddDate(0, 0, 1)
+				}
+			}
+		}
+		if from := moment(acc.From); !from.IsZero() && (out.From.IsZero() || from.Before(out.From)) {
+			out.From = from
+		}
+		if to := moment(acc.To); !to.IsZero() {
+			// "Until 23:59:59" means the whole day.
+			if day := to.Truncate(24 * time.Hour); !to.Equal(day) && to.Add(time.Minute).After(day.AddDate(0, 0, 1)) {
+				to = day.AddDate(0, 0, 1)
+			}
+			if to.After(out.To) || moment(acc.From).IsZero() {
+				out.To = to
+			}
+		}
+		for _, e := range acc.Entries {
+			list, err := e.entries(out.Account)
+			if err != nil {
+				return nil, err
+			}
+			out.Entries = append(out.Entries, list...)
+		}
+	}
+	if out.From.IsZero() || !out.From.Before(out.To) {
+		out.From, out.To = time.Time{}, time.Time{} // the caller takes the entries' days
+	}
+	return out, nil
 }
 
 // ParseEntries reads the bookings of a camt.053 or camt.054. An entry that
 // stands for several transfers gives one Entry for each.
 func ParseEntries(data []byte) ([]Entry, error) {
+	parts, err := accounts(data)
+	if err != nil {
+		return nil, err
+	}
+	var out []Entry
+	for _, acc := range parts {
+		for _, e := range acc.Entries {
+			list, err := e.entries(acc.IBAN + acc.Other)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, list...)
+		}
+	}
+	return out, nil
+}
+
+func accounts(data []byte) ([]accountXML, error) {
 	var doc struct {
 		Statements    []accountXML `xml:"BkToCstmrStmt>Stmt"`
 		Notifications []accountXML `xml:"BkToCstmrDbtCdtNtfctn>Ntfctn"`
@@ -199,17 +313,7 @@ func ParseEntries(data []byte) ([]Entry, error) {
 	if err := read(data, kind, &doc); err != nil {
 		return nil, err
 	}
-	var out []Entry
-	for _, acc := range append(doc.Statements, doc.Notifications...) {
-		for _, e := range acc.Entries {
-			list, err := e.entries(acc.IBAN + acc.Other)
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, list...)
-		}
-	}
-	return out, nil
+	return append(doc.Statements, doc.Notifications...), nil
 }
 
 func (e entryXML) entries(acc string) ([]Entry, error) {
@@ -223,7 +327,7 @@ func (e entryXML) entries(acc string) ([]Entry, error) {
 		}
 	}
 	status := strings.TrimSpace(e.Status.Text) + e.Status.Code
-	base := Entry{Account: acc, Booked: status == "BOOK", BookedOn: on, Reference: e.Reference}
+	base := Entry{Account: acc, Booked: status == "BOOK", BookedOn: on, Reference: e.Reference, Text: e.Text}
 	fill := func(x Entry, a amount, side string) (Entry, error) {
 		minor, err := money.ParseMajor(strings.TrimSpace(a.Value), a.Currency)
 		if err != nil || minor < 0 {

@@ -12,6 +12,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	grpcauth "payment-gateway/go-grpc-auth"
+	rpb "payment-gateway/reconciliation-service/proto"
 	"payment-gateway/settlement-service/internal/domain"
 	pb "payment-gateway/settlement-service/proto"
 )
@@ -85,6 +86,7 @@ func StartGrpcServer(repo domain.PayoutRepository, port string) {
 	}
 
 	pb.RegisterSettlementReadServiceServer(s, NewSettlementReadGrpcServer(repo))
+	rpb.RegisterMovementSourceServer(s, &MovementGrpcServer{repo: repo})
 	reflection.Register(s)
 
 	log.Printf("Settlement Read gRPC server listening at %v", lis.Addr())

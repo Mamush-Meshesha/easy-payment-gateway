@@ -1,9 +1,11 @@
 package grpcserver
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"errors"
+	"log"
 	grpcauth "payment-gateway/go-grpc-auth"
 	"payment-gateway/payment-service/internal/domain"
 	pb "payment-gateway/payment-service/proto"
@@ -24,15 +26,92 @@ const (
 	maxStatsRange = 366 * 24 * time.Hour
 	// maxCorridorPayments bounds one KPI read; more means narrow the range.
 	maxCorridorPayments = 10_000
+	maxInvoices         = 120 // ten years of months
 )
 
 type PaymentReadGrpcServer struct {
 	pb.UnimplementedPaymentReadServiceServer
-	repo domain.PaymentRepository
+	repo     domain.PaymentRepository
+	invoices domain.InvoiceRepository
+	quotes   domain.QuoteRepository
+	payers   payerCountries
 }
 
-func NewPaymentReadGrpcServer(repo domain.PaymentRepository) *PaymentReadGrpcServer {
-	return &PaymentReadGrpcServer{repo: repo}
+// payerCountries is the part of the orchestrator that knows where payers can pay from.
+type payerCountries interface {
+	PayerCountries(ctx context.Context, merchantID uuid.UUID, environment string) (string, []domain.PayerOption, error)
+}
+
+func NewPaymentReadGrpcServer(repo domain.PaymentRepository, invoices domain.InvoiceRepository, quotes domain.QuoteRepository, payers payerCountries) *PaymentReadGrpcServer {
+	return &PaymentReadGrpcServer{repo: repo, invoices: invoices, quotes: quotes, payers: payers}
+}
+
+// merchantScope checks that the caller may read the merchant and says in which
+// environment; without one, TEST and LIVE would mix.
+func merchantScope(ctx context.Context, id string) (uuid.UUID, string, error) {
+	if err := grpcauth.RequireMerchant(ctx, id); err != nil {
+		return uuid.Nil, "", status.Error(codes.PermissionDenied, "unauthorized access to merchant data")
+	}
+	merchantID, err := uuid.Parse(id)
+	if err != nil {
+		return uuid.Nil, "", status.Error(codes.InvalidArgument, "invalid merchant id")
+	}
+	reqCtx, _ := grpcauth.GetRequestContext(ctx)
+	if reqCtx == nil || (reqCtx.Environment != "TEST" && reqCtx.Environment != "LIVE") {
+		return uuid.Nil, "", status.Error(codes.InvalidArgument, "environment must be TEST or LIVE")
+	}
+	return merchantID, reqCtx.Environment, nil
+}
+
+func (s *PaymentReadGrpcServer) ListQuotes(ctx context.Context, req *pb.ListQuotesRequest) (*pb.ListQuotesResponse, error) {
+	merchantID, env, err := merchantScope(ctx, req.MerchantId)
+	if err != nil {
+		return nil, err
+	}
+	limit := int(req.Limit)
+	if limit <= 0 || limit > maxPageSize {
+		limit = defaultPageSize
+	}
+	list, total, err := s.quotes.ListQuotes(ctx, merchantID, env, limit, max(int(req.Offset), 0))
+	if err != nil {
+		return nil, status.Error(codes.Internal, "failed to list quotes")
+	}
+	res := &pb.ListQuotesResponse{Total: int32(total)}
+	now := time.Now()
+	for _, q := range list {
+		sum := &pb.QuoteSummary{
+			Id: q.ID.String(), Status: q.Status(now), PayerCountry: q.PayerCountry, PayerAmount: q.PayerAmount, PayerCurrency: q.PayerCurrency,
+			MerchantAmount: q.MerchantAmount, MerchantCurrency: q.MerchantCurrency, FeeAmount: q.FeeAmount, FxRate: q.FxRate,
+			PaymentMethod: q.PaymentMethod, CreatedAt: q.CreatedAt.UTC().Format(time.RFC3339), ExpiresAt: q.ExpiresAt.UTC().Format(time.RFC3339),
+			Checkout: q.CheckoutSessionID != nil,
+		}
+		if q.PaymentID != nil {
+			sum.PaymentId = q.PaymentID.String()
+		}
+		res.Quotes = append(res.Quotes, sum)
+	}
+	return res, nil
+}
+
+func (s *PaymentReadGrpcServer) ListPayerCountries(ctx context.Context, req *pb.ListPayerCountriesRequest) (*pb.ListPayerCountriesResponse, error) {
+	merchantID, env, err := merchantScope(ctx, req.MerchantId)
+	if err != nil {
+		return nil, err
+	}
+	currency, options, err := s.payers.PayerCountries(ctx, merchantID, env)
+	if err != nil {
+		log.Printf("[PAYER COUNTRIES] merchant %s: %v", merchantID, err)
+		return nil, status.Error(codes.Unavailable, "the countries cannot be read now")
+	}
+	res := &pb.ListPayerCountriesResponse{Currency: currency}
+	for _, o := range options {
+		c := &pb.PayerCountry{Country: o.Country, Name: o.Name, Currency: o.Currency, CrossBorder: o.Corridor != ""}
+		for _, m := range o.Methods {
+			c.Methods = append(c.Methods, cmp.Or(m.Name, m.Code))
+		}
+		res.Countries = append(res.Countries, c)
+	}
+	return res, nil
 }
 
 func (s *PaymentReadGrpcServer) GetPayment(ctx context.Context, req *pb.GetPaymentRequest) (*pb.GetPaymentResponse, error) {
@@ -76,15 +155,23 @@ func (s *PaymentReadGrpcServer) GetPayment(ctx context.Context, req *pb.GetPayme
 	if err != nil {
 		return nil, status.Error(codes.Internal, "internal server error")
 	}
+	superAdmin := reqCtx != nil && slices.Contains(reqCtx.Roles, "SUPER_ADMIN")
 	pbLegs := make([]*pb.PaymentLegSummary, 0, len(legs))
 	for _, l := range legs {
 		leg := &pb.PaymentLegSummary{
 			Leg: l.Leg, Status: l.Status, ProviderCode: l.ProviderCode,
-			Amount: l.Amount, Currency: l.Currency, CostAmount: l.CostAmount, CostCurrency: l.CostCurrency,
-			StartedAt: l.StartedAt.Format(time.RFC3339),
+			Amount: l.Amount, Currency: l.Currency, StartedAt: l.StartedAt.Format(time.RFC3339),
+		}
+		// What partners charge the platform is not for merchants; the FX spread,
+		// which they pay, is.
+		if superAdmin || l.Leg == domain.LegFX {
+			leg.CostAmount, leg.CostCurrency = l.CostAmount, l.CostCurrency
 		}
 		if l.CompletedAt != nil {
 			leg.CompletedAt = l.CompletedAt.Format(time.RFC3339)
+		}
+		if l.ExpectedAt != nil {
+			leg.ExpectedAt = l.ExpectedAt.UTC().Format(time.RFC3339)
 		}
 		pbLegs = append(pbLegs, leg)
 	}
@@ -124,6 +211,7 @@ func (s *PaymentReadGrpcServer) GetPayments(ctx context.Context, req *pb.GetPaym
 		q.Currency = strings.ToUpper(strings.TrimSpace(f.Currency))
 		q.PaymentMethod = strings.ToUpper(strings.TrimSpace(f.PaymentMethod))
 		q.Reference = strings.TrimSpace(f.Reference)
+		q.SettlementStatus = strings.ToUpper(strings.TrimSpace(f.SettlementStatus))
 		if q.CreatedFrom, err = parseTime(f.FromCreatedAt); err != nil {
 			return nil, status.Error(codes.InvalidArgument, "from_created_at must be RFC 3339")
 		}
@@ -276,13 +364,55 @@ func (s *PaymentReadGrpcServer) GetCorridorPayments(ctx context.Context, req *pb
 	}
 	res := &pb.GetCorridorPaymentsResponse{Truncated: truncated}
 	for _, p := range list {
-		res.Payments = append(res.Payments, &pb.CorridorPayment{
+		m := &pb.CorridorPayment{
 			PaymentId: p.PaymentID, CorridorId: p.CorridorID, Amount: p.Amount, Currency: p.Currency,
 			CostKnown: p.CostKnown, CostPpm: p.CostPPM, PaidOut: p.PaidOut, SettlementSeconds: p.SettlementSeconds,
-			CreatedAt: p.CreatedAt.UTC().Format(time.RFC3339),
-		})
+			CreatedAt: p.CreatedAt.UTC().Format(time.RFC3339), CostBasis: p.CostBasis,
+		}
+		if p.Margin != nil {
+			m.MarginKnown, m.Margin = true, *p.Margin
+		}
+		res.Payments = append(res.Payments, m)
 	}
 	return res, nil
+}
+
+// ListInvoices returns the merchant's monthly invoices, newest first.
+func (s *PaymentReadGrpcServer) ListInvoices(ctx context.Context, req *pb.ListInvoicesRequest) (*pb.ListInvoicesResponse, error) {
+	if err := grpcauth.RequireMerchant(ctx, req.MerchantId); err != nil {
+		return nil, status.Error(codes.PermissionDenied, "unauthorized access to merchant data")
+	}
+	merchantID, err := uuid.Parse(req.MerchantId)
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, "invalid merchant id")
+	}
+	reqCtx, _ := grpcauth.GetRequestContext(ctx)
+	if reqCtx == nil || (reqCtx.Environment != "TEST" && reqCtx.Environment != "LIVE") {
+		return nil, status.Error(codes.InvalidArgument, "environment must be TEST or LIVE")
+	}
+	list, err := s.invoices.ListInvoices(ctx, merchantID, reqCtx.Environment, maxInvoices)
+	if err != nil {
+		return nil, status.Error(codes.Internal, "failed to list invoices")
+	}
+	res := &pb.ListInvoicesResponse{}
+	for _, i := range list {
+		inv := &pb.Invoice{
+			Id: i.ID.String(), Number: i.Number(), Period: i.Period, IssuedAt: i.IssuedAt.UTC().Format(time.RFC3339),
+			Seller: toParty(i.Seller), Buyer: toParty(i.Buyer),
+		}
+		for _, l := range i.Lines {
+			inv.Lines = append(inv.Lines, &pb.InvoiceLine{
+				Currency: l.Currency, TaxCountry: l.TaxCountry, Payments: l.Payments, Returned: l.Returned,
+				Volume: l.Volume, Fee: l.Fee, Tax: l.Tax,
+			})
+		}
+		res.Invoices = append(res.Invoices, inv)
+	}
+	return res, nil
+}
+
+func toParty(p domain.InvoiceParty) *pb.InvoiceParty {
+	return &pb.InvoiceParty{Name: p.Name, Country: p.Country, TaxId: p.TaxID, Address: p.Address}
 }
 
 // GetPaymentStats returns the totals for the dashboard home, in the caller's environment.
@@ -345,7 +475,12 @@ func (s *PaymentReadGrpcServer) GetPaymentStats(ctx context.Context, req *pb.Get
 }
 
 func toSummary(p *domain.Payment) *pb.PaymentSummary {
+	reconciled := ""
+	if p.ReconciledAt != nil {
+		reconciled = p.ReconciledAt.UTC().Format(time.RFC3339)
+	}
 	return &pb.PaymentSummary{
+		ReconciledAt:       reconciled,
 		PaymentId:          p.ID.String(),
 		Status:             string(p.Status),
 		Amount:             p.Amount,
@@ -361,6 +496,7 @@ func toSummary(p *domain.Payment) *pb.PaymentSummary {
 		SettlementAmount:   p.SettlementAmount,
 		FxRate:             p.FxRate,
 		FeeAmount:          p.FeeAmount,
+		TaxAmount:          p.TaxAmount,
 		SettlementStatus:   p.SettlementStatus,
 		PayerCountry:       p.PayerCountry,
 	}

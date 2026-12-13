@@ -10,6 +10,20 @@ service PaymentWriteService {
   rpc RefundPayment (RefundPaymentRequest) returns (RefundPaymentResponse);
   // What a refund would cost the merchant now; nothing moves. Same scope as RefundPayment.
   rpc QuoteRefund (QuoteRefundRequest) returns (QuoteRefundResponse);
+  // Goes on with a return to the payer that every refund was refused for. Super
+  // admins only; the environment comes from the RequestContext.
+  // FAILED_PRECONDITION: the payment has no failed return.
+  rpc ResolveReturn (ResolveReturnRequest) returns (ResolveReturnResponse);
+}
+
+message ResolveReturnRequest {
+  string payment_id = 1;
+  string action = 2;           // RETRY: ask the provider once more; PAID: it was paid back at a bank
+  string bank_reference = 3;   // required for PAID
+}
+
+message ResolveReturnResponse {
+  string settlement_status = 1;
 }
 
 message RefundPaymentRequest {

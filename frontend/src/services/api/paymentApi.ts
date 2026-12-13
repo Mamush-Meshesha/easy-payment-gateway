@@ -17,8 +17,12 @@ export interface Payment {
   settlementAmount: number | null;
   fxRate: string | null;
   feeAmount: number;
+  /** The part of feeAmount that is tax. */
+  taxAmount: number;
   settlementStatus: string | null;
   payerCountry: string | null;
+  /** When every part of the journey was found on the partners' statements. */
+  reconciledAt: string | null;
 }
 
 export interface PaymentLeg {
@@ -31,6 +35,8 @@ export interface PaymentLeg {
   costCurrency: string | null;
   startedAt: string;
   completedAt: string | null;
+  /** A settlement that missed the banks' cut-off: when it can next go on. */
+  expectedAt?: string | null;
 }
 
 export interface PaymentHistoryEntry {
@@ -50,6 +56,8 @@ export interface PaymentFilters {
   currency?: string;
   method?: string;
   reference?: string;
+  /** Settlement status; RETURN = any that goes or went back to the payer. */
+  settlement?: string;
   from?: string; // RFC 3339
   to?: string; // RFC 3339, exclusive
 }
@@ -95,6 +103,32 @@ export interface RefundQuote {
   covered: boolean;
 }
 
+/** A price given to a payer. */
+export interface Quote {
+  id: string;
+  status: 'OPEN' | 'USED' | 'EXPIRED';
+  payerCountry: string | null;
+  payerAmount: number;
+  payerCurrency: string;
+  /** After our fee. */
+  merchantAmount: number;
+  merchantCurrency: string;
+  feeAmount: number;
+  fxRate: string | null;
+  method: string;
+  paymentId: string | null;
+  /** Made on a checkout page, not by the API. */
+  checkout: boolean;
+  createdAt: string;
+  expiresAt: string;
+}
+
+export interface PayerCountries {
+  /** What the merchant is paid in. */
+  currency: string;
+  countries: { country: string; name: string; currency: string; crossBorder: boolean; methods: string[] }[];
+}
+
 export const paymentApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
     getPayments: builder.query<PaymentPage, PaymentFilters & { cursor?: string; limit?: number }>({
@@ -107,6 +141,14 @@ export const paymentApi = baseApi.injectEndpoints({
     }),
     getPaymentStats: builder.query<PaymentStats, { from: string; to: string }>({
       query: (params) => ({ url: '/dashboard/payments/stats', params }),
+      providesTags: ['Payment'],
+    }),
+    getQuotes: builder.query<PaginatedResponse<Quote>, { page: number; limit: number }>({
+      query: (params) => ({ url: '/dashboard/quotes', params }),
+      providesTags: ['Payment'],
+    }),
+    getPayerCountries: builder.query<PayerCountries, void>({
+      query: () => '/dashboard/payer-countries',
       providesTags: ['Payment'],
     }),
     getRefundQuote: builder.query<RefundQuote, { paymentId: string; amount: number }>({
@@ -125,4 +167,4 @@ export const paymentApi = baseApi.injectEndpoints({
   }),
 });
 
-export const { useGetPaymentsQuery, useGetPaymentQuery, useGetPaymentStatsQuery, useRefundPaymentMutation, useGetRefundQuoteQuery } = paymentApi;
+export const { useGetQuotesQuery, useGetPayerCountriesQuery, useGetPaymentsQuery, useGetPaymentQuery, useGetPaymentStatsQuery, useRefundPaymentMutation, useGetRefundQuoteQuery } = paymentApi;

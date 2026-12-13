@@ -1,4 +1,4 @@
-.PHONY: infra infra-down infra-logs proto dev dev-ts dev-go test db db-studio
+.PHONY: monitoring test-alerts infra infra-down infra-logs proto dev dev-ts dev-go test db db-studio
 
 ifneq (,$(wildcard ./.env.local))
     include .env.local
@@ -18,6 +18,12 @@ infra-down:
 
 infra-logs:
 	docker compose -f docker-compose.infra.yml logs -f
+
+monitoring: ## metrics, alerts and the dashboard (docs/operations/slo.md)
+	docker compose -f docker-compose.monitoring.yml up -d
+
+test-alerts:
+	docker run --rm --network none -v $(CURDIR)/infra/prometheus:/w:ro -w /w --entrypoint promtool prom/prometheus:v3.16.0 test rules alerts.test.yml
 
 db:
 	@echo "Connecting to PostgreSQL database..."
@@ -61,7 +67,7 @@ dev-go:
 	cd services/provider-service && PORT=8087 SERVICE_PORT=8087 GRPC_PORT=50055 MTLS_SERVER_CERT=../../infra/certs/provider-service.crt MTLS_SERVER_KEY=../../infra/certs/provider-service.key go run cmd/server/main.go & \
 	cd services/risk-service && PORT=8086 SERVICE_PORT=8086 GRPC_PORT=50054 MTLS_SERVER_CERT=../../infra/certs/risk-service.crt MTLS_SERVER_KEY=../../infra/certs/risk-service.key go run cmd/server/main.go & \
 	cd services/transaction-service && PORT=8088 SERVICE_PORT=8088 GRPC_PORT=50061 MTLS_SERVER_CERT=../../infra/certs/transaction-service.crt MTLS_SERVER_KEY=../../infra/certs/transaction-service.key go run cmd/server/main.go & \
-	cd services/reconciliation-service && PORT=3015 SERVICE_PORT=3015 GRPC_PORT=50057 MTLS_SERVER_CERT=../../infra/certs/reconciliation-service.crt MTLS_SERVER_KEY=../../infra/certs/reconciliation-service.key go run cmd/server/main.go & \
+	cd services/reconciliation-service && SERVICE_PORT=50071 MTLS_SERVER_CERT=../../infra/certs/reconciliation-service.crt MTLS_SERVER_KEY=../../infra/certs/reconciliation-service.key go run cmd/server/main.go & \
 	cd services/settlement-service && PORT=3010 SERVICE_PORT=3010 GRPC_PORT=50060 MTLS_SERVER_CERT=../../infra/certs/settlement-service.crt MTLS_SERVER_KEY=../../infra/certs/settlement-service.key go run cmd/server/main.go & \
 	cd services/webhook-service && PORT=3014 SERVICE_PORT=3014 GRPC_PORT=50056 MTLS_SERVER_CERT=../../infra/certs/webhook-service.crt MTLS_SERVER_KEY=../../infra/certs/webhook-service.key go run cmd/server/main.go & \
 	cd services/billing-service && PORT=3016 SERVICE_PORT=3016 GRPC_PORT=50062 MTLS_SERVER_CERT=../../infra/certs/billing-service.crt MTLS_SERVER_KEY=../../infra/certs/billing-service.key go run cmd/server/main.go & \

@@ -143,6 +143,10 @@ message LockExchangeRateRequest {
   string corridor_id = 4;     // whose spread applies; in its direction, or back for a refund
   repeated OfficialRate official_rates = 6; // currency and source of each rate the quote must carry; refused when one is missing
   string environment = 5;     // TEST or LIVE: whose currency positions count; anything but TEST is LIVE
+  // Instead of amount: what the conversion must bring, in minor units of
+  // target_currency. The amount is then the least that does, in whole units of
+  // source_currency, because some wallets take no cents.
+  int64 target_amount = 7;
 }
 
 // The rate an official source gives for the conversion. It is shown next to the
@@ -162,6 +166,7 @@ message LockExchangeRateResponse {
   int64 spread_cost = 6;      // platform FX margin on this amount, in target minor units
   string pivot = 7;           // set when no source gives the pair: the currency it was priced through
   repeated OfficialRate official_rates = 8;
+  int64 amount = 9;           // what is converted, in source minor units
 }
 
 message ConsumeExchangeRateLockRequest {
