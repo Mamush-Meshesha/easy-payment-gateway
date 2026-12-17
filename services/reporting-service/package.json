@@ -4,7 +4,7 @@
   "main": "dist/app.js",
   "scripts": {
     "build": "tsc",
-    "start": "export DATABASE_URL=\"${DATABASE_URL}&schema=reporting\" && npx prisma db push --skip-generate && node dist/app.js",
+    "start": "case \"$DATABASE_URL\" in *schema=*) ;; *\\?*) export DATABASE_URL=\"${DATABASE_URL}&schema=reporting\" ;; *) export DATABASE_URL=\"${DATABASE_URL}?schema=reporting\" ;; esac && node dist/app.js",
     "dev": "nodemon --exec ts-node src/app.ts",
     "test": "jest --forceExit --detectOpenHandles",
     "prisma:generate": "prisma generate",

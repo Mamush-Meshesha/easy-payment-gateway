@@ -80,10 +80,15 @@ func (m *MockPaymentRepo) CountRefunds(ctx context.Context, merchantID uuid.UUID
 
 type MockMerchantClient struct {
 	status string
+	env    string
 }
 
 func (m *MockMerchantClient) ValidateApiKey(ctx context.Context, apiKey string) (bool, uuid.UUID, string, error) {
-	return true, uuid.New(), "sandbox", nil
+	env := m.env
+	if env == "" {
+		env = "sandbox"
+	}
+	return true, uuid.New(), env, nil
 }
 func (m *MockMerchantClient) GetMerchantConfig(ctx context.Context, merchantID uuid.UUID) (domain.MerchantConfig, error) {
 	return domain.MerchantConfig{EnabledPaymentMethods: []string{"CARD"}}, nil
@@ -323,5 +328,49 @@ func TestOrchestrator_StaticMerchantQR_RejectsSuspendedMerchant(t *testing.T) {
 	_, err := orch.GetPublicMerchantProfile(context.Background(), uuid.New())
 	if !errors.Is(err, domain.ErrMerchantInactive) {
 		t.Fatalf("expected ErrMerchantInactive for suspended merchant, got %v", err)
+	}
+}
+
+func TestOrchestrator_S3_RefusesMock3DSInLive(t *testing.T) {
+	repo := &MockPaymentRepo{}
+	risk := &MockRiskClient{action: "CHALLENGE", reason: "High amount", requires3ds: true}
+	orch := NewPaymentOrchestrator(repo, &MockMerchantClient{env: "LIVE"}, &MockCache{}, risk, &MockProvider{}, &MockLedger{}, &MockPricing{}, cleared())
+
+	res, err := orch.ProcessPayment(context.Background(), &domain.PaymentRequest{
+		APIKey:        "sk_live_test",
+		Amount:        100000,
+		Currency:      "ETB",
+		PaymentMethod: "CARD",
+	}, "hash-live-3ds")
+	if err != nil {
+		t.Fatalf("expected failPayment response without transport error, got %v", err)
+	}
+	if res.Status != domain.StateFailed {
+		t.Errorf("expected LIVE 3DS challenge to fail closed (%s), got %s", domain.StateFailed, res.Status)
+	}
+	if res.CheckoutURL != "" {
+		t.Errorf("LIVE payment must never return a mock-issuer URL, got %q", res.CheckoutURL)
+	}
+}
+
+func TestOrchestrator_S3_AllowsMock3DSInTest(t *testing.T) {
+	repo := &MockPaymentRepo{}
+	risk := &MockRiskClient{action: "CHALLENGE", reason: "High amount", requires3ds: true}
+	orch := NewPaymentOrchestrator(repo, &MockMerchantClient{env: "TEST"}, &MockCache{}, risk, &MockProvider{}, &MockLedger{}, &MockPricing{}, cleared())
+
+	res, err := orch.ProcessPayment(context.Background(), &domain.PaymentRequest{
+		APIKey:        "sk_test_123",
+		Amount:        100000,
+		Currency:      "ETB",
+		PaymentMethod: "CARD",
+	}, "hash-test-3ds")
+	if err != nil {
+		t.Fatalf("expected no error, got %v", err)
+	}
+	if res.Status != domain.StateRequiresAction {
+		t.Errorf("expected TEST 3DS challenge to return %s, got %s", domain.StateRequiresAction, res.Status)
+	}
+	if res.CheckoutURL == "" {
+		t.Errorf("expected simulated 3DS URL in TEST mode")
 	}
 }

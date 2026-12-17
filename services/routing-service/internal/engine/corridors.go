@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -10,7 +11,9 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	gomigrate "payment-gateway/go-migrate"
 	"payment-gateway/go-money"
+	"payment-gateway/routing-service/migrations"
 )
 
 var (
@@ -105,7 +108,18 @@ func NewCorridorStore(db *gorm.DB) *CorridorStore {
 // SetClock replaces the clock (tests).
 func (s *CorridorStore) SetClock(now func() time.Time) { s.now = now }
 
+func migratePostgres(db *gorm.DB) error {
+	sqlDB, err := db.DB()
+	if err != nil {
+		return err
+	}
+	return gomigrate.Apply(context.Background(), sqlDB, "routing-service", migrations.FS)
+}
+
 func MigrateCorridors(db *gorm.DB) error {
+	if db.Dialector.Name() == "postgres" {
+		return migratePostgres(db)
+	}
 	return db.AutoMigrate(&Corridor{}, &MerchantCorridor{}, &CorridorUsage{}, &KpiBaseline{}, &RailHealth{})
 }
 

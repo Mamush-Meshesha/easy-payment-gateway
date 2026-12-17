@@ -1260,7 +1260,7 @@ paths:
                   rawKey:
                     type: string
                     description: The full API key. This is returned ONCE and never again.
-                    example: "sk_test_a1b2c3d4e5f6789012345678901234567890abcdef"
+                    example: "sk_test_example_placeholder"
                   createdAt:
                     type: string
                     format: date-time

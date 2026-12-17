@@ -6,14 +6,15 @@ import (
 	"net"
 	"os"
 	grpcauth "payment-gateway/go-grpc-auth"
+	gomigrate "payment-gateway/go-migrate"
 	"payment-gateway/go-observability"
 	"payment-gateway/risk-service/internal/cache"
-	"payment-gateway/risk-service/internal/domain"
 	grpchandler "payment-gateway/risk-service/internal/handler/grpc"
 	"payment-gateway/risk-service/internal/handler/http"
 	"payment-gateway/risk-service/internal/infrastructure/router"
 	"payment-gateway/risk-service/internal/repository"
 	"payment-gateway/risk-service/internal/service"
+	"payment-gateway/risk-service/migrations"
 	pb "payment-gateway/risk-service/proto"
 	mlpb "payment-gateway/risk-service/proto/ml"
 
@@ -48,7 +49,13 @@ func main() {
 	if err := observability.LimitDB(db); err != nil {
 		log.Fatalf("database connections: %v", err)
 	}
-	db.AutoMigrate(&domain.RiskRule{}, &domain.RiskDecision{})
+	sqlDB, err := db.DB()
+	if err != nil {
+		log.Fatalf("failed to get database handle: %v", err)
+	}
+	if err := gomigrate.Apply(context.Background(), sqlDB, "risk-service", migrations.FS); err != nil {
+		log.Fatalf("failed to run migrations: %v", err)
+	}
 
 	// Redis Setup
 	redisURL := os.Getenv("REDIS_URL")

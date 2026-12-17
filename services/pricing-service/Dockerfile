@@ -24,4 +24,7 @@ FROM alpine:latest
 WORKDIR /app
 COPY --from=builder /app/services/pricing-service/app .
 
+RUN adduser -D -u 10001 appuser && chown -R appuser:appuser /app
+USER appuser
+
 CMD ["./app"]

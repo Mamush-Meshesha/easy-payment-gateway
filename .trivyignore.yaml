@@ -1,5 +1,41 @@
 # Findings we accept, each with a reason and an end date. Same rule as
 # scripts/ci/npm-audit-exceptions.json: nothing is accepted for ever.
-misconfigurations: []
+misconfigurations:
+  - id: DS-0002
+    paths:
+      - Dockerfile.monolith
+    expired_at: 2027-03-31
+    statement: "Single-container demo monolith runs supervisord + nginx on privileged port 80; all 21 production microservice Dockerfiles run as non-root."
+  - id: AWS-0164
+    paths:
+      - infra/terraform/modules/vpc/main.tf
+      - infra/terraform/legacy/vpc.tf
+    expired_at: 2027-03-31
+    statement: "Public tier subnets host the internet-facing ALB and NAT Gateway; application ECS tasks and databases live strictly in private subnets."
+  - id: AWS-0104
+    paths:
+      - infra/terraform/modules/security/main.tf
+    expired_at: 2027-03-31
+    statement: "Outbound HTTPS egress via NAT Gateway is required to reach external telecom, banking, and FX rate providers."
+  - id: AWS-0031
+    paths:
+      - infra/terraform/modules/ecr/main.tf
+    expired_at: 2027-03-31
+    statement: "Staging ECR pushes mutable :latest tags alongside commit SHAs; production environment enforces IMMUTABLE tags."
+  - id: AWS-0053
+    paths:
+      - infra/terraform/modules/ingress/main.tf
+    expired_at: 2027-03-31
+    statement: "The public API Gateway ALB is intentionally internet-facing and protected by AWS WAFv2 rate-limiting and managed rule sets."
+  - id: AWS-0011
+    paths:
+      - infra/terraform/modules/cloudfront/main.tf
+    expired_at: 2027-03-31
+    statement: "CloudFront distributes only static SPA frontend assets via Origin Access Control; all dynamic API traffic traverses the WAFv2-protected ALB."
+  - id: AWS-0132
+    paths:
+      - infra/terraform/modules/cloudfront/main.tf
+    expired_at: 2027-03-31
+    statement: "Static SPA S3 bucket stores only public frontend bundles encrypted with SSE-S3 behind CloudFront OAC; sensitive data buckets in modules/s3_storage use CMK SSE-KMS."
 vulnerabilities: []
 secrets: []

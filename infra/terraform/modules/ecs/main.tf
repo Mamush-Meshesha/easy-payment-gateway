@@ -320,6 +320,24 @@ resource "aws_secretsmanager_secret_version" "pii" {
   secret_string = random_bytes.pii.base64
 }
 
+# Seals merchants' webhook signing secrets at rest (AES-256-GCM). Data sealed
+# with a lost key cannot be decrypted for webhook delivery, so use the maximum
+# 30-day Secrets Manager recovery window.
+resource "random_bytes" "webhook_secret_key" {
+  length = 32
+}
+
+resource "aws_secretsmanager_secret" "webhook_secret_key" {
+  name                    = "${var.project_name}/${var.environment}/webhook-secret-encryption-key"
+  description             = "AES-256-GCM key encrypting merchants' webhook signing secrets (merchant-service)"
+  recovery_window_in_days = 30
+}
+
+resource "aws_secretsmanager_secret_version" "webhook_secret_key" {
+  secret_id     = aws_secretsmanager_secret.webhook_secret_key.id
+  secret_string = random_bytes.webhook_secret_key.hex
+}
+
 resource "aws_iam_role" "ecs_execution" {
   name = "${var.project_name}-${var.environment}-ecs-execution-role"
 
@@ -366,8 +384,10 @@ resource "aws_iam_role_policy" "ecs_execution_secrets" {
           var.redis_auth_secret_arn,
           "${var.redis_auth_secret_arn}*",
           aws_secretsmanager_secret.jwt.arn,
-          aws_secretsmanager_secret.pii.arn
-        ], [for s in aws_secretsmanager_secret.mtls : s.arn], values(var.service_secret_arns))
+          aws_secretsmanager_secret.pii.arn,
+          aws_secretsmanager_secret.webhook_secret_key.arn
+          ], [for s in aws_secretsmanager_secret.mtls : s.arn], values(var.service_secret_arns),
+        var.kafka_sasl_secret_arn != "" ? [var.kafka_sasl_secret_arn] : [])
       },
       {
         Effect = "Allow"
@@ -521,7 +541,7 @@ resource "aws_ecs_task_definition" "services" {
     merge(
       {
         name      = each.key
-        image     = "${lookup(var.ecr_repository_urls, each.key, "")}:latest"
+        image     = "${lookup(var.ecr_repository_urls, each.key, "")}:${var.image_tag}"
         essential = true
 
         portMappings = concat(
@@ -543,6 +563,7 @@ resource "aws_ecs_task_definition" "services" {
 
         environment = concat([
           { name = "ENVIRONMENT", value = var.environment },
+          { name = "DB_MIGRATE_MODE", value = var.db_migrate_mode },
           { name = "PORT", value = tostring(each.value.port) },
           { name = "GRPC_PORT", value = tostring(each.value.grpc_port) },
           { name = "DB_HOST", value = var.database_address },
@@ -572,7 +593,14 @@ resource "aws_ecs_task_definition" "services" {
           contains(["fx-service", "routing-service", "liquidity-service", "compliance-service", "reconciliation-service"], each.key) ? [
             { name = "SERVICE_PORT", value = tostring(each.value.grpc_port) }
           ] : [],
-          [for name, value in var.service_settings : { name = name, value = value }]
+          var.kafka_bootstrap_brokers != "" ? [
+            { name = "KAFKA_BROKERS", value = var.kafka_bootstrap_brokers }
+          ] : [],
+          var.kafka_sasl_secret_arn != "" ? [
+            { name = "KAFKA_SASL_MECHANISM", value = "SCRAM-SHA-512" }
+          ] : [],
+          # Shared settings, then this service's own (which win on the same name).
+          [for name, value in merge(var.service_settings, lookup(var.service_settings_by_service, each.key, {})) : { name = name, value = value }]
         )
 
         secrets = concat([
@@ -605,6 +633,13 @@ resource "aws_ecs_task_definition" "services" {
           contains(["payment-service", "compliance-service"], each.key) ? [
             { name = "PII_ENCRYPTION_KEY", valueFrom = aws_secretsmanager_secret.pii.arn }
           ] : [],
+          each.key == "merchant-service" ? [
+            { name = "WEBHOOK_SECRET_ENCRYPTION_KEY", valueFrom = aws_secretsmanager_secret.webhook_secret_key.arn }
+          ] : [],
+          var.kafka_sasl_secret_arn != "" ? [
+            { name = "KAFKA_SASL_USERNAME", valueFrom = "${var.kafka_sasl_secret_arn}:username::" },
+            { name = "KAFKA_SASL_PASSWORD", valueFrom = "${var.kafka_sasl_secret_arn}:password::" }
+          ] : [],
           [for name, arn in var.service_secret_arns : { name = name, valueFrom = arn }]
         )
 
@@ -635,9 +670,15 @@ resource "aws_ecs_service" "services" {
   task_definition                    = aws_ecs_task_definition.services[each.key].arn
   desired_count                      = var.service_desired_count
   launch_type                        = "FARGATE"
-  deployment_minimum_healthy_percent = 0
-  deployment_maximum_percent         = 100
+  deployment_minimum_healthy_percent = var.deployment_minimum_healthy_percent
+  deployment_maximum_percent         = var.deployment_maximum_percent
   health_check_grace_period_seconds  = contains(keys(local.public_services), each.key) ? 60 : 0
+
+  # A rollout whose tasks keep failing stops and returns to the last good revision.
+  deployment_circuit_breaker {
+    enable   = true
+    rollback = true
+  }
 
   network_configuration {
     subnets          = var.private_app_subnet_ids
@@ -661,6 +702,12 @@ resource "aws_ecs_service" "services" {
   depends_on = [
     aws_lb_listener_rule.services
   ]
+
+  # The deploy workflows choose the running revision (and so the image);
+  # Terraform must not roll a service back to the revision it last registered.
+  lifecycle {
+    ignore_changes = [task_definition]
+  }
 
   tags = {
     Name        = "${var.project_name}-${var.environment}-${each.key}-service"
@@ -737,4 +784,48 @@ resource "aws_secretsmanager_secret_version" "mtls" {
     cert = tls_locally_signed_cert.mtls[each.key].cert_pem
     key  = tls_private_key.mtls[each.key].private_key_pem
   })
+}
+
+# ==============================================================================
+# Release task: database migrations (one-off, never a service)
+# Created when an ECR repository named "migrator" exists. The deploy workflow
+# registers a revision with the release image and runs it before the services
+# roll; service copies only verify (DB_MIGRATE_MODE=verify in production).
+# ==============================================================================
+locals {
+  migrator_enabled = contains(keys(var.ecr_repository_urls), "migrator")
+}
+
+resource "aws_cloudwatch_log_group" "migrator" {
+  count             = local.migrator_enabled ? 1 : 0
+  name              = "/ecs/${var.project_name}-${var.environment}/migrator"
+  retention_in_days = var.log_retention_in_days
+}
+
+resource "aws_ecs_task_definition" "migrator" {
+  count                    = local.migrator_enabled ? 1 : 0
+  family                   = "${var.project_name}-${var.environment}-migrator"
+  network_mode             = "awsvpc"
+  requires_compatibilities = ["FARGATE"]
+  cpu                      = "512"
+  memory                   = "1024"
+  execution_role_arn       = aws_iam_role.ecs_execution.arn
+
+  container_definitions = jsonencode([{
+    name      = "migrator"
+    image     = "${var.ecr_repository_urls["migrator"]}:${var.image_tag}"
+    essential = true
+    secrets = [{
+      name      = "DATABASE_URL"
+      valueFrom = "${var.database_credentials_secret_arn}:database_url::"
+    }]
+    logConfiguration = {
+      logDriver = "awslogs"
+      options = {
+        "awslogs-group"         = aws_cloudwatch_log_group.migrator[0].name
+        "awslogs-region"        = var.aws_region
+        "awslogs-stream-prefix" = "ecs"
+      }
+    }
+  }])
 }

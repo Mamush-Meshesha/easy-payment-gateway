@@ -2,10 +2,12 @@ package workers
 
 import (
 	"context"
+	"database/sql"
 	"log"
 	"time"
 
 	"payment-gateway/dispute-service/internal/service"
+	gomigrate "payment-gateway/go-migrate"
 )
 
 // DisputeWorker forfeits disputes that were not answered in time and finishes
@@ -13,6 +15,7 @@ import (
 // API; the worker never makes one for a dispute that was answered.
 type DisputeWorker struct {
 	orchestrator *service.DisputeOrchestrator
+	LockDB       *sql.DB
 	Interval     time.Duration
 	Batch        int
 }
@@ -29,6 +32,15 @@ func (w *DisputeWorker) Start(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			if w.LockDB != nil {
+				if _, err := gomigrate.TryWithAdvisoryLock(ctx, w.LockDB, "job:dispute:worker", func(ctx context.Context) error {
+					w.RunOnce(ctx)
+					return nil
+				}); err != nil {
+					log.Printf("[DISPUTE] advisory lock error: %v", err)
+				}
+				continue
+			}
 			w.RunOnce(ctx)
 		}
 	}

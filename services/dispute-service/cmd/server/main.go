@@ -12,12 +12,13 @@ import (
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 
-	"payment-gateway/dispute-service/internal/domain"
 	disputeHttp "payment-gateway/dispute-service/internal/handler/http"
 	"payment-gateway/dispute-service/internal/infrastructure/grpcclient"
 	"payment-gateway/dispute-service/internal/infrastructure/workers"
 	"payment-gateway/dispute-service/internal/repository"
 	"payment-gateway/dispute-service/internal/service"
+	"payment-gateway/dispute-service/migrations"
+	gomigrate "payment-gateway/go-migrate"
 	"payment-gateway/go-observability"
 )
 
@@ -36,12 +37,12 @@ func main() {
 		log.Fatalf("database connections: %v", err)
 	}
 
-	log.Println("Running AutoMigrate...")
-	if err := db.AutoMigrate(
-		&domain.Dispute{},
-		&domain.Evidence{},
-	); err != nil {
-		log.Fatalf("AutoMigrate failed: %v", err)
+	sqlDB, err := db.DB()
+	if err != nil {
+		log.Fatalf("Failed to get database handle: %v", err)
+	}
+	if err := gomigrate.Apply(context.Background(), sqlDB, "dispute-service", migrations.FS); err != nil {
+		log.Fatalf("Database migrations failed: %v", err)
 	}
 
 	// 2. Initialize gRPC Clients
@@ -72,8 +73,10 @@ func main() {
 	// 3. Initialize Domain Services / Orchestrators
 	orchestrator := service.NewDisputeOrchestrator(repo, ledgerClient, paymentClient, schemeClient)
 
-	// 4. Background Workers
-	go workers.NewDisputeWorker(orchestrator).Start(context.Background())
+	// 4. Background Workers (advisory-locked for multi-replica LIVE safety)
+	disputeWorker := workers.NewDisputeWorker(orchestrator)
+	disputeWorker.LockDB = sqlDB
+	go disputeWorker.Start(context.Background())
 
 	handler := disputeHttp.NewDisputeHandler(orchestrator, repo)
 

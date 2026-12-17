@@ -16,13 +16,8 @@ resource "aws_security_group" "endpoints" {
     security_groups = var.authorized_security_group_ids
   }
 
-  egress {
-    description = "Allow outbound"
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
+  # AWS Security Groups are stateful; VPC Interface Endpoints only serve
+  # inbound HTTPS 443 requests and never initiate outbound connections.
 
   tags = {
     Name        = "${var.project_name}-${var.environment}-sg-vpc-endpoints"

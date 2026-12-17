@@ -113,9 +113,55 @@ jobs:
             echo "services=$JSON_ARRAY" >> $GITHUB_OUTPUT
           fi
 
+  # Database migrations run once, before any service rolls. New copies of
+  # the services only verify them; a failed migration stops the deploy.
+  migrate:
+    name: Database Migrations
+    needs: determine-changes
+    if: needs.determine-changes.outputs.services != '[]' && needs.determine-changes.outputs.services != ''
+    runs-on: ubuntu-latest
+    concurrency:
+      group: migrations-${{ github.workflow }}
+      cancel-in-progress: false
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Name the migration image
+        run: echo "MIGRATOR_IMAGE=${ECR_REGISTRY}/payment-gateway/migrator:${GITHUB_SHA}" >> "$GITHUB_ENV"
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Log in to Amazon ECR
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build the migration image
+        run: docker build -f infra/migrator/Dockerfile -t "$MIGRATOR_IMAGE" .
+
+      - name: Scan the migration image
+        run: >
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/.trivyignore.yaml:/ignore.yaml:ro" aquasec/trivy:0.69.3
+          image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --ignorefile /ignore.yaml
+          "$MIGRATOR_IMAGE"
+
+      - name: Push the migration image
+        run: docker push "$MIGRATOR_IMAGE"
+
+      - name: Run migrations on ECS
+        run: >
+          infra/scripts/ecs-run-migrations.sh
+          "${{ env.ECS_CLUSTER }}"
+          "${ECS_CLUSTER%-cluster}-migrator"
+          "$MIGRATOR_IMAGE"
+
   deploy:
     name: Build & Deploy
-    needs: determine-changes
+    needs: [determine-changes, migrate]
     if: needs.determine-changes.outputs.services != '[]' && needs.determine-changes.outputs.services != ''
     runs-on: ubuntu-latest
     strategy:
@@ -170,19 +216,11 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      # Runs exactly this commit's image; a rollout that fails is rolled back
+      # by ECS and fails this job.
       - name: Deploy to AWS ECS Fargate
-        run: |
-          echo "Initiating rolling ECS deployment for [${{ matrix.service }}] in cluster [${{ env.ECS_CLUSTER }}]..."
-          aws ecs update-service \
-            --cluster "${{ env.ECS_CLUSTER }}" \
-            --service "${{ matrix.service }}" \
-            --force-new-deployment \
-            --region "${{ env.AWS_REGION }}"
-          echo "Deployment triggered. Waiting for service stabilization..."
-          aws ecs wait services-stable \
-            --cluster "${{ env.ECS_CLUSTER }}" \
-            --services "${{ matrix.service }}" \
-            --region "${{ env.AWS_REGION }}" || {
-              echo "Notice: Service stabilization timed out or is continuing in background."
-            }
-          echo "Service ${{ matrix.service }} successfully deployed."
+        run: >
+          infra/scripts/ecs-deploy-service.sh
+          "${{ env.ECS_CLUSTER }}"
+          "${{ matrix.service }}"
+          "${{ env.ECR_REGISTRY }}/payment-gateway/${{ matrix.service }}:${{ github.sha }}"

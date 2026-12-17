@@ -2,12 +2,14 @@ package service
 
 import (
 	"context"
+	"database/sql"
 	"log"
 	"time"
 
 	"github.com/google/uuid"
 	"golang.org/x/sync/errgroup"
 
+	gomigrate "payment-gateway/go-migrate"
 	"payment-gateway/settlement-service/internal/domain"
 )
 
@@ -25,6 +27,7 @@ type PayoutStatusWorker struct {
 	QueryAfter  time.Duration
 	GiveUpAfter time.Duration
 	AtOnce      int // see eachPayout
+	LockDB      *sql.DB
 	now         func() time.Time
 }
 
@@ -45,6 +48,15 @@ func (w *PayoutStatusWorker) Start(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			if w.LockDB != nil {
+				if _, err := gomigrate.TryWithAdvisoryLock(ctx, w.LockDB, "job:settlement:payout_status", func(ctx context.Context) error {
+					w.RunOnce(ctx)
+					return nil
+				}); err != nil {
+					log.Printf("Payout status worker advisory lock error: %v", err)
+				}
+				continue
+			}
 			w.RunOnce(ctx)
 		}
 	}

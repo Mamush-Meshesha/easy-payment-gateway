@@ -3,6 +3,7 @@ package kafka
 import (
 	"context"
 	"log"
+	gomigrate "payment-gateway/go-migrate"
 	"payment-gateway/payment-service/internal/domain"
 	"time"
 
@@ -53,6 +54,24 @@ func (w *OutboxRelayWorker) Start(ctx context.Context) {
 }
 
 func (w *OutboxRelayWorker) processOutbox(ctx context.Context) {
+	if w.db.Dialector.Name() == "postgres" {
+		sqlDB, err := w.db.DB()
+		if err != nil {
+			log.Printf("Failed to get outbox DB handle: %v", err)
+			return
+		}
+		if _, err := gomigrate.TryWithAdvisoryLock(ctx, sqlDB, "job:payment:outbox_relay", func(ctx context.Context) error {
+			w.relayPendingBatch(ctx)
+			return nil
+		}); err != nil {
+			log.Printf("Payment outbox advisory lock error: %v", err)
+		}
+		return
+	}
+	w.relayPendingBatch(ctx)
+}
+
+func (w *OutboxRelayWorker) relayPendingBatch(ctx context.Context) {
 	var events []domain.OutboxEvent
 	// Fetch up to 50 pending events
 	if err := w.db.WithContext(ctx).Where("status = ?", "PENDING").Order("created_at, id").Limit(50).Find(&events).Error; err != nil {
@@ -91,12 +110,12 @@ func getKafkaDialerOutbox() *kafka.Dialer {
 	username := os.Getenv("KAFKA_SASL_USERNAME")
 	password := os.Getenv("KAFKA_SASL_PASSWORD")
 	if username != "" && password != "" {
-		mechanism, _ := scram.Mechanism(scram.SHA256, username, password)
+		mechanism, _ := scram.Mechanism(scramAlgorithm(), username, password)
 		return &kafka.Dialer{
 			Timeout:       10 * time.Second,
 			DualStack:     true,
 			SASLMechanism: mechanism,
-			TLS:           &tls.Config{InsecureSkipVerify: true},
+			TLS:           &tls.Config{MinVersion: tls.VersionTLS12},
 		}
 	}
 	return nil
@@ -106,10 +125,10 @@ func getKafkaTransportOutbox() kafka.RoundTripper {
 	username := os.Getenv("KAFKA_SASL_USERNAME")
 	password := os.Getenv("KAFKA_SASL_PASSWORD")
 	if username != "" && password != "" {
-		mechanism, _ := scram.Mechanism(scram.SHA256, username, password)
+		mechanism, _ := scram.Mechanism(scramAlgorithm(), username, password)
 		return &kafka.Transport{
 			SASL: mechanism,
-			TLS:  &tls.Config{InsecureSkipVerify: true},
+			TLS:  &tls.Config{MinVersion: tls.VersionTLS12},
 		}
 	}
 	return nil

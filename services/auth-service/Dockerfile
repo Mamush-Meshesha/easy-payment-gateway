@@ -31,4 +31,7 @@ COPY --from=builder /app/node_modules /app/node_modules
 # Copy local packages that are symlinked by npm
 COPY --from=builder /app/packages /app/packages
 
+RUN chown -R node:node /app
+USER node
+
 CMD ["npm", "start"]

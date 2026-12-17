@@ -6,6 +6,7 @@ import (
 	"net"
 	"os"
 	grpcauth "payment-gateway/go-grpc-auth"
+	gomigrate "payment-gateway/go-migrate"
 	"payment-gateway/go-observability"
 	pii "payment-gateway/go-pii"
 	"payment-gateway/payment-service/internal/domain"
@@ -18,6 +19,7 @@ import (
 	"payment-gateway/payment-service/internal/infrastructure/workers"
 	"payment-gateway/payment-service/internal/repository"
 	"payment-gateway/payment-service/internal/service"
+	"payment-gateway/payment-service/migrations"
 	pb "payment-gateway/payment-service/proto"
 	rpb "payment-gateway/reconciliation-service/proto"
 	"strconv"
@@ -64,22 +66,13 @@ func main() {
 	box.UseRegions(regions)
 	domain.ProtectMsisdns(box)
 
-	log.Println("Running AutoMigrate for payment models...")
-	if err := db.AutoMigrate(
-		&domain.Payment{},
-		&domain.PaymentStateHistory{},
-		&domain.PaymentLeg{},
-		&domain.IdempotencyKey{},
-		&domain.OutboxEvent{},
-		&domain.Refund{},
-		&domain.RefundStateHistory{},
-		&domain.Quote{},
-		&domain.Invoice{},
-		&domain.CheckoutSession{},
-	); err != nil {
-		log.Fatalf("AutoMigrate failed: %v", err)
+	sqlDB, err := db.DB()
+	if err != nil {
+		log.Fatalf("failed to get database handle: %v", err)
 	}
-	log.Println("AutoMigrate completed successfully!")
+	if err := gomigrate.Apply(context.Background(), sqlDB, "payment-service", migrations.FS); err != nil {
+		log.Fatalf("database migrations failed: %v", err)
+	}
 	if n, err := repository.SealMsisdns(db); err != nil {
 		log.Fatalf("encrypting stored phone numbers: %v", err)
 	} else if n > 0 {

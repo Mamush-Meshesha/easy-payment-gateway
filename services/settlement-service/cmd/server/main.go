@@ -13,14 +13,15 @@ import (
 	"time"
 
 	grpcauth "payment-gateway/go-grpc-auth"
+	gomigrate "payment-gateway/go-migrate"
 
 	settlementhandler "payment-gateway/settlement-service/internal/controller"
-	"payment-gateway/settlement-service/internal/domain"
 	grpcclient "payment-gateway/settlement-service/internal/infrastructure/grpcclient"
 	"payment-gateway/settlement-service/internal/infrastructure/grpcserver"
 	"payment-gateway/settlement-service/internal/infrastructure/provider"
 	"payment-gateway/settlement-service/internal/repository"
 	"payment-gateway/settlement-service/internal/service"
+	"payment-gateway/settlement-service/migrations"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/driver/postgres"
@@ -60,7 +61,11 @@ func main() {
 		log.Fatalf("database connections: %v", err)
 	}
 
-	if err := db.AutoMigrate(&domain.Payout{}, &domain.TaxRate{}); err != nil {
+	sqlDB, err := db.DB()
+	if err != nil {
+		log.Fatalf("failed to get database handle: %v", err)
+	}
+	if err := gomigrate.Apply(context.Background(), sqlDB, "settlement-service", migrations.FS); err != nil {
 		log.Fatalf("failed to run migrations: %v", err)
 	}
 
@@ -120,6 +125,7 @@ func main() {
 	statusWorker := service.NewPayoutStatusWorker(payoutRepo, settlementSvc)
 	payoutWorker := service.NewPaymentPayoutWorker(payoutRepo, paymentClient, settlementSvc, payoutEnv)
 	statusWorker.AtOnce, payoutWorker.AtOnce = 4, 4 // below the service's database connections
+	statusWorker.LockDB, payoutWorker.LockDB = sqlDB, sqlDB
 	go statusWorker.Start(context.Background())
 	go payoutWorker.Start(context.Background())
 

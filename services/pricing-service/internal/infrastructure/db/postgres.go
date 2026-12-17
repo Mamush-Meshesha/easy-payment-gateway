@@ -10,8 +10,10 @@ import (
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+	gomigrate "payment-gateway/go-migrate"
 	"payment-gateway/go-observability"
 	"payment-gateway/pricing-service/internal/domain"
+	"payment-gateway/pricing-service/migrations"
 )
 
 type PricingRepository struct {
@@ -26,13 +28,11 @@ func NewPricingRepository(dsn string) (*PricingRepository, error) {
 	if err := observability.LimitDB(db); err != nil {
 		return nil, err
 	}
-	// The earlier pricing_profiles / fee_rules tables are no longer used (and
-	// were empty); they are left in place, not dropped.
-	if err := db.AutoMigrate(&domain.Price{}, &domain.PriceChange{}, &domain.Setting{}); err != nil {
+	sqlDB, err := db.DB()
+	if err != nil {
 		return nil, err
 	}
-	// The scope without the corridor, replaced by idx_price_key.
-	if err := db.Exec("DROP INDEX IF EXISTS idx_price_scope").Error; err != nil {
+	if err := gomigrate.Apply(context.Background(), sqlDB, "pricing-service", migrations.FS); err != nil {
 		return nil, err
 	}
 	return &PricingRepository{db: db}, nil

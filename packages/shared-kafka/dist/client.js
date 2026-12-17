@@ -50,12 +50,18 @@ const getKafkaClient = (clientId, brokers, tlsOptions) => {
         const saslUsername = process.env.KAFKA_SASL_USERNAME;
         const saslPassword = process.env.KAFKA_SASL_PASSWORD;
         if (saslUsername && saslPassword) {
-            config.ssl = { rejectUnauthorized: false };
-            config.sasl = {
-                mechanism: 'scram-sha-256', // Aiven and Confluent typically use scram-sha-256 or plain
-                username: saslUsername,
-                password: saslPassword,
-            };
+            // The broker's certificate is always checked. Amazon MSK needs SCRAM-SHA-512.
+            const mechanism = (process.env.KAFKA_SASL_MECHANISM || 'SCRAM-SHA-256').trim().toLowerCase();
+            config.ssl = { rejectUnauthorized: true };
+            if (mechanism === 'scram-sha-512') {
+                config.sasl = { mechanism, username: saslUsername, password: saslPassword };
+            }
+            else if (mechanism === 'scram-sha-256') {
+                config.sasl = { mechanism, username: saslUsername, password: saslPassword };
+            }
+            else {
+                throw new Error(`KAFKA_SASL_MECHANISM "${mechanism}" is not supported (use SCRAM-SHA-256 or SCRAM-SHA-512)`);
+            }
         }
         else if (tlsOptions) {
             config.ssl = {

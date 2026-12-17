@@ -12,15 +12,16 @@ import (
 	"github.com/google/uuid"
 
 	grpcauth "payment-gateway/go-grpc-auth"
+	gomigrate "payment-gateway/go-migrate"
 	pb "payment-gateway/webhook-service/proto"
 
-	"payment-gateway/webhook-service/internal/domain"
 	"payment-gateway/webhook-service/internal/infrastructure/grpcclient"
 	"payment-gateway/webhook-service/internal/infrastructure/grpcserver"
 	"payment-gateway/webhook-service/internal/infrastructure/kafka"
 	"payment-gateway/webhook-service/internal/infrastructure/workers"
 	"payment-gateway/webhook-service/internal/repository"
 	"payment-gateway/webhook-service/internal/service"
+	"payment-gateway/webhook-service/migrations"
 
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -60,13 +61,14 @@ func main() {
 		log.Fatalf("database connections: %v", err)
 	}
 
-	// Auto migrate
-	db.Exec("CREATE EXTENSION IF NOT EXISTS \"uuid-ossp\";")
-	db.Exec("CREATE SCHEMA IF NOT EXISTS webhook;")
-	db.Exec("SET search_path TO webhook, public;")
-	if err := db.AutoMigrate(&domain.Delivery{}, &domain.Attempt{}); err != nil {
-		log.Fatalf("failed to auto migrate: %v", err)
+	sqlDB, err := db.DB()
+	if err != nil {
+		log.Fatalf("failed to get database handle: %v", err)
 	}
+	if err := gomigrate.ApplyInSchema(context.Background(), sqlDB, "webhook", "webhook-service", migrations.FS); err != nil {
+		log.Fatalf("failed to run migrations: %v", err)
+	}
+	db.Exec("SET search_path TO webhook, public;")
 
 	repo := repository.NewWebhookRepository(db)
 

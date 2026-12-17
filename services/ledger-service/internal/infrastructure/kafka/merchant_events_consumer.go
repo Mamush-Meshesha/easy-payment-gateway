@@ -66,43 +66,47 @@ func (c *MerchantEventsConsumer) Start(ctx context.Context) {
 				continue
 			}
 
-			var envelope MerchantEventEnvelope
-			if err := json.Unmarshal(m.Value, &envelope); err != nil {
-				log.Printf("Failed to unmarshal merchant event envelope: %v", err)
-				continue
-			}
+			c.handleMessage(ctx, m.Value)
+		}
+	}
+}
 
-			if envelope.EventType != "merchant.status.changed" {
-				// Ignore other events on this topic
-				continue
-			}
+func (c *MerchantEventsConsumer) handleMessage(ctx context.Context, raw []byte) {
+	var envelope MerchantEventEnvelope
+	if err := json.Unmarshal(raw, &envelope); err != nil {
+		log.Printf("Failed to unmarshal merchant event envelope: %v", err)
+		return
+	}
 
-			var event MerchantStatusChangedEvent
-			if err := json.Unmarshal(envelope.Payload, &event); err != nil {
-				log.Printf("Failed to unmarshal merchant.status.changed event payload: %v", err)
-				continue
-			}
+	if envelope.EventType != "merchant.status.changed" {
+		// Ignore other events on this topic
+		return
+	}
 
-			merchantID, err := uuid.Parse(event.MerchantID)
-			if err != nil {
-				log.Printf("Invalid merchant ID format: %v", err)
-				continue
-			}
-			switch {
-			case event.NewStatus == "SUSPENDED":
-				if err := c.service.FreezeAccounts(ctx, merchantID); err != nil {
-					log.Printf("Failed to freeze accounts for merchant %s: %v", merchantID, err)
-				} else {
-					log.Printf("Successfully froze accounts for suspended merchant %s", merchantID)
-				}
-			case event.NewStatus == "ACTIVE" && event.PreviousStatus == "SUSPENDED":
-				// Reactivation lifts the freeze the suspension put on.
-				if err := c.service.UnfreezeAccounts(ctx, merchantID); err != nil {
-					log.Printf("Failed to unfreeze accounts for merchant %s: %v", merchantID, err)
-				} else {
-					log.Printf("Unfroze accounts for reactivated merchant %s", merchantID)
-				}
-			}
+	var event MerchantStatusChangedEvent
+	if err := json.Unmarshal(envelope.Payload, &event); err != nil {
+		log.Printf("Failed to unmarshal merchant.status.changed event payload: %v", err)
+		return
+	}
+
+	merchantID, err := uuid.Parse(event.MerchantID)
+	if err != nil {
+		log.Printf("Invalid merchant ID format: %v", err)
+		return
+	}
+	switch {
+	case event.NewStatus == "SUSPENDED":
+		if err := c.service.FreezeAccounts(ctx, merchantID); err != nil {
+			log.Printf("Failed to freeze accounts for merchant %s: %v", merchantID, err)
+		} else {
+			log.Printf("Successfully froze accounts for suspended merchant %s", merchantID)
+		}
+	case event.NewStatus == "ACTIVE" && event.PreviousStatus == "SUSPENDED":
+		// Reactivation lifts the freeze the suspension put on.
+		if err := c.service.UnfreezeAccounts(ctx, merchantID); err != nil {
+			log.Printf("Failed to unfreeze accounts for merchant %s: %v", merchantID, err)
+		} else {
+			log.Printf("Unfroze accounts for reactivated merchant %s", merchantID)
 		}
 	}
 }
@@ -111,12 +115,12 @@ func getKafkaDialerMerchanteventsconsumer() *kafka.Dialer {
 	username := os.Getenv("KAFKA_SASL_USERNAME")
 	password := os.Getenv("KAFKA_SASL_PASSWORD")
 	if username != "" && password != "" {
-		mechanism, _ := scram.Mechanism(scram.SHA256, username, password)
+		mechanism, _ := scram.Mechanism(scramAlgorithm(), username, password)
 		return &kafka.Dialer{
 			Timeout:       10 * time.Second,
 			DualStack:     true,
 			SASLMechanism: mechanism,
-			TLS:           &tls.Config{InsecureSkipVerify: true},
+			TLS:           &tls.Config{MinVersion: tls.VersionTLS12},
 		}
 	}
 	return nil

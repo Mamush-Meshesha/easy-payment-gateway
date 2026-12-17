@@ -1,0 +1,188 @@
+name: Production Deploy
+
+# Releases one commit of main to production:
+#   1. approval (GitHub environment "production" with required reviewers)
+#   2. build, scan and push each image tagged with the commit SHA (tags are
+#      immutable; an image already pushed for this SHA is reused)
+#   3. database migrations as a one-off ECS task
+#   4. roll each service to that SHA; ECS rolls back a failing service
+#
+# Needs: repository secret AWS_PROD_DEPLOY_ROLE_ARN (an IAM role trusted for
+# this repository's main branch through GitHub OIDC, allowed to push to ECR
+# and to register task definitions, run tasks and update services).
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Commit SHA (or tag) on main to release'
+        required: true
+        type: string
+      services:
+        description: 'Services to roll, comma separated, or "all"'
+        required: true
+        default: 'all'
+        type: string
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: eu-north-1
+  ECS_CLUSTER: payment-gateway-production-cluster
+  ALL_SERVICES: >-
+    ["auth-service","payment-service","merchant-service","billing-service",
+    "admin-service","dashboard-service","reporting-service","dispute-service",
+    "ledger-service","risk-service","provider-service","settlement-service",
+    "reconciliation-service","notification-service","pricing-service",
+    "fx-service","routing-service","liquidity-service","compliance-service",
+    "transaction-service","webhook-service"]
+
+jobs:
+  prepare:
+    name: Approve release
+    runs-on: ubuntu-latest
+    environment: production
+    outputs:
+      sha: ${{ steps.release.outputs.sha }}
+      services: ${{ steps.release.outputs.services }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve the release
+        id: release
+        env:
+          REF: ${{ inputs.ref }}
+          SERVICES: ${{ inputs.services }}
+        run: |
+          sha="$(git rev-parse --verify "${REF}^{commit}")"
+          # Only reviewed code that reached main goes to production.
+          if ! git merge-base --is-ancestor "$sha" origin/main; then
+            echo "::error::${sha} is not on main"
+            exit 1
+          fi
+          if [[ "$SERVICES" == "all" ]]; then
+            list="$(jq -c . <<<"$ALL_SERVICES")"
+          else
+            list="$(jq -c -R 'split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(length > 0))' <<<"$SERVICES")"
+            unknown="$(jq -r --argjson all "$ALL_SERVICES" '.[] | select(. as $s | $all | index($s) | not)' <<<"$list")"
+            if [[ -n "$unknown" ]]; then
+              echo "::error::unknown services: ${unknown}"
+              exit 1
+            fi
+          fi
+          echo "sha=${sha}" >> "$GITHUB_OUTPUT"
+          echo "services=${list}" >> "$GITHUB_OUTPUT"
+          echo "Releasing ${sha}: ${list}"
+
+  build:
+    name: Build ${{ matrix.service }}
+    needs: prepare
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      max-parallel: 6
+      matrix:
+        service: ${{ fromJson(needs.prepare.outputs.services) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_PROD_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Log in to Amazon ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build, scan and push
+        env:
+          REPO: payment-gateway/${{ matrix.service }}
+          IMAGE: ${{ steps.ecr.outputs.registry }}/payment-gateway/${{ matrix.service }}:${{ needs.prepare.outputs.sha }}
+          SHA: ${{ needs.prepare.outputs.sha }}
+        run: |
+          if aws ecr describe-images --repository-name "$REPO" --image-ids imageTag="$SHA" >/dev/null 2>&1; then
+            echo "${IMAGE} already exists; reusing it"
+            exit 0
+          fi
+          docker build -f "services/${{ matrix.service }}/Dockerfile" -t "$IMAGE" .
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/.trivyignore.yaml:/ignore.yaml:ro" aquasec/trivy:0.69.3 \
+            image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --ignorefile /ignore.yaml "$IMAGE"
+          docker push "$IMAGE"
+
+  migrate:
+    name: Database migrations
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_PROD_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Log in to Amazon ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build, scan and push the migration image
+        env:
+          IMAGE: ${{ steps.ecr.outputs.registry }}/payment-gateway/migrator:${{ needs.prepare.outputs.sha }}
+          SHA: ${{ needs.prepare.outputs.sha }}
+        run: |
+          if ! aws ecr describe-images --repository-name payment-gateway/migrator --image-ids imageTag="$SHA" >/dev/null 2>&1; then
+            docker build -f infra/migrator/Dockerfile -t "$IMAGE" .
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/.trivyignore.yaml:/ignore.yaml:ro" aquasec/trivy:0.69.3 \
+              image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --ignorefile /ignore.yaml "$IMAGE"
+            docker push "$IMAGE"
+          fi
+
+      - name: Run migrations on ECS
+        run: >
+          infra/scripts/ecs-run-migrations.sh
+          "$ECS_CLUSTER"
+          "${ECS_CLUSTER%-cluster}-migrator"
+          "${{ steps.ecr.outputs.registry }}/payment-gateway/migrator:${{ needs.prepare.outputs.sha }}"
+
+  deploy:
+    name: Roll ${{ matrix.service }}
+    needs: [prepare, migrate]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        service: ${{ fromJson(needs.prepare.outputs.services) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_PROD_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Log in to Amazon ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Roll the service
+        run: >
+          infra/scripts/ecs-deploy-service.sh
+          "$ECS_CLUSTER"
+          "${{ matrix.service }}"
+          "${{ steps.ecr.outputs.registry }}/payment-gateway/${{ matrix.service }}:${{ needs.prepare.outputs.sha }}"

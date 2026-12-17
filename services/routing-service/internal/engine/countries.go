@@ -138,8 +138,14 @@ func SeedCountries() ([]Country, error) {
 // MigrateCountries creates the registry and adds missing countries. Existing
 // rows are left alone: after the first start the database is the source.
 func MigrateCountries(db *gorm.DB) error {
-	if err := db.AutoMigrate(&Country{}, &CountryChange{}); err != nil {
-		return err
+	if db.Dialector.Name() == "postgres" {
+		if err := migratePostgres(db); err != nil {
+			return err
+		}
+	} else {
+		if err := db.AutoMigrate(&Country{}, &CountryChange{}); err != nil {
+			return err
+		}
 	}
 	seed, err := SeedCountries()
 	if err != nil {

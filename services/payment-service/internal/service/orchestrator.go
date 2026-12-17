@@ -320,9 +320,13 @@ func (o *PaymentOrchestratorImpl) pay(ctx context.Context, req *domain.PaymentRe
 // proceed collects a payment that passed its checks; passed says which.
 func (o *PaymentOrchestratorImpl) proceed(ctx context.Context, p *domain.Payment, challenge bool, passed string) (*domain.PaymentResponse, error) {
 	if challenge {
-		// 3DS2 Challenge Fallback
+		// S3: Never route a LIVE payment to the simulated /mock-issuer 3DS page.
+		// Fail closed until real 3-D Secure acquiring (C6) is certified.
+		if strings.EqualFold(p.Environment, "LIVE") {
+			return o.failPayment(ctx, p, "3DS2 challenge required; live 3DS verification is not yet enabled")
+		}
+		// TEST/Sandbox only: simulated 3DS2 Challenge page
 		outbox := o.buildOutboxEvent(p, "PaymentRequiresAction")
-		// Mock 3DS Issuer URL for frontend to render in an iframe or redirect
 		p.CheckoutURL = fmt.Sprintf("/mock-issuer/3ds2/challenge?payment_id=%s", p.ID)
 		if err := o.transitionState(ctx, p, domain.StateRequiresAction, "3DS2 Challenge Required", outbox); err != nil {
 			return nil, err

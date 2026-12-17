@@ -8,6 +8,21 @@ output "cluster_arn" {
   value       = aws_ecs_cluster.main.arn
 }
 
+output "cluster_name" {
+  description = "The ECS Cluster name"
+  value       = aws_ecs_cluster.main.name
+}
+
+output "service_names" {
+  description = "List of ECS microservice names deployed in this cluster"
+  value       = keys(local.services)
+}
+
+output "log_group_names" {
+  description = "Map of CloudWatch log group names keyed by service name"
+  value       = { for k, lg in aws_cloudwatch_log_group.services : k => lg.name }
+}
+
 output "cloudmap_namespace_id" {
   description = "The AWS Cloud Map private DNS namespace ID"
   value       = aws_service_discovery_private_dns_namespace.main.id
@@ -36,4 +51,9 @@ output "service_discovery_domains" {
 output "alb_target_group_arns" {
   description = "Map of ALB Target Group ARNs for public microservices"
   value       = { for k, v in aws_lb_target_group.services : k => v.arn }
+}
+
+output "migrator_task_family" {
+  description = "Task family of the migration release task (empty when there is no migrator repository)"
+  value       = local.migrator_enabled ? aws_ecs_task_definition.migrator[0].family : ""
 }

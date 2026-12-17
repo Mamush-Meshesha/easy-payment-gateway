@@ -88,7 +88,8 @@ variable "service_names" {
     "fx-service",
     "routing-service",
     "liquidity-service",
-    "compliance-service"
+    "compliance-service",
+    "migrator"
   ]
 }
 

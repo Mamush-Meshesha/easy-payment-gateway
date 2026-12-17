@@ -1,0 +1,82 @@
+name: Terraform Production
+
+on:
+  pull_request:
+    paths:
+      - 'infra/terraform/**'
+      - '.github/workflows/terraform-production.yml'
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'Terraform action to execute against production'
+        required: true
+        default: 'plan'
+        type: choice
+        options:
+          - plan
+          - apply
+      image_tag:
+        description: 'Release commit SHA (already built by Production Deploy) for new task definitions'
+        required: true
+        type: string
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: terraform-production
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Format & Validate Production Terraform
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.9.8'
+
+      - name: Check Terraform formatting
+        run: terraform -chdir=infra/terraform fmt -check -recursive
+
+      - name: Validate production root module
+        run: |
+          terraform -chdir=infra/terraform/environments/production init -backend=false
+          terraform -chdir=infra/terraform/environments/production validate
+
+  plan-or-apply:
+    name: Production ${{ inputs.action || 'plan' }}
+    if: github.event_name == 'workflow_dispatch'
+    needs: validate
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_TERRAFORM_PROD_ROLE_ARN }}
+          aws-region: eu-north-1
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.9.8'
+
+      - name: Terraform Init (Remote S3 Backend)
+        run: terraform -chdir=infra/terraform/environments/production init
+
+      - name: Terraform Plan
+        env:
+          TF_VAR_image_tag: ${{ inputs.image_tag }}
+        run: terraform -chdir=infra/terraform/environments/production plan -out=prod.tfplan
+
+      - name: Terraform Apply
+        if: inputs.action == 'apply'
+        run: terraform -chdir=infra/terraform/environments/production apply -auto-approve prod.tfplan
+

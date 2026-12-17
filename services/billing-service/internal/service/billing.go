@@ -68,13 +68,13 @@ func (s *BillingOrchestrator) ProcessDueSubscriptions() {
 			continue
 		}
 
-		// 2. Dispatch Payment
+		// 2. Dispatch Payment (deterministic idempotency key per billing period)
 		paymentID, err := s.paymentClient.ExecutePayment(
 			sub.MerchantID,
 			sub.DefaultPaymentMethodID,
 			invoice.Amount,
 			invoice.Currency,
-			fmt.Sprintf("sub_charge_%s_%d", sub.ID, invoice.CreatedAt.Unix()),
+			fmt.Sprintf("sub_charge_%s_%d", sub.ID, sub.CurrentPeriodEnd.Unix()),
 		)
 
 		if err != nil {

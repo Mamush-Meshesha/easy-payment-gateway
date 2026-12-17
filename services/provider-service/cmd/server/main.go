@@ -6,14 +6,15 @@ import (
 	"net"
 	"os"
 	grpcauth "payment-gateway/go-grpc-auth"
+	gomigrate "payment-gateway/go-migrate"
 	"payment-gateway/go-observability"
-	"payment-gateway/provider-service/internal/domain"
 	grpchandler "payment-gateway/provider-service/internal/handler/grpc"
 	"payment-gateway/provider-service/internal/handler/http"
 	"payment-gateway/provider-service/internal/infrastructure/router"
 	"payment-gateway/provider-service/internal/integration"
 	"payment-gateway/provider-service/internal/repository"
 	"payment-gateway/provider-service/internal/service"
+	"payment-gateway/provider-service/migrations"
 	pb "payment-gateway/provider-service/proto"
 
 	"gorm.io/driver/postgres"
@@ -46,9 +47,11 @@ func main() {
 		log.Fatalf("database connections: %v", err)
 	}
 
-	// AutoMigrate the schema
-	err = db.AutoMigrate(&domain.Provider{}, &domain.ProviderCapability{}, &domain.AsyncResult{})
+	sqlDB, err := db.DB()
 	if err != nil {
+		log.Fatalf("Failed to get database handle: %v", err)
+	}
+	if err := gomigrate.Apply(context.Background(), sqlDB, "provider-service", migrations.FS); err != nil {
 		log.Fatalf("Failed to migrate database: %v", err)
 	}
 

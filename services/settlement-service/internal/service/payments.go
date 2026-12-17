@@ -2,11 +2,13 @@ package service
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"log"
 	"time"
 
+	gomigrate "payment-gateway/go-migrate"
 	"payment-gateway/settlement-service/internal/domain"
 
 	"github.com/google/uuid"
@@ -106,6 +108,7 @@ type PaymentPayoutWorker struct {
 	Interval    time.Duration
 	Batch       int
 	AtOnce      int // see eachPayout
+	LockDB      *sql.DB
 }
 
 func NewPaymentPayoutWorker(repo domain.PayoutRepository, payments domain.PaymentClient, svc SettlementService, environment string) *PaymentPayoutWorker {
@@ -121,6 +124,15 @@ func (w *PaymentPayoutWorker) Start(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			if w.LockDB != nil {
+				if _, err := gomigrate.TryWithAdvisoryLock(ctx, w.LockDB, "job:settlement:payment_payouts", func(ctx context.Context) error {
+					w.RunOnce(ctx)
+					return nil
+				}); err != nil {
+					log.Printf("Cross-border payout worker advisory lock error: %v", err)
+				}
+				continue
+			}
 			w.RunOnce(ctx)
 		}
 	}
