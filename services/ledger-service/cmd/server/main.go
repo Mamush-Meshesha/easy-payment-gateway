@@ -6,14 +6,15 @@ import (
 	"net"
 	"os"
 	grpcauth "payment-gateway/go-grpc-auth"
+	gomigrate "payment-gateway/go-migrate"
 	"payment-gateway/go-observability"
-	"payment-gateway/ledger-service/internal/domain"
 	grpchandler "payment-gateway/ledger-service/internal/handler/grpc"
 	"payment-gateway/ledger-service/internal/handler/http"
 	"payment-gateway/ledger-service/internal/infrastructure/kafka"
 	"payment-gateway/ledger-service/internal/infrastructure/router"
 	"payment-gateway/ledger-service/internal/repository"
 	"payment-gateway/ledger-service/internal/service"
+	"payment-gateway/ledger-service/migrations"
 	pb "payment-gateway/ledger-service/proto"
 
 	"gorm.io/driver/postgres"
@@ -46,8 +47,13 @@ func main() {
 		log.Fatalf("database connections: %v", err)
 	}
 
-	// Auto Migrate (Will be replaced with raw SQL migrations in Phase 13/v2)
-	db.AutoMigrate(&domain.Account{}, &domain.JournalEntry{}, &domain.JournalLine{}, &domain.OutboxEvent{})
+	sqlDB, err := db.DB()
+	if err != nil {
+		log.Fatalf("failed to get database handle: %v", err)
+	}
+	if err := gomigrate.Apply(context.Background(), sqlDB, "ledger-service", migrations.FS); err != nil {
+		log.Fatalf("database migrations failed: %v", err)
+	}
 
 	// Dependency Injection
 	ledgerRepo := repository.NewLedgerRepository(db)

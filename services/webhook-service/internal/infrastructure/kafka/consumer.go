@@ -130,12 +130,12 @@ func getKafkaDialerConsumer() *kafka.Dialer {
 	username := os.Getenv("KAFKA_SASL_USERNAME")
 	password := os.Getenv("KAFKA_SASL_PASSWORD")
 	if username != "" && password != "" {
-		mechanism, _ := scram.Mechanism(scram.SHA256, username, password)
+		mechanism, _ := scram.Mechanism(scramAlgorithm(), username, password)
 		return &kafka.Dialer{
 			Timeout:       10 * time.Second,
 			DualStack:     true,
 			SASLMechanism: mechanism,
-			TLS:           &tls.Config{InsecureSkipVerify: true},
+			TLS:           &tls.Config{MinVersion: tls.VersionTLS12},
 		}
 	}
 	return nil

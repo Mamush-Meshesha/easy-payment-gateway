@@ -1,0 +1,43 @@
+# Copy to terraform.tfvars (gitignored) or pass via TF_VAR_* in CI.
+# NEVER put real API keys or passwords here — use AWS Secrets Manager ARNs in service_secret_arns.
+
+aws_region  = "eu-north-1"
+environment = "production"
+
+enable_custom_domain = true
+domain_name          = "api.example-payments.africa"
+route53_zone_id      = "Z00000000000000000000"
+
+# I3 & I4: Multi-AZ db.t4g.medium+ with 30-day automated backups
+rds_instance_class             = "db.t4g.medium"
+rds_allocated_storage          = 100
+rds_max_allocated_storage      = 1000
+rds_backup_retention_period    = 30
+rds_connection_alarm_threshold = 300
+
+# Multi-AZ Redis 7
+redis_node_type          = "cache.t4g.small"
+redis_num_cache_clusters = 2
+
+# Release (40-character commit SHA) built by the Production Deploy workflow.
+image_tag = "0000000000000000000000000000000000000000"
+
+# I5: >= 2 replicas of every service with zero-downtime rolling updates
+service_desired_count = 2
+ecs_default_cpu       = 512
+ecs_default_memory    = 1024
+log_retention_in_days = 90
+
+# I6: Real alert receivers (confirm email/SNS subscription after apply)
+alert_emails         = ["oncall@example-payments.africa"]
+alert_sms_numbers    = ["+251900000000"]
+alert_https_webhooks = []
+
+# Non-secret business config
+service_settings = {
+  DATA_STORED_IN = "eu-north-1"
+}
+
+# Secrets Manager ARNs ONLY (never raw secret values)
+service_secret_arns = {}
+

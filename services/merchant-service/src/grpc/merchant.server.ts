@@ -11,6 +11,7 @@ import { KYC_STATUS, ValidationError, kycTier } from '../services/kyc.service';
 import { countryCode } from '../services/kyc-requirements';
 import { MerchantAdminService } from '../services/merchant-admin.service';
 import { ConflictError, NotFoundError } from '../services/errors';
+import { decryptWebhookSecret } from '../utils/webhook-secret-crypto';
 
 // The Authorization Matrix Policy
 const S2S_POLICY: Record<string, string[]> = {
@@ -157,25 +158,33 @@ const merchantServiceHandler: MerchantServiceServer = {
     try {
       const { merchantId, environment } = call.request;
       const envFilter = environment ? environment.toUpperCase() : 'LIVE';
-      
+
       const config = await prisma.webhookConfig.findFirst({
-        where: { 
-          merchantId, 
+        where: {
+          merchantId,
           environment: envFilter,
-          isActive: true 
-        }
+          isActive: true,
+        },
       });
       if (!config) {
         callback({ code: grpc.status.NOT_FOUND, message: `Webhook config not found for environment: ${envFilter}` }, null);
         return;
       }
-      callback(null, { 
-        webhookUrl: config.url, 
-        hmacSecret: config.secretHash || 'dummy-secret-not-stored-raw',
-        secondaryHmacSecret: config.secondarySecret || '',
-        secondaryHmacExpiresAt: config.secondaryExpiresAt ? config.secondaryExpiresAt.toISOString() : ''
+
+      const resolved = resolveWebhookSigningSecrets(config, merchantId, envFilter);
+      if (!resolved.ok) {
+        callback({ code: grpc.status.FAILED_PRECONDITION, message: resolved.message }, null);
+        return;
+      }
+
+      callback(null, {
+        webhookUrl: config.url,
+        hmacSecret: resolved.primarySecret,
+        secondaryHmacSecret: resolved.secondarySecret,
+        secondaryHmacExpiresAt: config.secondaryExpiresAt ? config.secondaryExpiresAt.toISOString() : '',
       });
     } catch (error) {
+      logger.error('Failed to serve GetWebhookConfig', { error });
       callback({ code: grpc.status.INTERNAL, message: 'Internal error' }, null);
     }
   }, authPolicy, '/merchant.MerchantService/GetWebhookConfig'),
@@ -251,6 +260,56 @@ const merchantServiceHandler: MerchantServiceServer = {
     }
   }, authPolicy, '/merchant.MerchantService/UpdateMerchantLimit')
 };
+
+export function resolveWebhookSigningSecrets(
+  config: { id: string; secretHash?: string | null; secondarySecret?: string | null },
+  merchantId: string,
+  environment: string
+): { ok: true; primarySecret: string; secondarySecret: string } | { ok: false; message: string } {
+  if (!config.secretHash || !config.secretHash.trim()) {
+    logger.error('ALERT: webhook config is missing a signing secret; delivery halted (fail-closed)', {
+      alert: 'WEBHOOK_SIGNING_SECRET_MISSING',
+      merchantId,
+      environment,
+      webhookConfigId: config.id,
+    });
+    return { ok: false, message: 'Webhook signing secret is missing; delivery halted' };
+  }
+
+  let primarySecret: string;
+  try {
+    primarySecret = decryptWebhookSecret(config.secretHash);
+  } catch (err: unknown) {
+    const reason = err instanceof Error ? err.message : 'decryption error';
+    logger.error('ALERT: failed to decrypt primary webhook signing secret; delivery halted', {
+      alert: 'WEBHOOK_SIGNING_SECRET_DECRYPT_FAILED',
+      merchantId,
+      environment,
+      webhookConfigId: config.id,
+      reason,
+    });
+    return { ok: false, message: 'Webhook signing secret could not be decrypted; delivery halted' };
+  }
+
+  let secondarySecret = '';
+  if (config.secondarySecret && config.secondarySecret.trim()) {
+    try {
+      secondarySecret = decryptWebhookSecret(config.secondarySecret);
+    } catch (err: unknown) {
+      const reason = err instanceof Error ? err.message : 'decryption error';
+      logger.error('ALERT: failed to decrypt secondary webhook signing secret; delivery halted', {
+        alert: 'WEBHOOK_SECONDARY_SECRET_DECRYPT_FAILED',
+        merchantId,
+        environment,
+        webhookConfigId: config.id,
+        reason,
+      });
+      return { ok: false, message: 'Secondary webhook signing secret could not be decrypted; delivery halted' };
+    }
+  }
+
+  return { ok: true, primarySecret, secondarySecret };
+}
 
 async function grpcStatusChange(call: any, callback: any, to: string, reason: string) {
   try {

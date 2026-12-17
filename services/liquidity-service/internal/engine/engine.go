@@ -1,11 +1,15 @@
 package engine
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"time"
 
 	"gorm.io/gorm"
+
+	gomigrate "payment-gateway/go-migrate"
+	"payment-gateway/liquidity-service/migrations"
 )
 
 type Config struct {
@@ -73,5 +77,12 @@ func (e *Engine) SetBank(environment, route string, b Bank) {
 func (e *Engine) SetClock(now func() time.Time) { e.now = now }
 
 func Migrate(db *gorm.DB) error {
+	if db.Dialector.Name() == "postgres" {
+		sqlDB, err := db.DB()
+		if err != nil {
+			return err
+		}
+		return gomigrate.Apply(context.Background(), sqlDB, "liquidity-service", migrations.FS)
+	}
 	return db.AutoMigrate(&Pool{}, &Payment{}, &Instruction{}, &BankAccount{}, &Message{})
 }

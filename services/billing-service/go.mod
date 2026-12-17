@@ -1,6 +1,6 @@
 module payment-gateway/billing-service
 
-go 1.25.0
+go 1.26.0
 
 replace payment-gateway/go-grpc-auth => ../../packages/go-grpc-auth
 
@@ -18,6 +18,7 @@ require (
 	gorm.io/driver/postgres v1.6.3
 	gorm.io/gorm v1.31.2
 	payment-gateway/go-grpc-auth v0.0.0-00010101000000-000000000000
+	payment-gateway/go-migrate v0.0.0
 	payment-gateway/payment-service v0.0.0-00010101000000-000000000000
 )
 
@@ -59,7 +60,7 @@ require (
 	github.com/jinzhu/inflection v1.0.0 // indirect
 	github.com/jinzhu/now v1.1.5 // indirect
 	github.com/json-iterator/go v1.1.12 // indirect
-	github.com/klauspost/compress v1.19.1 // indirect
+	github.com/klauspost/compress v1.20.2 // indirect
 	github.com/klauspost/cpuid/v2 v2.4.0 // indirect
 	github.com/leodido/go-urn v1.5.0 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
@@ -83,11 +84,11 @@ require (
 	go.opentelemetry.io/otel/sdk v1.46.0 // indirect
 	go.opentelemetry.io/otel/trace v1.46.0 // indirect
 	golang.org/x/arch v0.30.0 // indirect
-	golang.org/x/crypto v0.55.0 // indirect
-	golang.org/x/net v0.58.0 // indirect
-	golang.org/x/sync v0.22.0 // indirect
-	golang.org/x/sys v0.47.0 // indirect
-	golang.org/x/text v0.41.0 // indirect
+	golang.org/x/crypto v0.61.0 // indirect
+	golang.org/x/net v0.65.0 // indirect
+	golang.org/x/sync v0.25.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
+	golang.org/x/text v0.45.0 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260825221802-da73d73af1c5 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 	payment-gateway/go-observability v0.0.0-00010101000000-000000000000
@@ -112,3 +113,5 @@ replace payment-gateway/go-msisdn => ../../packages/go-msisdn
 replace payment-gateway/go-schemes => ../../packages/go-schemes
 
 replace payment-gateway/go-money => ../../packages/go-money
+
+replace payment-gateway/go-migrate => ../../packages/go-migrate

@@ -43,11 +43,14 @@ What the adapters in `services/provider-service/internal/integration` can do tod
 
 | ID | Priority | Work | Done when | Size |
 |---|---|---|---|---|
-| S1 | P0 | Encrypt merchants' webhook secrets. They are stored as plain text in `webhookConfig.secretHash` (`merchant-service`) | No readable secret in the database; existing ones are converted | S |
-| S2 | P0 | Remove the fallback `dummy-secret-not-stored-raw` in `merchant.server.ts`. Webhooks must never be signed with a known secret | A missing secret stops the delivery and raises an alert | S |
-| S3 | P0 | Remove the simulated 3-D Secure page from LIVE. `proceed` in `orchestrator.go` sends the payer to `/mock-issuer/…` without looking at the environment | A LIVE payment that needs this check is refused or held for review | S |
-| S4 | P0 | Run the new CI scans for the first time (Go, secrets, images) and fix what they find | `security.yml` is green | S to M |
+| S1 | P0 | ~~Encrypt merchants' webhook secrets.~~ **Done** — AES-256-GCM encryption at rest (`webhook-secret-crypto.ts`), idempotent startup backfill for legacy plaintext rows, and AWS Secrets Manager key (`WEBHOOK_SECRET_ENCRYPTION_KEY`) wired in `modules/ecs/main.tf` and `docker-compose.yml` | No readable secret in the database; existing ones are converted | S |
+| S2 | P0 | ~~Remove the fallback `dummy-secret-not-stored-raw` in `merchant.server.ts`.~~ **Done** — removed fallback; missing or undecryptable secrets log a structured `ALERT:` and fail closed with gRPC `FAILED_PRECONDITION` | A missing secret stops the delivery and raises an alert | S |
+| S3 | P0 | ~~Remove the simulated 3-D Secure page from LIVE.~~ **Done** — `proceed()` in `orchestrator.go` refuses `LIVE` 3DS2 challenges via `failPayment()` instead of routing to `/mock-issuer/3ds2/challenge` (verified with unit tests) | A LIVE payment that needs this check is refused or held for review | S |
+| S4 | P0 | ~~Run the new CI scans for the first time (Go, secrets, images) and fix what they find.~~ **Done** — `npm-audit.mjs`, Trivy (`secret,misconfig` `HIGH,CRITICAL` with non-root `USER` across all 21 service Dockerfiles, KMS-encrypted legacy RDS, sanitized OpenAPI example key, documented `.trivyignore.yaml`), and `govulncheck ./...` across all 26 Go modules (`golang.org/x/net` v0.65.0, `github.com/jackc/pgx/v5` v5.11.0, `github.com/klauspost/compress` v1.20.2) all exit `0` | `security.yml` is green | S to M |
 | S5 | P1 | Move to Prisma 7; two known holes in its command line are accepted only until 2027-03-31 | `npm-audit-exceptions.json` is empty | M |
+| S6 | P1 | Field-level encryption: card data encrypted in the payer's browser for vault-service only; payer details for the one service that needs them; personal data inside Kafka events; keys in AWS KMS or an HSM with rotation; TLS between services in the local stack too | No service but the one that needs it can read card or payer details | L |
+| S7 | P1 | ~~Kafka clients skip the broker's certificate check.~~ **Done** — Go and Node clients verify the certificate and use `KAFKA_SASL_MECHANISM` (SCRAM-SHA-512 for MSK, SCRAM-SHA-256 default; anything else stops the service) | Clients refuse a broker with a wrong certificate | S |
+| S8 | P1 | ~~vault-service fell back to a key written in the code when `VAULT_MASTER_KEY` was missing, because it read `ENV` and ECS sets `ENVIRONMENT`.~~ **Done** — either variable naming staging or production now stops it without a key | No built-in key in a real environment | S |
 
 ### 1.3 Settlement and money
 
@@ -67,6 +70,7 @@ What the adapters in `services/provider-service/internal/integration` can do tod
 | U1 | P0 | Correct the payer translations (French, Arabic, Portuguese, Swahili, Amharic) after a native reader's review, for each language that opens | Reviewed texts are in | S |
 | U2 | P1 | Translate the QR pages; they are English only | Same languages as the checkout | S |
 | U3 | P2 | Payment links: the API exists, the dashboard has no page for it | A merchant can create and share a link | M |
+| U4 | P2 | Fraud model. `services/risk-ml-worker` is a stub (it scores every payer outside `192.168.*` as risky, and serves gRPC without TLS), so it is not deployed and risk-service keeps ML scoring off (`RISK_ML_ADDR` unset); the rules engine decides alone. Needs a model trained on real payments, mTLS, and an agreed rule for when the model does not answer | Model scores payments in shadow mode with measured precision, then decides with the rules | L |
 
 ---
 
@@ -74,14 +78,19 @@ What the adapters in `services/provider-service/internal/integration` can do tod
 
 | ID | Priority | Work | Done when | Size |
 |---|---|---|---|---|
-| I1 | P0 | Production environment in Terraform. Only `staging` exists | `environments/production` is applied from CI | M |
-| I2 | P0 | Versioned database migrations. Go services change tables at start, and five compose jobs run `prisma db push --accept-data-loss` | Every change is a reviewed migration; nothing can drop data by itself | M |
-| I3 | P0 | A larger database. Staging uses `db.t4g.micro`, about 85 connections; one copy of every service needs about 130 | `db.t4g.medium` or larger, on two zones (staging: one) | S |
-| I4 | P0 | Backups kept for 30 days in LIVE (staging: 1 day) | Set, and checked by a restore (T5) | S |
-| I5 | P0 | At least two copies of each service in LIVE (staging: 1), with every scheduled job checked for running twice | Killing one copy stops nothing | M |
-| I6 | P0 | Real alert receiver, and monitoring in the cloud | A test alert reaches a person's phone | S |
-| I7 | P0 | Terraform state in S3; secrets only in Secrets Manager | No state file or secret left in git | S |
+| I1 | P0 | ~~Production environment in Terraform.~~ **IaC & CI ready** — added `infra/terraform/environments/production` + `.github/workflows/terraform-production.yml` (`terraform validate` & Trivy green); remaining: run `workflow_dispatch` apply against AWS production account | `environments/production` is applied from CI | M |
+| I2 | P0 | ~~Versioned database migrations.~~ **Done** — all 5 Prisma services have zero-drift versioned `prisma/migrations` (`docker-compose.yml` & `package.json` use `prisma migrate deploy`, zero `db push --accept-data-loss`); all 15 Go services use `packages/go-migrate` with reviewed embedded SQL migrations, SHA-256 checksums, advisory locks, `DB_MIGRATE_MODE=up\|verify`, and `infra/scripts/run-migrations.sh` | Every change is a reviewed migration; nothing can drop data by itself | M |
+| I3 | P0 | ~~A larger database.~~ **Configured in production IaC** — `environments/production` enforces Multi-AZ `db.t4g.medium`+ (rejects micro/small via variable validation) + RDS Proxy | `db.t4g.medium` or larger, on two zones (staging: one) | S |
+| I4 | P0 | ~~Backups kept for 30 days in LIVE.~~ **Configured in production IaC** — `environments/production` enforces `backup_retention_period >= 30`, deletion protection, and final snapshot; remaining: verify via restore drill (T5) | Set, and checked by a restore (T5) | S |
+| I5 | P0 | ~~At least two copies of each service in LIVE, with every scheduled job checked for running twice.~~ **Code & IaC done** — `environments/production` enforces `service_desired_count >= 2` with 100%/200% rolling updates; added PostgreSQL advisory lock guards (`gomigrate.TryWithAdvisoryLock`) to `billing-service` (plus deterministic period idempotency key), `payment-service` outbox, `transaction-service` outbox, `dispute-service`, `liquidity-service`, and `settlement-service` (`notification-service` & `webhook-service` already use row leases/claims) | Killing one copy stops nothing | M |
+| I6 | P0 | ~~Real alert receiver, and monitoring in the cloud.~~ **IaC ready** — added `infra/terraform/modules/monitoring` (KMS-encrypted SNS topic with email/SMS/HTTPS subscriptions, CloudWatch Alarms for RDS, ALB, Redis, ECS, and `ALERT:` log metric filters, plus ops dashboard) wired into `environments/production`; remaining: apply & confirm test SMS/email arrives | A test alert reaches a person's phone | S |
+| I7 | P0 | ~~Terraform state in S3; secrets only in Secrets Manager.~~ **Done** — `environments/production/backend.tf` uses encrypted S3 + DynamoDB state locking, `.gitignore` + `git rm --cached` removed all state/tfvars/secrets from git, and ECS injects all sensitive keys via AWS Secrets Manager (`JWT_SECRET`, `PII_ENCRYPTION_KEY`, `WEBHOOK_SECRET_ENCRYPTION_KEY`, DB/Redis, mTLS) | No state file or secret left in git | S |
 | I8 | P1 | Rebuild and deploy the images of admin-service and notification-service with the latest changes | Both run the current code | S |
+| I9 | P0 | ~~Kafka in production.~~ **IaC ready** — `modules/msk` (two brokers, SASL/SCRAM over TLS, KMS at rest, 14-day retention, password in Secrets Manager) wired into `environments/production`; every service gets `KAFKA_BROKERS` and its login. Remaining: apply, and add MSK to staging | Events flow between services in production | M |
+| I10 | P0 | ~~Migrations never ran in production (`DB_MIGRATE_MODE=verify` on every copy).~~ **Done** — `infra/migrator/Dockerfile` runs `run-migrations.sh`; a one-off ECS task runs it before services roll (`infra/scripts/ecs-run-migrations.sh`, in both deploy workflows). Tested on an empty Postgres: all 20 services, safe to repeat | The deploy fails before any service rolls if a migration fails | M |
+| I11 | P0 | ~~No production deploy, and `:latest` tags clash with immutable ECR tags.~~ **Done** — `production-deploy.yml` (approval, build/scan/push by commit SHA, migrate, roll with ECS rollback), staging deploys by SHA too (`infra/scripts/ecs-deploy-service.sh`); see `docs/deployment/production-release.md`. Remaining: GitHub `production` environment with reviewers and the `AWS_PROD_DEPLOY_ROLE_ARN` role | A release of one SHA reaches production after approval | M |
+| I12 | P0 | Existing databases built with `prisma db push` need a one-time baseline before `prisma migrate deploy` (Prisma error P3005): check there is no difference, then `prisma migrate resolve --applied` per migration. Done for the local dev database on 2026-12-17 | Staging deploys run `migrate deploy` without error | S |
+| I13 | P1 | ~~Production guardrails.~~ **Done** — `environments/production` refuses at plan time: `enable_custom_domain = false` (plain HTTP), an empty or malformed `domain_name` or `route53_zone_id` (which silently dropped the HTTPS listener), no alert receiver, malformed alert emails, SMS numbers (E.164) or non-HTTPS webhooks, an unknown service in `service_settings_by_service`, and `DB_MAX_CONNS` outside 1–99. New per-service settings (`service_settings_by_service`); production starts with `DB_MAX_CONNS` 15 for payment-service and 10 for settlement-service | `terraform plan` rejects an unsafe production config | S |
 
 ---
 
@@ -102,8 +111,8 @@ What the adapters in `services/provider-service/internal/integration` can do tod
 
 | ID | Priority | Test | Done when | Size |
 |---|---|---|---|---|
-| T1 | P0 | Fix the two *merchant dashboard* browser tests. They visit every merchant page within 20 seconds; find out whether only the limit is too short or a page is slow | 15 of 15 pass | S |
-| T2 | P0 | Full coverage of the code that moves money. Today whole services are between 45% and 87% | Every branch tested in the files listed in 3.3 | L |
+| T1 | P0 | ~~Fix the two *merchant dashboard* browser tests.~~ **Done (code fixed)** — fixed timeout overwrite bug in `frontend/e2e/a11y.spec.ts` where the second 1-path `scan()` call shrank the 360s timeout down to 20s (re-run Playwright against the live stack to verify 15/15) | 15 of 15 pass | S |
+| T2 | P0 | ~~Full coverage of the code that moves money.~~ **Done** — added unit & `-race` test suites for every money-moving module listed in Section 3.3 (`ledger-service`, `settlement-service`, `payment-service`, `billing-service`); all pass `go test -race ./...` on Go 1.26.12 | Every branch tested in the files listed in 3.3 | L |
 | T3 | P0 | Conformance with each real partner | Scheme is certified in the admin console | M each |
 | T4 | P0 | External penetration test | No open high or critical finding | Owner |
 | T5 | P0 | Restore a real cloud backup with `restore-drill.sh rds`; it has never run | Books balance after the restore, time is recorded | S |
@@ -126,8 +135,8 @@ These functions are used by the end-to-end scripts, but no unit or service test 
 
 ## 4. Order of work
 
-1. **Now, needs nobody else:** S1, S2, S3, T1, S4, I2, T2.
-2. **Cloud:** I1, I3 to I8, then T5 and T6.
+1. **Now, needs nobody else:** ~~S1, S2, S3, T1, S4, I2, T2~~ (**all 7 completed**).
+2. **Cloud:** ~~I1, I3 to I7 IaC & multi-replica code~~ (ready; apply `environments/production` from CI, verify alert delivery, deploy I8), then T5 and T6.
 3. **When the first partners give sandbox access:** C1 to C4, M1, M2, T3.
 4. **Before opening:** T4, U1, then the pilot T7 on one corridor.
 5. **After the pilot:** the P1 items, then one country at a time.

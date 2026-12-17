@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"time"
@@ -9,6 +10,8 @@ import (
 	"gorm.io/gorm"
 
 	"payment-gateway/compliance-service/internal/lists"
+	"payment-gateway/compliance-service/migrations"
+	gomigrate "payment-gateway/go-migrate"
 )
 
 const (
@@ -310,9 +313,19 @@ type PolicyChange struct {
 func (PolicyChange) TableName() string { return "compliance_changes" }
 
 func Migrate(db *gorm.DB) error {
-	if err := db.AutoMigrate(&List{}, &ListEntry{}, &ListVersion{}, &Check{}, &TravelRecord{}, &Case{}, &CaseEvent{}, &Clearance{},
-		&MerchantCheck{}, &Rule{}, &CountryRule{}, &TierLimit{}, &ReportFormat{}, &PolicyChange{}); err != nil {
-		return err
+	if db.Dialector.Name() == "postgres" {
+		sqlDB, err := db.DB()
+		if err != nil {
+			return err
+		}
+		if err := gomigrate.Apply(context.Background(), sqlDB, "compliance-service", migrations.FS); err != nil {
+			return err
+		}
+	} else {
+		if err := db.AutoMigrate(&List{}, &ListEntry{}, &ListVersion{}, &Check{}, &TravelRecord{}, &Case{}, &CaseEvent{}, &Clearance{},
+			&MerchantCheck{}, &Rule{}, &CountryRule{}, &TierLimit{}, &ReportFormat{}, &PolicyChange{}); err != nil {
+			return err
+		}
 	}
 	return seed(db)
 }

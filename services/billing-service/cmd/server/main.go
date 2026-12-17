@@ -13,11 +13,12 @@ import (
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 
-	"payment-gateway/billing-service/internal/domain"
 	billingHttp "payment-gateway/billing-service/internal/handler/http"
 	"payment-gateway/billing-service/internal/infrastructure/grpcclient"
 	"payment-gateway/billing-service/internal/repository"
 	"payment-gateway/billing-service/internal/service"
+	"payment-gateway/billing-service/migrations"
+	gomigrate "payment-gateway/go-migrate"
 	"payment-gateway/go-observability"
 )
 
@@ -36,13 +37,12 @@ func main() {
 		log.Fatalf("database connections: %v", err)
 	}
 
-	log.Println("Running AutoMigrate...")
-	if err := db.AutoMigrate(
-		&domain.Plan{},
-		&domain.Subscription{},
-		&domain.Invoice{},
-	); err != nil {
-		log.Fatalf("AutoMigrate failed: %v", err)
+	sqlDB, err := db.DB()
+	if err != nil {
+		log.Fatalf("Failed to get database handle: %v", err)
+	}
+	if err := gomigrate.Apply(context.Background(), sqlDB, "billing-service", migrations.FS); err != nil {
+		log.Fatalf("Database migrations failed: %v", err)
 	}
 
 	// 2. Initialize gRPC Clients
@@ -60,14 +60,20 @@ func main() {
 	// 3. Initialize Domain Services / Orchestrators
 	orchestrator := service.NewBillingOrchestrator(repo, paymentClient)
 
-	// Start the cron worker in the background
+	// Start the cron worker in the background, guarded by a PostgreSQL
+	// advisory lock so multi-replica LIVE deployments never double-bill.
 	go func() {
 		ticker := time.NewTicker(1 * time.Minute)
 		defer ticker.Stop()
 		for {
 			select {
 			case <-ticker.C:
-				orchestrator.ProcessDueSubscriptions()
+				if _, err := gomigrate.TryWithAdvisoryLock(context.Background(), sqlDB, "job:billing:process_due_subscriptions", func(context.Context) error {
+					orchestrator.ProcessDueSubscriptions()
+					return nil
+				}); err != nil {
+					log.Printf("Billing cycle advisory lock error: %v", err)
+				}
 			}
 		}
 	}()

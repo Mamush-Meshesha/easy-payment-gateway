@@ -18,6 +18,8 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
+	"payment-gateway/fx-service/migrations"
+	gomigrate "payment-gateway/go-migrate"
 	"payment-gateway/go-money"
 )
 
@@ -137,6 +139,13 @@ func (e *FXEngine) SetClock(now func() time.Time) { e.now = now }
 // Migrate creates the tables. Rates from when a pair had only one row (fx_rates)
 // become the reading of the source they name.
 func Migrate(db *gorm.DB) error {
+	if db.Dialector.Name() == "postgres" {
+		sqlDB, err := db.DB()
+		if err != nil {
+			return err
+		}
+		return gomigrate.Apply(context.Background(), sqlDB, "fx-service", migrations.FS)
+	}
 	if err := db.AutoMigrate(&Reading{}, &Spread{}, &PositionLimit{}, &LockedQuote{}); err != nil {
 		return err
 	}

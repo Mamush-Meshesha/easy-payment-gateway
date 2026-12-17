@@ -121,8 +121,14 @@ func SeedSchemes() ([]Scheme, error) {
 // MigrateSchemes creates the catalog and adds missing schemes. Existing rows
 // are left alone: after the first start the database is the source.
 func MigrateSchemes(db *gorm.DB) error {
-	if err := db.AutoMigrate(&Scheme{}, &SchemeChange{}); err != nil {
-		return err
+	if db.Dialector.Name() == "postgres" {
+		if err := migratePostgres(db); err != nil {
+			return err
+		}
+	} else {
+		if err := db.AutoMigrate(&Scheme{}, &SchemeChange{}); err != nil {
+			return err
+		}
 	}
 	seed, err := SeedSchemes()
 	if err != nil {

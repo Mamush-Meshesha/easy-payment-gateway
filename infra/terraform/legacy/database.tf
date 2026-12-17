@@ -21,16 +21,30 @@ resource "aws_rds_global_cluster" "payment_gateway_global" {
   storage_encrypted         = true
 }
 
+resource "aws_kms_key" "rds_primary" {
+  provider            = aws.primary
+  description         = "Customer-managed KMS key for primary Aurora cluster"
+  enable_key_rotation = true
+}
+
+resource "aws_kms_key" "rds_secondary" {
+  provider            = aws.secondary
+  description         = "Customer-managed KMS key for secondary Aurora cluster"
+  enable_key_rotation = true
+}
+
 # Primary Cluster (US-East-1)
 resource "aws_rds_cluster" "primary" {
-  provider                  = aws.primary
-  cluster_identifier        = "pg-cluster-primary"
-  engine                    = aws_rds_global_cluster.payment_gateway_global.engine
-  engine_version            = aws_rds_global_cluster.payment_gateway_global.engine_version
-  global_cluster_identifier = aws_rds_global_cluster.payment_gateway_global.id
-  master_username           = "postgres"
-  master_password           = "supersecret" # Use AWS Secrets Manager in production
-  skip_final_snapshot       = true
+  provider                    = aws.primary
+  cluster_identifier          = "pg-cluster-primary"
+  engine                      = aws_rds_global_cluster.payment_gateway_global.engine
+  engine_version              = aws_rds_global_cluster.payment_gateway_global.engine_version
+  global_cluster_identifier   = aws_rds_global_cluster.payment_gateway_global.id
+  master_username             = "postgres"
+  manage_master_user_password = true
+  storage_encrypted           = true
+  kms_key_id                  = aws_kms_key.rds_primary.arn
+  skip_final_snapshot         = true
 }
 
 resource "aws_rds_cluster_instance" "primary_instance" {
@@ -50,6 +64,8 @@ resource "aws_rds_cluster" "secondary" {
   engine                    = aws_rds_global_cluster.payment_gateway_global.engine
   engine_version            = aws_rds_global_cluster.payment_gateway_global.engine_version
   global_cluster_identifier = aws_rds_global_cluster.payment_gateway_global.id
+  storage_encrypted         = true
+  kms_key_id                = aws_kms_key.rds_secondary.arn
   skip_final_snapshot       = true
 
   # Enable Write Forwarding for Active-Active simulated experience

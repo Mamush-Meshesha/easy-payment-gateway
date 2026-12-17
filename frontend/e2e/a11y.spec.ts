@@ -19,7 +19,8 @@ const MERCHANT_PAGES = [
 const ADMIN_PAGES = ['/admin', '/admin/approvals', '/admin/schemes', '/admin/returns', '/admin/liquidity', '/admin/compliance', '/admin/merchants', '/admin/kyc', '/admin/providers', '/admin/corridors', '/admin/countries', '/admin/pricing', '/admin/kpis', '/admin/risk', '/admin/reconciliation', '/admin/reconciliation/accounts', '/admin/reconciliation/proof', '/admin/health', '/admin/payments'];
 
 async function scan(page: Page, paths: string[], theme: string) {
-  test.setTimeout(paths.length * 20_000);
+  // Never shrink an already-expanded test timeout when scan() is invoked multiple times in one test.
+  test.setTimeout(Math.max(test.info().timeout, paths.length * 20_000));
   const found: string[] = [];
   for (const path of paths) {
     await page.goto(path);
@@ -48,6 +49,7 @@ for (const theme of THEMES) {
 
     test('merchant dashboard', async ({ page }) => {
       test.skip(!merchant.email, 'Set E2E_MERCHANT_EMAIL and E2E_MERCHANT_PASSWORD');
+      test.setTimeout((MERCHANT_PAGES.length + 4) * 20_000);
       await signIn(page);
       // The payer pages for this merchant, reached from its own store link.
       await page.goto('/dashboard/qr-terminal');

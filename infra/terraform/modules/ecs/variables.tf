@@ -106,6 +106,29 @@ variable "service_desired_count" {
   default     = 0
 }
 
+variable "deployment_minimum_healthy_percent" {
+  description = "Minimum healthy task percent during ECS rolling deploys (0 for quota-constrained staging, 100 for zero-downtime production)"
+  type        = number
+  default     = 0
+}
+
+variable "deployment_maximum_percent" {
+  description = "Maximum task percent during ECS rolling deploys (100 for quota-constrained staging, 200 for zero-downtime production)"
+  type        = number
+  default     = 100
+}
+
+variable "db_migrate_mode" {
+  description = "Go database migration mode ('up' applies pending SQL migrations on boot; 'verify' refuses to run DDL in production replicas)"
+  type        = string
+  default     = "up"
+
+  validation {
+    condition     = contains(["up", "verify"], var.db_migrate_mode)
+    error_message = "db_migrate_mode must be 'up' or 'verify'."
+  }
+}
+
 variable "log_retention_in_days" {
   description = "CloudWatch log retention in days"
   type        = number
@@ -139,5 +162,29 @@ variable "service_settings" {
 variable "service_secret_arns" {
   description = "Secrets Manager ARNs given to every service by name, e.g. FASTFOREX_API_KEY, EXCHANGE_RATE_API_KEY"
   type        = map(string)
+  default     = {}
+}
+
+variable "kafka_bootstrap_brokers" {
+  description = "Kafka broker list given to every service as KAFKA_BROKERS (empty: no Kafka settings)"
+  type        = string
+  default     = ""
+}
+
+variable "kafka_sasl_secret_arn" {
+  description = "Secret with the services' Kafka SCRAM username and password (empty: no login)"
+  type        = string
+  default     = ""
+}
+
+variable "image_tag" {
+  description = "Image tag in the task definitions Terraform registers. The deploy workflows register later revisions with each release's commit SHA."
+  type        = string
+  default     = "latest"
+}
+
+variable "service_settings_by_service" {
+  description = "Plain settings for single services, keyed by service name; they override service_settings on the same name"
+  type        = map(map(string))
   default     = {}
 }

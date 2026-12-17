@@ -139,7 +139,7 @@ services:
         condition: service_healthy
     environment:
       - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/payment_gateway?schema=auth
-    command: ["npx", "prisma", "db", "push", "--accept-data-loss"]
+    command: ["npx", "prisma", "migrate", "deploy"]
 
   migrate-merchant:
     image: payment-gateway/merchant-service:latest
@@ -151,7 +151,7 @@ services:
         condition: service_healthy
     environment:
       - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/payment_gateway?schema=merchant
-    command: ["npx", "prisma", "db", "push", "--accept-data-loss"]
+    command: ["npx", "prisma", "migrate", "deploy"]
 
   migrate-notification:
     image: payment-gateway/notification-service:latest
@@ -163,7 +163,7 @@ services:
         condition: service_healthy
     environment:
       - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/notification_db?schema=notification
-    command: ["npx", "prisma", "db", "push", "--accept-data-loss"]
+    command: ["npx", "prisma", "migrate", "deploy"]
 
   migrate-reporting:
     image: payment-gateway/reporting-service:latest
@@ -175,7 +175,7 @@ services:
         condition: service_healthy
     environment:
       - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/payment_gateway?schema=reporting
-    command: ["npx", "prisma", "db", "push", "--accept-data-loss"]
+    command: ["npx", "prisma", "migrate", "deploy"]
 
   migrate-admin:
     image: payment-gateway/admin-service:latest
@@ -189,7 +189,7 @@ services:
       # Own schema: a push on the shared public schema drops every other
       # service's tables (payments, ledger, corridors, ...).
       - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/payment_gateway?schema=admin
-    command: ["npx", "prisma", "db", "push", "--accept-data-loss"]
+    command: ["npx", "prisma", "migrate", "deploy"]
 
   auth-service:
     image: payment-gateway/auth-service:latest
@@ -225,6 +225,7 @@ services:
       COMPLIANCE_SERVICE_ADDR: compliance-service:50070
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/payment_gateway?schema=merchant
       OBJECT_STORAGE_ENDPOINT: http://object-storage:9000
+      WEBHOOK_SECRET_ENCRYPTION_KEY: ${WEBHOOK_SECRET_ENCRYPTION_KEY:?WEBHOOK_SECRET_ENCRYPTION_KEY must be set in .env}
     volumes:
       - ./infra/certs/ca.crt:/app/certs/ca.crt:ro
       - ./infra/certs/merchant-service.crt:/app/certs/server.crt:ro

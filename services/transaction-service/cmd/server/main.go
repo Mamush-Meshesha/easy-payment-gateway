@@ -5,14 +5,14 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	gomigrate "payment-gateway/go-migrate"
 	"payment-gateway/go-observability"
 	"syscall"
 
-	"payment-gateway/transaction-service/internal/domain"
 	"payment-gateway/transaction-service/internal/infrastructure/kafka"
-	"payment-gateway/transaction-service/internal/models"
 	"payment-gateway/transaction-service/internal/repository"
 	"payment-gateway/transaction-service/internal/service"
+	"payment-gateway/transaction-service/migrations"
 
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -45,13 +45,14 @@ func main() {
 		log.Fatalf("database connections: %v", err)
 	}
 
-	// Auto migrate
-	db.Exec("CREATE EXTENSION IF NOT EXISTS \"uuid-ossp\";")
-	db.Exec("CREATE SCHEMA IF NOT EXISTS transaction;")
-	db.Exec("SET search_path TO transaction, public;")
-	if err := db.AutoMigrate(&models.Transaction{}, &models.TransactionStatusHistory{}, &domain.OutboxEvent{}); err != nil {
-		log.Fatalf("failed to auto migrate: %v", err)
+	sqlDB, err := db.DB()
+	if err != nil {
+		log.Fatalf("failed to get database handle: %v", err)
 	}
+	if err := gomigrate.ApplyInSchema(context.Background(), sqlDB, "transaction", "transaction-service", migrations.FS); err != nil {
+		log.Fatalf("failed to run migrations: %v", err)
+	}
+	db.Exec("SET search_path TO transaction, public;")
 
 	repo := repository.NewTransactionRepository(db)
 	svc := service.NewTransactionService(repo)

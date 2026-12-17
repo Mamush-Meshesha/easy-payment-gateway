@@ -10,6 +10,7 @@ import (
 	"io"
 	"log"
 	"os"
+	"strings"
 	"sync"
 )
 
@@ -25,8 +26,9 @@ func getMasterKey() ([]byte, error) {
 	masterKeyOnce.Do(func() {
 		raw := os.Getenv("VAULT_MASTER_KEY")
 		if raw == "" {
-			env := os.Getenv("ENV")
-			if env == "production" || env == "staging" {
+			// ECS sets ENVIRONMENT; older setups set ENV. Either one marks a
+			// real environment, where a built-in key must never be used.
+			if isRealEnvironment(os.Getenv("ENV")) || isRealEnvironment(os.Getenv("ENVIRONMENT")) {
 				initErr = errors.New("FATAL: VAULT_MASTER_KEY environment variable is required in production/staging")
 				return
 			}
@@ -105,4 +107,12 @@ func Decrypt(encoded string) (string, error) {
 	}
 
 	return string(plaintext), nil
+}
+
+func isRealEnvironment(env string) bool {
+	switch strings.ToLower(strings.TrimSpace(env)) {
+	case "production", "prod", "staging", "live":
+		return true
+	}
+	return false
 }

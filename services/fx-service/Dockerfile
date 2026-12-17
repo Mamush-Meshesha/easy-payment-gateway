@@ -25,4 +25,7 @@ WORKDIR /app
 COPY --from=builder /app/services/fx-service/app .
 COPY services/fx-service/rate-sources.json .
 
+RUN adduser -D -u 10001 appuser && chown -R appuser:appuser /app
+USER appuser
+
 CMD ["./app"]

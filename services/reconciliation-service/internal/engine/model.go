@@ -1,11 +1,15 @@
 package engine
 
 import (
+	"context"
 	"errors"
 	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+
+	gomigrate "payment-gateway/go-migrate"
+	"payment-gateway/reconciliation-service/migrations"
 )
 
 const (
@@ -271,5 +275,12 @@ type Payment struct {
 func (Payment) TableName() string { return "recon_payments" }
 
 func Migrate(db *gorm.DB) error {
+	if db.Dialector.Name() == "postgres" {
+		sqlDB, err := db.DB()
+		if err != nil {
+			return err
+		}
+		return gomigrate.Apply(context.Background(), sqlDB, "reconciliation-service", migrations.FS)
+	}
 	return db.AutoMigrate(&Account{}, &Movement{}, &Reference{}, &Cursor{}, &Statement{}, &Line{}, &Break{}, &BreakEvent{}, &Entry{}, &Payment{})
 }
