@@ -197,6 +197,12 @@ function PayForm({ session, onStarted }: { session: Session; onStarted: () => vo
   const [failure, setFailure] = useState<TextKey | null>(null);
   const [showQr, setShowQr] = useState(false);
   const heldAmount = useRef<number | null>(null);
+  // An attempt that fails at once comes back as a new last payment: the form is usable again.
+  const [lastPayment, setLastPayment] = useState(session.payment?.id);
+  if (lastPayment !== session.payment?.id) {
+    setLastPayment(session.payment?.id);
+    setSubmitting(false);
+  }
 
   const national = nationalNumber(phone, country.phone);
   const method = country.methods.find((m) => m.code === (picked || (national && likelyMethod(national, country.methods)))) ?? country.methods[0];

@@ -23,8 +23,8 @@ export default function About() {
             A payment gateway <span className="bg-linear-to-r from-primary to-chart-4 bg-clip-text text-transparent">built for Africa.</span>
           </h1>
           <p className="mt-6 max-w-2xl text-lg text-pretty text-muted-foreground sm:text-xl">
-            EasyPay lets a business in one African country take payments from all the others, each payer in their own currency and at a locked rate. Ethiopia is
-            our first market; the other countries are open in the sandbox.
+            EasyPay lets a business in one African country take payments from all the others, each payer in their own currency and at a locked rate. Every African
+            country is open in the sandbox, and each goes live as its partners connect.
           </p>
         </div>
       </section>

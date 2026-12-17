@@ -39,6 +39,11 @@ export class PaymentNotificationConsumer {
         if (event.status !== 'SUCCEEDED' && event.status !== 'FAILED') {
           return;
         }
+        // A failed refund also says FAILED; it is no payment and has no merchant to mail.
+        if ('refundId' in event || !event.paymentId || !event.merchantId) {
+          logger.warn('Skipping event that is not a payment status change', { offset: msg.originalMessage.message.offset, status: event.status });
+          return;
+        }
 
         const templateId = event.status === 'SUCCEEDED' ? 'payment.succeeded' : 'payment.failed';
         const eventId = `${event.paymentId}:${event.status}`;

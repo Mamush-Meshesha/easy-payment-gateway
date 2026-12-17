@@ -20,9 +20,12 @@ import { Backdrop, ClosingCta, SectionHeading, Steps } from '@/components/public
 import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
-const WALLETS = ['Telebirr', 'M-Pesa', 'CBE Birr'];
+// The sample checkout in the hero is an ETB payment, so it shows Ethiopian wallets.
+const SAMPLE_WALLETS = ['Telebirr', 'M-Pesa', 'CBE Birr'];
+// Wallets in the scheme catalog (packages/go-schemes) across the continent.
+const WALLETS = ['M-Pesa', 'MTN MoMo', 'Airtel Money', 'Orange Money', 'Wave', 'Telebirr'];
 
-const PROMISES = ['Every African country in the sandbox', 'Ethiopia goes live first', 'Test keys in minutes'];
+const PROMISES = ['Built for every African country', 'All of them open in the sandbox', 'Test keys in minutes'];
 
 const STEPS = [
   { title: 'Create an account', body: 'Get test API keys from the dashboard straight away.' },
@@ -71,7 +74,7 @@ function HeroVisual() {
         <p className="mt-4 text-xs text-muted-foreground">Amount to pay</p>
         <p className="text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">ETB 5,000.00</p>
         <div className="mt-4 space-y-2">
-          {WALLETS.map((w, i) => (
+          {SAMPLE_WALLETS.map((w, i) => (
             <div key={w} className={cn('flex items-center justify-between rounded-lg border px-3 py-2 text-sm', i === 0 && 'border-primary bg-primary/5')}>
               <span className="flex items-center gap-2">
                 <Smartphone className="size-4 text-muted-foreground" />
@@ -296,7 +299,7 @@ export default function LandingPage() {
 
       <section aria-label="Supported payment methods" className="border-b">
         <div className="mx-auto flex max-w-7xl flex-col items-center gap-6 px-4 py-10 sm:flex-row sm:justify-between sm:px-6">
-          <p className="text-sm font-medium text-muted-foreground">Starting with the wallets Ethiopians use</p>
+          <p className="text-sm font-medium text-muted-foreground">Mobile wallets across Africa</p>
           <ul className="flex flex-wrap items-center justify-center gap-x-10 gap-y-3">
             {[...WALLETS, 'QR code'].map((w) => (
               <li key={w} className="text-xl font-semibold tracking-tight text-muted-foreground">

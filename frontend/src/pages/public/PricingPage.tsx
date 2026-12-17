@@ -49,7 +49,7 @@ const PLANS: Plan[] = [
 
 const INCLUDED = [
   'Online and QR payments',
-  'Telebirr, M-Pesa and CBE Birr',
+  'Mobile wallets across Africa: M-Pesa, MTN MoMo, Airtel Money, Orange Money, Telebirr and more',
   'Test mode with sandbox providers',
   'Dashboard, reports and team roles',
   'Signed webhooks',
