@@ -1,788 +1,458 @@
-# Enterprise Payment Gateway
+# EasyPay — Pan-African Payment Gateway
 
-![Version](https://img.shields.io/badge/version-1.0.0-blue)
-![Architecture](https://img.shields.io/badge/architecture-Microservices-orange)
-![Security](https://img.shields.io/badge/security-Zero--Trust%20%28mTLS%29-brightgreen)
-![Financials](https://img.shields.io/badge/financials-Double--Entry%20Ledger-gold)
+EasyPay lets a business in one African country take payments from customers in
+another, in the customer's own mobile wallet and currency, and receive the money
+in its own currency. It also takes ordinary domestic payments.
 
-An enterprise-grade, highly resilient payment gateway designed for high-throughput financial transactions. This system is built on a polyglot microservice architecture featuring strictly consistent double-entry accounting, Zero-Trust network security, and asynchronous Kafka-based state orchestration to protect against external provider unreliability.
+It is built as 21 deployed microservices in Go and TypeScript (plus vault-service,
+ready for cards, and a Python fraud-model stub), a React dashboard, and
+infrastructure as code for AWS.
 
----
-
-## 🏗 System Architecture Overview
-
-The system is composed of **20 isolated microservices** routed through an Nginx Gateway. It is split into three technology stacks based on operational requirements: **Go** for high-performance financial core logic, **TypeScript/Express** for business management, and **Python** for machine learning inference.
-
-```mermaid
-flowchart TD
-    CLIENTS[Clients / Merchants]
-    GATEWAY[Nginx API Gateway]
-    
-    CLIENTS --> GATEWAY
-
-    subgraph TS_Services ["Express/TypeScript Services (Business Layer)"]
-        AUTH[Auth Service]
-        MERCHANT[Merchant Service]
-        ADMIN[Admin Service]
-        DASHBOARD[Dashboard BFF]
-        NOTIF[Notification Service]
-        REPORT[Reporting Service]
-        COMPLIANCE[Compliance Worker]
-    end
-
-    subgraph Go_Services ["Go Services (Financial Core)"]
-        PAYMENT[Payment Service]
-        PROVIDER[Provider Service]
-        LEDGER[Ledger Service]
-        TXN[Transaction Service]
-        WEBHOOK[Webhook Service]
-        RECON[Reconciliation Service]
-        SETTLE[Settlement Service]
-        RISK[Risk Service]
-        ROUTING[Routing Service]
-        PRICING[Pricing Service]
-        DISPUTE[Dispute Service]
-        FX[FX Service]
-    end
-
-    subgraph Python_Services ["Python Services (ML Layer)"]
-        ML[Risk ML Worker]
-    end
-
-    GATEWAY --> AUTH
-    GATEWAY --> MERCHANT
-    GATEWAY --> PAYMENT
-    GATEWAY --> TXN
-    GATEWAY --> DASHBOARD
-    GATEWAY --> ADMIN
-
-    %% External Systems
-    PROVIDER_EXT[External Providers e.g. Telebirr, CBE]
-    PROVIDER <-->|API Calls| PROVIDER_EXT
-    PROVIDER_EXT -->|Async Webhooks| TXN
-```
-
-### Technology Stack
-*   **API Gateway**: Nginx 
-*   **Business Services**: Node.js, Express, TypeScript, Prisma ORM
-*   **Financial Core**: Go, gRPC, GORM
-*   **Machine Learning**: Python, FastAPI/gRPC, scikit-learn
-*   **Databases**: PostgreSQL (Microservice Database-per-service pattern)
-*   **Message Broker**: Apache Kafka (Event-driven architecture & Outbox pattern)
-*   **Caching**: Redis
-*   **Observability**: OpenTelemetry, Prometheus, Grafana
+> **Status (December 2026).** The software runs end to end against partner
+> sandboxes and simulated banks: collection, FX, compliance, payout, returns,
+> netting, bank settlement over PAPSS with a correspondent-bank fallback,
+> reconciliation and a double-entry ledger. Real partner connections outside
+> Ethiopia, the settlement bank link, licences and a production AWS account are
+> still open. The full list is in [docs/remaining-work.md](docs/remaining-work.md).
 
 ---
 
-## 🔄 Service-to-Service Communication
+## Contents
 
-The gateway relies on two distinct communication patterns:
-1.  **Synchronous (gRPC)**: For operations requiring immediate consistency (e.g., deducting limits, writing to the Ledger, checking risk rules).
-2.  **Asynchronous (Kafka)**: For event broadcasting, long-running processes, and orchestrator loops.
-
-```mermaid
-flowchart TD
-    subgraph Event_Bus [Apache Kafka]
-        PAYMENT_EVENTS[Payment Events Topic]
-        MERCHANT_EVENTS[Merchant Events Topic]
-        AUTH_EVENTS[Auth Events Topic]
-    end
-
-    %% gRPC synchronous calls
-    AUTH -. gRPC .-> PAYMENT
-    MERCHANT -. gRPC .-> PAYMENT
-    PAYMENT -. gRPC .-> PROVIDER
-    PAYMENT -. gRPC .-> LEDGER
-    PAYMENT -. gRPC .-> RISK
-    SETTLE -. gRPC .-> LEDGER
-    RECON -. gRPC .-> LEDGER
-    DASHBOARD -. gRPC .-> REPORT
-    DASHBOARD -. gRPC .-> MERCHANT
-
-    %% Kafka asynchronous Publishes
-    PAYMENT == Publishes ==> PAYMENT_EVENTS
-    TXN == Publishes ==> PAYMENT_EVENTS
-    MERCHANT == Publishes ==> MERCHANT_EVENTS
-    AUTH == Publishes ==> AUTH_EVENTS
-
-    %% Kafka asynchronous Consumes
-    PAYMENT_EVENTS == Consumes ==> WEBHOOK
-    PAYMENT_EVENTS == Consumes ==> NOTIF
-    PAYMENT_EVENTS == Consumes ==> REPORT
-    PAYMENT_EVENTS == Consumes ==> PAYMENT
-```
+1. [The business](#1-the-business)
+2. [How a cross-border payment works](#2-how-a-cross-border-payment-works)
+3. [Features](#3-features)
+4. [Architecture](#4-architecture)
+5. [Services](#5-services)
+6. [Shared packages](#6-shared-packages)
+7. [Data](#7-data)
+8. [Security](#8-security)
+9. [Frontend](#9-frontend)
+10. [Infrastructure and deployment](#10-infrastructure-and-deployment)
+11. [Observability and operations](#11-observability-and-operations)
+12. [Testing](#12-testing)
+13. [Running it locally](#13-running-it-locally)
+14. [Repository layout](#14-repository-layout)
+15. [Further documentation](#15-further-documentation)
 
 ---
 
-## 💾 Database Architecture (Isolated Micro-Databases)
+## 1. The business
 
-The system utilizes 20 isolated PostgreSQL schemas. **Each service completely owns its data** and no cross-database JOINs are permitted. Data replication and references are handled logically.
+**The problem.** Paying a business in another African country usually means a
+card (which most people do not have), a slow bank transfer, or a money-transfer
+agent. Mobile wallets are everywhere, but they stop at the border.
 
-```mermaid
-erDiagram
-    "AUTH_DB" ||--o{ "Users" : manages
-    "AUTH_DB" ||--o{ "Roles (RBAC)" : manages
-    "AUTH_DB" ||--o{ "AuditLogs" : manages
+**What EasyPay does.**
 
-    "MERCHANT_DB" ||--o{ "Merchants" : manages
-    "MERCHANT_DB" ||--o{ "ApiKeys" : manages
-    "MERCHANT_DB" ||--o{ "Limits & Prefs" : manages
+| For | What they get |
+|---|---|
+| **Payers** | Pay with the wallet they already use (M-Pesa, telebirr, CBE Birr, MTN, Orange Money …), in their own currency, on a hosted checkout in their language (English, French, Arabic, Portuguese, Swahili, Amharic), by link, QR code, or on another phone. |
+| **Merchants** | One API and one dashboard for domestic and cross-border payments. A price and FX rate fixed before the payer pays. Payouts in their own currency to their own wallet or account. Refunds, disputes, reports, webhooks, a TEST mode with sandboxes. |
+| **The operator** | An admin console to open countries, schemes and corridors, set prices and FX spreads, watch liquidity, approve risky changes with a second person, reconcile partners' statements and see corridor KPIs. |
 
-    "PAYMENT_DB" ||--o{ "Payments" : manages
-    "PAYMENT_DB" ||--o{ "Refunds" : manages
-    "PAYMENT_DB" ||--o{ "PaymentStateHistory" : manages
+**How the money moves.** EasyPay does not wire each payment across the border.
+It keeps a **liquidity pool** with a partner in each country. The payer's money
+lands in the pool of the payer's country; the merchant is paid out of the pool
+of the merchant's country, at once. Once an hour the pools are **netted**: what
+each pair of countries owes the other is offset, and only the difference is
+settled between banks, over **PAPSS** (the Pan-African Payment and Settlement
+System) as ISO 20022 messages, with a **correspondent bank** as the fallback and
+**treasury** by hand after that.
 
-    "LEDGER_DB" ||--o{ "JournalEntries" : manages
-    "LEDGER_DB" ||--o{ "JournalLines" : manages
-    "LEDGER_DB" ||--o{ "Accounts" : manages
+**How it earns.**
 
-    "TRANSACTION_DB" ||--o{ "ProviderWebhooks" : handles
+- A **fee** per payment from a price list: a rate in basis points plus a fixed
+  amount, per merchant and currency, with tax shown separately. The fee is fixed
+  before the payer pays.
+- An **FX spread** per corridor on top of the market rate.
+- **Subscriptions** for merchants (billing-service).
+- Part of the fee can be shared with partners (revenue share, booked in the ledger).
 
-    "WEBHOOK_DB" ||--o{ "Deliveries" : dispatches
-    "WEBHOOK_DB" ||--o{ "Attempts" : tracks
+**Rules it keeps.**
 
-    "ADMIN_DB" ||--o{ "PaymentProviders" : registers
-    
-    "RISK_DB" ||--o{ "FraudRules" : enforces
-    "COMPLIANCE_DB" ||--o{ "KYC_Records" : tracks
-    "PRICING_DB" ||--o{ "FeeSchedules" : calculates
-    "ROUTING_DB" ||--o{ "RoutingRules" : determines
-    "DISPUTE_DB" ||--o{ "Chargebacks" : manages
-    "FX_DB" ||--o{ "ExchangeRates" : converts
-```
-
-### Key Schemas Detailed:
-*   **`payment_db`**: Owns financial intent. Uses Optimistic Concurrency Control (OCC). Contains `Payments`, `Refunds`, `PaymentStateHistory`, and `IdempotencyKeys`.
-*   **`ledger_db`**: The ultimate source of truth. Uses immutable **Double-Entry Accounting**. Entries can never be deleted or modified, only reversed.
-*   **`merchant_db`**: Contains `Merchants`, `ApiKeys` (hashed), `WebhookConfigs`, `ProviderConfigs`, and detailed `MerchantPreferences` and `MerchantPaymentMethods`.
-*   **`auth_db`**: Contains `Users`, `Credentials` (hashed), `Roles` (RBAC), and system-wide `AuditLogs`.
-*   **`webhook_db`**: Handles outgoing webhooks to merchants. Uses `Deliveries` and `Attempts` tables to track exponential backoff and retries.
+- **Fail closed with money.** When something is unknown (a partner does not
+  answer, a key is missing, a rate is too old), the system stops and asks rather
+  than guesses.
+- **Every cent is booked twice.** Every movement is a balanced double-entry
+  journal entry; checks prove the books balance.
+- **Nobody is charged twice or for nothing.** Idempotency keys, status queries
+  for lost answers, and automatic returns when a payout cannot be made.
+- **Compliance before money moves.** Sanctions screening, payer details where the
+  law asks for them (travel rule), and limits by the merchant's KYC tier.
 
 ---
 
-## 🛡 Security & Zero-Trust (mTLS & SPIFFE)
+## 2. How a cross-border payment works
 
-The system operates on an uncompromising **Zero-Trust** security model, assuming the internal VPC network is fundamentally untrusted. No service can communicate with another without cryptographic identity verification and method-level authorization.
+Example: a Kenyan payer pays an Ethiopian merchant.
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    participant Client as "Calling Service (payment-service)"
-    participant CA as "Internal Root CA (Root CA)"
-    participant Server as "Target Service (ledger-service)"
-    participant Interceptor as "Auth Interceptor (Universal)"
+    participant M as Merchant
+    participant P as payment-service
+    participant R as routing / pricing / fx
+    participant C as compliance-service
+    participant PV as provider-service
+    participant L as liquidity-service
+    participant S as settlement-service
+    participant LG as ledger-service
 
-    Note over Client,Server: Mutual TLS (mTLS) Handshake Phase
-    Client->>Server: ClientHello (Supported Ciphers + SNI)
-    Server->>Client: ServerHello + Server Certificate (X.509 with SPIFFE SAN)
-    Server->>Client: CertificateRequest (Demands Client Certificate)
-    Client->>Client: Validate Server Cert against Root CA
-    Client->>Server: Client Certificate (X.509 with SPIFFE SAN) + Finished
-    Server->>Server: Validate Client Cert against Root CA
-    Note over Client,Server: TLS Tunnel Established (Mutual Verification Complete)
-
-    Note over Server,Interceptor: Application Authorization Phase
-    Client->>Server: gRPC Call: RecordJournalEntry(payload, metadata: x-request-context)
-    Server->>Interceptor: Invoke AuthInterceptor(policyFunc)
-    Interceptor->>Interceptor: 1. ExtractIdentity(peer.AuthInfo) & Validate SPIFFE
-    Interceptor->>Interceptor: 2. PolicyFunc: Check S2S Matrix (Allow/Deny)
-    Interceptor->>Interceptor: 3. Context Anti-Spoofing: Verify Caller Service
-    Interceptor->>Interceptor: 4. Business Authorization: RequireMerchant
-    alt Authorized
-        Interceptor->>Server: Forward to gRPC Handler
-        Server-->>Client: 200 OK (Journal Entry Recorded)
-    else Unauthorized / Spoofed
-        Interceptor-->>Client: PERMISSION_DENIED / UNAUTHENTICATED
-    end
+    M->>P: POST /quotes (amount in KES, paid in ETB)
+    P->>R: corridor KE→ET, fee, FX rate locked
+    P-->>M: quote: payer pays X KES, merchant gets Y ETB
+    M->>P: POST /payments (quoteId, payer phone, payer details)
+    P->>C: screen payer, check limits
+    P->>PV: collect X KES from the payer's M-Pesa (Kenya)
+    PV-->>P: SUCCEEDED (callback or status query)
+    P->>LG: book collection and fee
+    P->>L: payment waits for money in the ET pool
+    L-->>S: covered: pay out
+    S->>PV: pay Y ETB to the merchant's wallet (Ethiopia)
+    PV-->>S: paid out → settlement PAID_OUT
+    Note over L: every hour: net KE↔ET, send the difference<br/>over PAPSS (pacs.009); refused → correspondent bank<br/>(pacs.008); refused again → held for treasury
 ```
 
-### 1. Public Key Infrastructure (PKI) & Certificate Provisioning
-Mutual TLS certificates are minted via automated scripts (`infra/scripts/generate-mtls.sh`) anchored by an internal Root Certificate Authority:
-*   **Root CA**: 4096-bit RSA self-signed authority (`CN=PaymentGateway Root CA`), stored securely in private infrastructure and never exposed publicly.
-*   **Service Certificates**: 2048-bit RSA keys minted individually for each microservice with dual Subject Alternative Names (SANs):
-    1.  **DNS SAN**: `<service-name>.payment-gateway.internal` and `localhost` (enabling seamless resolution in both AWS Cloud Map and local testing).
-    2.  **SPIFFE URI SAN**: Standardized identity string format:
-        $$\text{spiffe://payment-gateway/ns/}\{\text{environment}\}\text{/sa/}\{\text{service-name}\}$$
-        *(e.g., `spiffe://payment-gateway/ns/production/sa/payment-service`)*.
+**Payment status** (`payments.status`): `CREATED` → `PENDING` /
+`REQUIRES_ACTION` → `PROCESSING` → `SUCCEEDED` or `FAILED`; also `UNKNOWN`
+(partner's answer lost — resolved by a status query), `EXPIRED`, `CANCELLED`,
+`REFUNDED`. A payment that never reaches a partner fails after 5 minutes.
 
-### 2. Reciprocal Wire Encryption & Handshake Verification
-*   **Bidirectional Verification**: Unlike standard HTTPS where only the client verifies the server, mTLS requires the server to issue a `CertificateRequest`. Both sides must cryptographically prove possession of a private key signed by the shared Root CA.
-*   **Cryptographic Wire Encryption**: Eliminates vulnerability to eavesdropping, packet sniffing, or man-in-the-middle attacks on the VPC network.
-
-### 3. The 4-Phase Universal Interceptor Pipeline
-All gRPC endpoints in Go (`packages/go-grpc-auth`) and TypeScript (`packages/ts-grpc-auth`) run an interceptor pipeline prior to handing execution to business logic:
-
-1.  **Phase 1: Cryptographic Identity Extraction (`ExtractIdentity`)**:
-    Inspects `peer.AuthInfo`, validates the certificate chain against the trust bundle, extracts the SPIFFE URI, verifies the trust domain (`payment-gateway`), and extracts `{environment, serviceName}`. If no certificate is presented or the SAN is invalid, the call aborts immediately with `codes.Unauthenticated`.
-2.  **Phase 2: S2S Authorization Matrix (`PolicyFunc`)**:
-    The system checks an explicit whitelist matrix mapping caller identities to permitted gRPC methods. Even if a service is on the network and possesses a valid certificate, it cannot call arbitrary methods:
-    *   `payment-service` $\rightarrow$ `ledger.LedgerService/RecordJournalEntry` (**ALLOWED**)
-    *   `settlement-service` $\rightarrow$ `ledger.LedgerService/RecordJournalEntry` (**ALLOWED**)
-    *   `reporting-service` $\rightarrow$ `ledger.LedgerService/RecordJournalEntry` (**BLOCKED - `codes.PermissionDenied`**)
-3.  **Phase 3: Context Anti-Spoofing Check**:
-    Incoming gRPC metadata passes an `x-request-context` header containing user and tenant information. The interceptor cross-verifies `reqCtx.CallerService == identity.ServiceName`. If a rogue service claims to be `payment-service` in the payload but presents an identity certificate for `reporting-service`, the call is immediately rejected with `codes.PermissionDenied` and an audit security alert is generated.
-4.  **Phase 4: Business Authorization & Tenant Isolation (`RequireMerchant`)**:
-    For requests acting on behalf of merchants (`authType == "USER"`), the interceptor guarantees that the caller's JWT/session merchant ID matches the `targetMerchantID` of the payload, preventing cross-tenant data leakage.
-
-### 4. Service-to-Service (S2S) Method Access Matrix
-
-| Target Service | RPC Method | Permitted Calling Identities | Blocked Identities |
-| :--- | :--- | :--- | :--- |
-| **`ledger-service`** | `RecordJournalEntry` | `payment-service`, `settlement-service` | All other services (`PERMISSION_DENIED`) |
-| **`ledger-service`** | `GetAccountBalance` | `payment-service`, `settlement-service`, `dashboard-service` | All other services |
-| **`risk-service`** | `EvaluateRisk` | `payment-service` | All other services |
-| **`provider-service`**| `InitiatePayment` | `payment-service` | All other services |
-| **`notification-service`**| `SendPaymentNotification`| `payment-service`, `settlement-service` | All other services |
-| **`merchant-service`**| `GetMerchantConfig` | `payment-service`, `billing-service`, `dashboard-service` | All other services |
+**Settlement status** (cross-border, the money's way to the merchant):
+`PENDING` → `SETTLED` (covered by the pool) → `PAID_OUT`. If the payout is
+refused: `RETURN_PENDING` → `RETURNED` (the payer gets everything back) or
+`RETURN_FAILED` (a person must act).
 
 ---
 
-## ⚙️ Core Engineering Principles
+## 3. Features
 
-### 1. No Silent Fallbacks (Explicit State Modeling)
-Payments do not simply transition from `PENDING -> COMPLETED`. External networks fail. The system explicitly models uncertainty:
-*   `UNKNOWN`: Provider timed out. Requires manual/automated reconciliation.
-*   `COMPLETION_PENDING`: Provider succeeded, but the internal Ledger failed to post.
-Every single transition is permanently appended to `payment_state_history` to ensure a perfect audit trail.
+**Payments**
+- Domestic and cross-border mobile-money collection; cards are designed for
+  (vault-service tokenization) but not live.
+- Quotes with locked fee and FX rate; idempotency keys on every write.
+- Hosted checkout sessions, payment links (API), QR checkout, "pay on another phone".
+- Refunds (full and partial), automatic returns when a payout fails.
+- Lost or late partner answers resolved by status queries; a request that never
+  reached the partner is failed safely.
 
-### 2. The Asynchronous Orchestrator Loop
-To protect the system from out-of-order webhooks and provider unreliability:
-1.  **Payment Service** initiates a payment, saves state as `PENDING`, and halts.
-2.  **Transaction Service** (exclusively) receives the async webhook from the provider (e.g., Telebirr/M-Pesa), deduplicates it using Postgres `UNIQUE` constraints, and publishes an Outbox event to Kafka.
-3.  **Payment Service** consumes the Kafka event, records the final `JournalEntry` to the Ledger, and updates the payment to `SUCCEEDED`.
+**Cross-border network**
+- Country registry (currencies, business days, PAPSS membership), scheme catalog
+  of African wallets and banks, corridors with their own spread, netting switch,
+  payout retries and return time.
+- Liquidity pools per country, currency and partner, with minimum and target
+  balances; hourly netting; bank settlement over PAPSS or a correspondent bank.
+- FX from several sources, rejected when sources disagree or rates are too old.
 
-### 3. Exactly-Once Processing (Idempotency)
-All external-facing APIs and internal message consumers utilize strict Idempotency Keys and `ProcessedEvent` tables to ensure network retries never result in double-charging or double-crediting.
+**Merchant tools**
+- Dashboard: payments, settlements, invoices, refunds, disputes, reports and
+  exports, team members with roles, API keys, webhooks, TEST/LIVE switch.
+- Webhooks signed with HMAC, with a second secret during rotation, retried with
+  back-off.
+- Node SDK ([sdks/node](sdks/node)) and OpenAPI description ([docs/openapi.yaml](docs/openapi.yaml)).
 
----
-
-## 👥 Roles & Access Control
-
-The `auth-service` manages a full Role-Based Access Control (RBAC) system:
-*   `SUPER_ADMIN`: Global system administration.
-*   `MERCHANT_OWNER`: Full access to a specific merchant's organization.
-*   `MERCHANT_DEVELOPER`: Access to API keys and webhook logs.
-*   `MERCHANT_FINANCE`: Access to reporting, balances, and reconciliation.
-
-**API Authentication**: 
-Incoming requests to the Payment Gateway require either a `SECRET` key (backend-to-backend) or a `PUBLISHABLE` key (frontend/checkout).
-
----
-
-## 🚀 Key Endpoints (High-Level)
-
-### Payment API
-*   `POST /v1/payments` - Initiate a payment (Idempotent)
-*   `GET /v1/payments/:id` - Check payment status
-*   `POST /v1/payments/:id/refund` - Initiate a partial/full refund
-
-### Merchant API 
-*   `POST /v1/merchants/api-keys` - Generate a new secret key
-*   `POST /v1/merchants/webhooks` - Configure webhook endpoints
-*   `PATCH /v1/merchants/preferences` - Update routing and fee settings
-
-### Webhook & Event Dispatch
-*   **Ingestion**: External providers send data to `/v1/transactions/callback/:provider`
-*   **Dispatch**: `webhook-service` pushes securely to the Merchant's configured endpoints.
-
-### Internal RPCs (gRPC Only)
-*   `ledger.LedgerService/RecordJournalEntry`
-*   `provider.ProviderService/InitiatePayment`
-*   `risk.RiskService/EvaluateRisk`
+**Operator tools**
+- Admin console: merchants and KYC, corridors, countries, schemes, price list,
+  FX spreads, liquidity and currency positions, settlement instructions,
+  reconciliation breaks, corridor KPIs, compliance cases.
+- Two-person approval in LIVE for changes that move money or set prices.
+- Reconciliation of partners' and banks' statements (CSV, MT940, camt.053, API).
 
 ---
 
-## 💻 Frontend Architecture (Dashboard)
-
-The Merchant Dashboard is a Single Page Application (SPA) built to provide merchants with real-time insights, configuration management, and payment tracking. 
-
-### Technology Stack
-*   **Core**: React 19, TypeScript, Vite
-*   **State Management**: Redux Toolkit (`@reduxjs/toolkit`)
-*   **Routing**: React Router DOM
-*   **Styling**: Pure/Vanilla CSS with `classnames`
-*   **Icons**: Lucide React
-
-### State & Data Flow
-
-The frontend relies on a strictly unidirectional data flow. API requests are routed through the backend's Nginx Gateway, hitting the `dashboard-service` (BFF - Backend for Frontend), which acts as an aggregator for the internal microservices.
-
-```mermaid
-flowchart TD
-    subgraph Frontend [React SPA]
-        UI[UI Components / Pages]
-        ROUTER[React Router]
-        STORE[Redux Toolkit Store]
-        HOOKS[Custom Hooks & Thunks]
-    end
-
-    subgraph Backend
-        GATEWAY[Nginx API Gateway]
-        DASH_BFF[Dashboard Service BFF]
-        CORE_SERVICES[Internal Core Services]
-    end
-
-    ROUTER --> UI
-    UI --> HOOKS
-    HOOKS --> STORE
-    HOOKS <--> |REST API| GATEWAY
-    
-    GATEWAY --> DASH_BFF
-    DASH_BFF -. gRPC .-> CORE_SERVICES
-```
-
-### Directory Structure (Feature-Sliced)
-
-The codebase is organized into domain-driven feature modules and shared layers to ensure scalability as the dashboard grows:
-
-```text
-src/
- ├── components/  # Shared/reusable UI components (Buttons, Modals, Tables)
- ├── features/    # Domain-specific logic and isolated components (e.g., Auth, Payments)
- ├── pages/       # Route-level components mapping to views
- ├── layouts/     # Structural layouts (Sidebar, Header, Main Content area)
- ├── store/       # Redux Toolkit store configuration, slices, and selectors
- ├── services/    # API integration and data fetching logic
- ├── hooks/       # Custom React hooks (e.g., useAuth)
- └── utils/       # Helper functions and formatters (e.g., date-fns)
-```
-
----
-
-## ☁️ Cloud Architecture & Infrastructure Deployment
-
-The platform is deployed in a multi-tier, zero-trust cloud architecture hosted on **Amazon Web Services (AWS)** in the **Stockholm (`eu-north-1`)** region, orchestrated via **Terraform (Infrastructure as Code)**.
-
-| Component | Production Specification | Live Target / Endpoint |
-| :--- | :--- | :--- |
-| **Edge & Frontend** | Vercel Serverless Edge (Next.js/React SPA) | `https://easy-payment-gateway.vercel.app` |
-| **Web Application Firewall** | AWS WAFv2 (Regional Web ACL) | `payment-gateway-staging-waf` |
-| **Application Load Balancer** | AWS ALB (Multi-AZ Public Subnets) | `payment-gateway-staging-alb-1448992872.eu-north-1.elb.amazonaws.com` |
-| **Compute Engine** | AWS ECS on Fargate (Serverless Containers) | `payment-gateway-staging-cluster` (16 Microservices) |
-| **Service Discovery** | AWS Cloud Map Private DNS Namespace | `*.payment-gateway.internal` |
-| **Relational Database** | Amazon RDS PostgreSQL (Multi-Schema) | `payment-gateway-staging-postgres.ct6easkiwemw.eu-north-1.rds.amazonaws.com:5432` |
-| **In-Memory Cache & Locks**| Amazon ElastiCache Redis Cluster | `master.payment-gateway-staging-redis.pdpg9a.eun1.cache.amazonaws.com:6379` |
-| **Carrier Outbound NAT** | AWS Elastic IP (Deterministic Egress) | `51.20.39.80` (Telebirr / CBE Birr allowlisted) |
-| **Compliance Object Stores**| Amazon S3 (Encrypted via Customer KMS) | 4 Isolated Buckets (`kyc`, `disputes`, `settlement`, `audit`) |
-
----
-
-### 🌐 AWS Deployed Architecture Topology
-
-The live cloud infrastructure implements defense-in-depth isolation across three network tiers: Public Ingress, Private Application, and Private Data.
-
-```mermaid
-flowchart TD
-    subgraph Internet_Edge ["Edge & Public Internet"]
-        USER["Merchant & Admin Clients"]
-        VERCEL["Vercel Production Edge\n(easy-payment-gateway.vercel.app)"]
-        TELCO["Telecom / Banking Gateways\n(Telebirr, CBE Birr, Stripe, Chapa)"]
-    end
-
-    USER -->|HTTPS| VERCEL
-    VERCEL -->|Reverse Proxy /api/*| WAF
-
-    subgraph AWS_Cloud ["AWS Cloud (eu-north-1: Stockholm) — VPC 10.20.0.0/16"]
-        WAF["AWS WAFv2 Web ACL\n(Rate Limiting & OWASP Rules)"]
-        
-        subgraph Public_Subnets ["Public Subnets (10.20.0.0/24, 10.20.1.0/24)"]
-            ALB["Application Load Balancer (ALB)\n(Port 80/443 Path Routing)"]
-            NAT["NAT Gateway (EIP: 51.20.39.80)\nDeterministic Egress"]
-        end
-
-        WAF --> ALB
-
-        subgraph Private_App_Subnets ["Private Application Subnets (10.20.10.0/24, 10.20.11.0/24)"]
-            subgraph ECS_Cluster ["ECS Fargate Cluster: payment-gateway-staging-cluster"]
-                direction TB
-                subgraph Tier1_API ["Tier 1: Public Ingress Services"]
-                    AUTH["auth-service\n(:8080)"]
-                    PAYMENT["payment-service\n(:8080)"]
-                    MERCHANT["merchant-service\n(:8080)"]
-                    BILLING["billing-service\n(:8080)"]
-                    DASHBOARD["dashboard-service\n(:8080)"]
-                    REPORTING["reporting-service\n(:8080)"]
-                    DISPUTE["dispute-service\n(:8080)"]
-                    RECON["reconciliation-service\n(:8080)"]
-                end
-
-                subgraph Tier2_Admin ["Tier 2: Protected Admin API"]
-                    ADMIN["admin-service\n(:8080)"]
-                end
-
-                subgraph Tier3_Core ["Tier 3: Core Financial Engine (gRPC / Internal)"]
-                    LEDGER["ledger-service\n(:50051)"]
-                    RISK["risk-service\n(:50052)"]
-                    PROVIDER["provider-service\n(:50053)"]
-                    SETTLE["settlement-service\n(:50054)"]
-                    TXN["transaction-service\n(:50056)"]
-                end
-
-                subgraph Tier4_Async ["Tier 4: Event Workers & Delivery"]
-                    NOTIF["notification-service\n(:50055)"]
-                    WEBHOOK["webhook-service\n(:50057)"]
-                end
-            end
-
-            CLOUDMAP["AWS Cloud Map Service Discovery\n(*.payment-gateway.internal)"]
-            VPCE["AWS PrivateLink VPC Endpoints\n(ECR, CloudWatch Logs, Secrets Manager)"]
-        end
-
-        %% ALB Ingress Routes
-        ALB -->|"/api/v1/auth*"| AUTH
-        ALB -->|"/api/v1/payments*"| PAYMENT
-        ALB -->|"/api/v1/merchants*"| MERCHANT
-        ALB -->|"/api/v1/billing*"| BILLING
-        ALB -->|"/api/v1/dashboard*"| DASHBOARD
-        ALB -->|"/api/v1/reporting*"| REPORTING
-        ALB -->|"/api/v1/disputes*"| DISPUTE
-        ALB -->|"/api/v1/reconciliation*"| RECON
-        ALB -->|"/api/v1/admin*"| ADMIN
-
-        %% Internal RPC & Cloud Map
-        Tier1_API -. "gRPC / Cloud Map" .-> Tier3_Core
-        Tier1_API -.-> CLOUDMAP
-        Tier3_Core -.-> CLOUDMAP
-        Tier4_Async -.-> CLOUDMAP
-
-        %% Outbound egress
-        PROVIDER -->|"Direct Outbound"| NAT
-        WEBHOOK -->|"Webhook Callbacks"| NAT
-        NAT -->|"Deterministic IP: 51.20.39.80"| TELCO
-
-        subgraph Private_Data_Subnets ["Private Data Subnets (10.20.20.0/24, 10.20.21.0/24)"]
-            RDS[("Amazon RDS PostgreSQL 15\nMulti-Schema Isolation\nKMS Encrypted Storage")]
-            REDIS[("Amazon ElastiCache Redis\nDistributed Idempotency & Locks\nAUTH & TLS Encrypted")]
-        end
-
-        subgraph AWS_Storage_Services ["Encrypted Storage & Identity Management"]
-            KMS["AWS KMS\nCustomer Managed Keys"]
-            SECRETS["AWS Secrets Manager\n(RDS & Redis Credentials)"]
-            S3_KYC["S3: kyc-docs-rulo18"]
-            S3_DISP["S3: dispute-evidence-rulo18"]
-            S3_SETTLE["S3: settlement-statements-rulo18"]
-            S3_AUDIT["S3: audit-reports-rulo18"]
-        end
-
-        ECS_Cluster -->|Port 5432| RDS
-        ECS_Cluster -->|Port 6379| REDIS
-        ECS_Cluster -. IAM Role / KMS .-> AWS_Storage_Services
-        ECS_Cluster -. PrivateLink .-> VPCE
-    end
-```
-
----
-
-### ⚖️ Load Balancing Architecture & Traffic Ingress Engine
-
-The platform manages high-throughput, fault-tolerant traffic distribution through an **AWS Application Load Balancer (ALB)** acting in concert with the Vercel edge reverse proxy:
+## 4. Architecture
 
 ```mermaid
 flowchart LR
-    subgraph Edge ["1. Edge Tier"]
-        CLIENT["Client / Web Browser"]
-        VERCEL["Vercel Serverless Edge (Next.js / React SPA)"]
+    subgraph Clients
+      FE[React dashboard & checkout]
+      API[Merchant servers / SDK]
     end
-
-    subgraph Perimeter ["2. Perimeter Ingress Tier"]
-        WAF["AWS WAFv2 Web ACL (Rate Limiter + OWASP CRS)"]
-        ALB["AWS Application Load Balancer (Multi-AZ Public Subnets)"]
-    end
-
-    subgraph Compute ["3. Private Compute Tier (ECS Fargate)"]
-        AUTH_TG["auth-service-tg (:3001)"]
-        PAY_TG["payment-service-tg (:8084)"]
-        MERCH_TG["merchant-service-tg (:3002)"]
-        BILL_TG["billing-service-tg (:3016)"]
-        ADMIN_TG["admin-service-tg (:3003)"]
-        DASH_TG["dashboard-service-tg (:3009)"]
-        REP_TG["reporting-service-tg (:3008)"]
-        DISP_TG["dispute-service-tg (:3017)"]
-        RECON_TG["recon-service-tg (:3011)"]
-    end
-
-    CLIENT -->|"HTTPS: easy-payment-gateway.vercel.app"| VERCEL
-    VERCEL -->|"Rewrite /api/* to ALB DNS"| WAF
-    WAF --> ALB
-
-    ALB -->|"Priority 10: /api/v1/auth*"| AUTH_TG
-    ALB -->|"Priority 20: /api/v1/payments*"| PAY_TG
-    ALB -->|"Priority 30: /api/v1/merchants*"| MERCH_TG
-    ALB -->|"Priority 40: /api/v1/billing*"| BILL_TG
-    ALB -->|"Priority 50: /api/v1/admin*"| ADMIN_TG
-    ALB -->|"Priority 60: /api/v1/dashboard*"| DASH_TG
-    ALB -->|"Priority 70: /api/v1/reporting*"| REP_TG
-    ALB -->|"Priority 80: /api/v1/disputes*"| DISP_TG
-    ALB -->|"Priority 90: /api/v1/reconciliation*"| RECON_TG
+    FE & API --> GW[Gateway: nginx locally · ALB + WAF on AWS]
+    GW --> T1[Public APIs<br/>auth · payment · merchant · billing]
+    GW --> T2[Admin & BFF<br/>admin · dashboard · reporting · dispute]
+    T1 & T2 -- gRPC + mTLS --> T3[Core services<br/>ledger · risk · provider · settlement · pricing<br/>fx · routing · liquidity · compliance · reconciliation<br/>notification · webhook · vault]
+    T1 & T3 -- outbox → Kafka --> K[(Kafka)]
+    K --> W[transaction · webhook · ledger · reporting · notification consumers]
+    T3 --> PV[Partners: M-Pesa, telebirr, CBE Birr, sandboxes]
+    T3 --> BK[Banks: PAPSS, correspondent bank<br/>ISO 20022 files]
+    T1 & T2 & T3 --> DB[(PostgreSQL)]
+    T1 & T3 --> R[(Redis)]
 ```
 
-#### 1. Ingress & Load Balancing Mechanics
-*   **Dual-AZ Public Deployment**: The ALB (`payment-gateway-staging-alb-1448992872.eu-north-1.elb.amazonaws.com`) is deployed across two independent Availability Zones (`subnet-06530bc9522bdc06f` in `eu-north-1a` and `subnet-05878daa7174b910e` in `eu-north-1b`).
-*   **Edge Reverse-Proxy Integration**: The Vercel frontend ([`https://easy-payment-gateway.vercel.app`](https://easy-payment-gateway.vercel.app)) routes all backend API traffic seamlessly via an edge rewrite rule (`/api/:path*` $\rightarrow$ `http://payment-gateway-staging-alb.../api/:path*`), ensuring single-origin security and eliminating browser CORS preflight overhead.
-*   **HTTP Request Smuggling Protection**: The ALB is provisioned with `drop_invalid_header_fields = true`, automatically terminating requests with malformed, duplicated, or non-RFC compliant HTTP headers before they reach backend containers.
-*   **Cryptographic TLS Termination**: Inbound HTTPS traffic is terminated with the modern AWS security policy `ELBSecurityPolicy-TLS13-1-2-2021-06`, enforcing TLS 1.3 and TLS 1.2 with perfect forward secrecy (PFS).
+**Styles and patterns used**
 
-#### 2. Priority-Ordered Path Routing Matrix
-The ALB evaluates incoming requests using a strictly prioritized rule engine:
+| Pattern | Where |
+|---|---|
+| Microservices, one bounded context each | 21 deployed services, see §5 |
+| Synchronous gRPC with mutual TLS | every service-to-service call |
+| Transactional outbox → Kafka | payment, transaction, merchant: events are written in the same DB transaction as the change, then relayed |
+| Idempotent consumers | ledger, webhook, notification, reporting, settlement |
+| Orchestration (not choreography) for payments | payment-service drives each payment's state machine |
+| Double-entry ledger | ledger-service; every journal entry balances |
+| Backend for frontend | dashboard-service for the merchant dashboard |
+| Advisory-lock job guards | scheduled jobs run once even with several copies |
+| Versioned migrations | `packages/go-migrate` (Go), Prisma Migrate (TypeScript) |
+| ISO 20022 messaging | pacs.008/009 out, pacs.002, camt.053/054 in |
+| Adapters behind one interface | provider-service partner integrations |
 
-| Priority | Match Pattern | Target Group | Container Port | Health Check Path | Routing Policy |
-| :---: | :--- | :--- | :---: | :---: | :--- |
-| **10** | `/api/v1/auth*` | `payment-gateway-staging-auth-service-tg` | `3001` | `/health` | Round-robin / Least Outstanding |
-| **20** | `/api/v1/payments*`, `/api/v1/checkout*` | `payment-gateway-staging-payment-service-tg` | `8084` | `/health` | Round-robin / Least Outstanding |
-| **30** | `/api/v1/merchants*` | `payment-gateway-staging-merchant-service-tg` | `3002` | `/health` | Round-robin / Least Outstanding |
-| **40** | `/api/v1/billing*` | `payment-gateway-staging-billing-service-tg` | `3016` | `/health` | Round-robin / Least Outstanding |
-| **50** | `/api/v1/admin*` | `payment-gateway-staging-admin-service-tg` | `3003` | `/health` | Round-robin / Least Outstanding |
-| **60** | `/api/v1/dashboard*` | `payment-gateway-staging-dashboard-service-tg` | `3009` | `/health` | Round-robin / Least Outstanding |
-| **70** | `/api/v1/reporting*` | `payment-gateway-staging-reporting-service-tg` | `3008` | `/health` | Round-robin / Least Outstanding |
-| **80** | `/api/v1/disputes*` | `payment-gateway-staging-dispute-service-tg` | `3017` | `/health` | Round-robin / Least Outstanding |
-| **90** | `/api/v1/reconciliation*`| `payment-gateway-staging-reconciliation-service-tg`| `3011` | `/health` | Round-robin / Least Outstanding |
+**Languages**
 
-#### 3. Health Checks & Zero-Downtime Task Draining
-*   **Target Type `ip`**: The ALB routes traffic directly to the private Elastic Network Interfaces (ENIs) of the Fargate tasks, eliminating double-NAT hops.
-*   **Proactive Health Monitoring**: Every 30 seconds, the ALB checks each container task at `/health`. A task must respond with HTTP `200-399` within a 5-second timeout window across 2 consecutive checks to be declared healthy. If 3 consecutive checks fail, the task is immediately pulled from routing.
-*   **Graceful Deregistration (`deregistration_delay = 15s`)**: During blue/green deployments or auto-scaling task replacements, active in-flight transactions are permitted up to 15 seconds to gracefully finalize before container termination.
-
----
-
-### 🛡️ Security Architecture & 5-Layer Defense-in-Depth Protection
-
-The payment gateway secures financial transactions through five concentric layers of defense. A compromise at any single boundary is halted by the next layer:
-
-```text
-┌────────────────────────────────────────────────────────────────────────┐
-│  LAYER 1: Edge & Threat Mitigation                                     │
-│  - Vercel DDoS protection + AWS WAFv2 Regional Web ACL                 │
-│  - OWASP Top 10 CRS, Bad Inputs Rule Set, IP Reputation               │
-│  - Per-IP Rate Limiting (2,000 req / 5-min window)                     │
-└───────────────────────────────────┬────────────────────────────────────┘
-                                    │
-┌───────────────────────────────────▼────────────────────────────────────┐
-│  LAYER 2: Perimeter Ingress & Public TLS Termination                    │
-│  - AWS Application Load Balancer (Multi-AZ Public Subnets)             │
-│  - TLS 1.3/1.2 Termination with Perfect Forward Secrecy                │
-│  - drop_invalid_header_fields prevents HTTP request smuggling           │
-│  - Strict Path-Based Whitelist routing (Non-matching routes get 404)    │
-└───────────────────────────────────┬────────────────────────────────────┘
-                                    │
-┌───────────────────────────────────▼────────────────────────────────────┐
-│  LAYER 3: 4-Tier Zero-Trust Network Isolation (Security Groups)         │
-│  - Tier 1 Public SG: Accepts traffic ONLY from alb_security_group       │
-│  - Tier 2 Admin SG:  Accepts traffic ONLY from admin-path rules        │
-│  - Tier 3 Core SG:   ZERO ALB ingress. Accepts ONLY gRPC from Tier 1/2  │
-│  - Tier 4 Worker SG: Dedicated to async consumers & delivery            │
-│  - Data Tier SGs:    RDS & Redis accept connections ONLY from ECS tasks │
-└───────────────────────────────────┬────────────────────────────────────┘
-                                    │
-┌───────────────────────────────────▼────────────────────────────────────┐
-│  LAYER 4: Service-to-Service Cryptographic Identity (mTLS & SPIFFE)    │
-│  - Private AWS Cloud Map DNS mesh (*.payment-gateway.internal)         │
-│  - Universal bidirectional X.509 certificate verification (Root CA)    │
-│  - SPIFFE Identity enforcement in certificate SANs                     │
-│  - gRPC Interceptor S2S Authorization Matrix + Context Anti-Spoofing   │
-└───────────────────────────────────┬────────────────────────────────────┘
-                                    │
-┌───────────────────────────────────▼────────────────────────────────────┐
-│  LAYER 5: Data Persistence, Cryptography & Compliance                  │
-│  - Amazon RDS: Microservice schema isolation (Zero cross-schema JOINs) │
-│  - ElastiCache Redis: Distributed Idempotency Keys (SETNX)             │
-│  - AWS KMS Customer Managed Keys: SSE-KMS for RDS & S3 compliance     │
-│  - AWS Secrets Manager: Dynamic rotation of database & auth credentials│
-│  - AWS PrivateLink: Internal VPC endpoints for ECR, Logs, Secrets      │
-└────────────────────────────────────────────────────────────────────────┘
-```
-
-1.  **Layer 1 (WAF & Rate Limiting)**: Protects against volumetric layer-7 attacks and exploits before hitting the compute cluster.
-2.  **Layer 2 (Perimeter ALB)**: Strictly exposes whitelisted REST routes and ensures internal service network addresses remain hidden from the public internet.
-3.  **Layer 3 (Network Isolation)**: The core financial engines (`ledger-service`, `risk-service`, `provider-service`) have no route to the internet and no ingress path from the ALB. They can only be reached over private subnets by Tier 1 services.
-4.  **Layer 4 (mTLS & SPIFFE)**: If a pod or container in Tier 1 is compromised, the attacker cannot execute unauthorized operations on the Ledger or Risk engine because calls without a verified SPIFFE client certificate are blocked with `PERMISSION_DENIED`.
-5.  **Layer 5 (Data & Keys)**: Storage is encrypted with dedicated KMS keys, and sensitive operations require Redis distributed locks to eliminate race conditions and double charges.
+- **Go 1.26** — the money core: payments, ledger, settlement, FX, routing,
+  liquidity, compliance, reconciliation (Gin, GORM, gRPC, kafka-go, go-redis).
+- **TypeScript on Node 20** — accounts and management APIs: auth, merchants,
+  admin, dashboard BFF, reporting, notifications (Express, Prisma, grpc-js, kafkajs).
+- **Python** — `risk-ml-worker`, a fraud-model stub; not deployed.
+- **React 19 + TypeScript** — dashboard and checkout.
+- **Terraform** — AWS infrastructure; **Bash/Node** — operations and test scripts.
 
 ---
 
-### 🔄 How Everything Works: End-to-End Payment Lifecycle & Protection Walkthrough
+## 5. Services
 
-The following trace details the execution and multi-layer protection applied during a single financial transaction:
+Ports are the ones used on AWS (`infra/terraform/modules/ecs/main.tf`). "Tier"
+is the network security group it runs in.
 
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Customer as "Customer / Browser"
-    participant Vercel as "Vercel Edge (easy-payment-gateway)"
-    participant WAF as "AWS WAFv2"
-    participant ALB as "AWS ALB"
-    participant Pay as "payment-service (Tier 1)"
-    participant Redis as "ElastiCache Redis"
-    participant Risk as "risk-service (Tier 3)"
-    participant Ledger as "ledger-service (Tier 3)"
-    participant RDS as "RDS PostgreSQL"
-    participant Prov as "provider-service (Tier 3)"
-    participant NAT as "AWS NAT Gateway"
-    participant Telco as "External Bank / Telco"
+### Public APIs (tier 1, behind the load balancer)
 
-    %% Step 1: Checkout Initiation
-    Customer->>Vercel: POST /api/v1/payments (Payload + Idempotency-Key)
-    Vercel->>WAF: Forward HTTPS request with headers
-    WAF->>WAF: Layer 1: Check Rate Limits, OWASP CRS, SQLi rules
-    WAF->>ALB: Forward inspected traffic
-    ALB->>ALB: Layer 2: Terminate TLS, validate headers, match /api/v1/payments*
-    ALB->>Pay: Layer 3: Forward to Target Group (Port 8084)
+| Service | Lang | HTTP / gRPC | Role |
+|---|---|---|---|
+| **payment-service** | Go | 8084 / 50051 | The orchestrator. Quotes, payments, checkout sessions, refunds, returns, FX quotes. Drives each payment through risk, compliance, routing, pricing, FX and the partner; resolves lost answers by status queries; writes events to its outbox. Public paths: `/api/v1/payments`, `/checkout`, `/quotes`, `/fx/quote`. |
+| **auth-service** | TS | 3001 / 50051 | Sign-in, refresh tokens (Redis), password reset, invitations, roles. Validates tokens for other services over gRPC. |
+| **merchant-service** | TS | 3002 / 50052 | Merchants, KYC and tiers, API keys (stored as SHA-256 hashes), webhook configuration (secrets encrypted), payout destinations, preferences. |
+| **billing-service** | Go | 3016 / — | Merchant subscriptions and invoices for the platform's own charges. |
 
-    %% Step 2: Idempotency Lock
-    Pay->>Redis: Layer 5: Acquire Idempotency Lock (SETNX lock:idem:<key>)
-    alt Lock Failed / Duplicate Key
-        Redis-->>Pay: Duplicate Request Detected
-        Pay-->>Customer: 409 Conflict / Return Cached Result
-    end
-    Redis-->>Pay: Lock Acquired (TTL: 120s)
+### Admin and backend-for-frontend (tier 2)
 
-    %% Step 3: mTLS Risk Check
-    Pay->>Risk: Layer 4: gRPC EvaluateRisk() via Cloud Map (mTLS)
-    Note over Pay,Risk: Both services verify X.509 certs & SPIFFE URI
-    Risk->>Risk: Evaluate fraud velocity & limits
-    Risk-->>Pay: Risk Score: LOW (Approved)
+| Service | Lang | HTTP | Role |
+|---|---|---|---|
+| **admin-service** | TS | 3003 | The operator's API: merchants, network (countries, schemes, corridors), prices, FX spreads, liquidity, treasury, reconciliation, approvals (two people in LIVE). |
+| **dashboard-service** | TS | 3009 | BFF for the merchant dashboard; gathers data from the Go services over gRPC. Merchants reach disputes through it. |
+| **reporting-service** | TS | 3008 | Builds reporting projections from Kafka events; charts and exports. |
+| **dispute-service** | Go | 3017 | Disputes and chargebacks, evidence in object storage, deadlines. |
 
-    %% Step 4: mTLS Ledger Pending Entry
-    Pay->>Ledger: Layer 4: gRPC RecordJournalEntry() (mTLS)
-    Note over Pay,Ledger: Ledger interceptor verifies S2S Matrix authorization
-    Ledger->>RDS: Layer 5: Post Pending Journal Entry (Debit: Customer Hold, Credit: Escrow)
-    RDS-->>Ledger: Commit OK
-    Ledger-->>Pay: Journal Entry Recorded (Txn ID: txn_8921)
+### Core (tier 3, private, gRPC only unless noted)
 
-    %% Step 5: Provider Execution via NAT EIP
-    Pay->>Prov: Layer 4: gRPC InitiatePayment() (mTLS)
-    Prov->>NAT: Dispatch HTTP POST to Bank B2B API
-    NAT->>Telco: Egress via Deterministic IP 51.20.39.80 (Allowlisted)
-    Telco-->>NAT: Provider Response: PENDING_CONFIRMATION
-    NAT-->>Prov: Forward HTTP 200
-    Prov-->>Pay: Provider Response Received
+| Service | Lang | gRPC | Role |
+|---|---|---|---|
+| **ledger-service** | Go | 50053 | Double-entry journal and balances for every account: payer funds, merchant balances, fees, tax, pools, partners. |
+| **risk-service** | Go | 50054 | Limits and velocity rules checked before collecting. ML scoring is off (`RISK_ML_ADDR` unset). |
+| **provider-service** | Go | 50055 | Partner adapters: M-Pesa (Ethiopia), telebirr, CBE Birr, and sandboxes per country; collection, payout, refund, status query; signed callbacks; a conformance kit to certify a scheme. |
+| **settlement-service** | Go | 50057 | Merchant payouts and their state machine, retries, returns when refused, tax rates. |
+| **reconciliation-service** | Go | 50071 | Reads partners' and banks' statements (CSV, MT940, camt.053, API), matches them with what the services recorded, books them, keeps every break until explained. |
+| **notification-service** | TS | 50058 | Emails (SMTP) from events, with retries and delivery leases. |
+| **pricing-service** | Go | 50064 | Price list per merchant and currency, fees and tax, partners' revenue share. |
+| **fx-service** | Go | 50067 | Rates from several sources (median within a band, at least N fresh sources, max age), spreads per corridor, rate locks for quotes. |
+| **routing-service** | Go | 50066 | Country registry, scheme catalog, corridors, rail health and KPI baselines; chooses how a payment is collected and paid out. |
+| **liquidity-service** | Go | 50069 | Pools per country/currency/partner, covering payouts, hourly netting, settlement instructions to PAPSS / correspondent bank / treasury as ISO 20022 files. |
+| **compliance-service** | Go | 50070 | Sanctions lists and screening, travel-rule checks, KYC limits, cases and clearances, merchant re-screening. |
+| **webhook-service** | Go | 50056 | Delivers signed webhooks to merchants with retries; own security group with outbound internet. |
+| **vault-service** | Go | 50059 | Card tokenization (AES-256-GCM). Not called yet; deployed when card acquiring arrives. |
 
-    %% Step 6: Finalization & Response
-    Pay->>RDS: Update Payment State: PENDING -> SUCCESS
-    Pay->>Redis: Cache Idempotent Response (TTL: 24h) & Release Lock
-    Pay-->>Customer: 201 Created (Payment Succeeded, Reference: REF-99120)
-```
+### Workers (tier 4, no inbound traffic)
 
-#### Step-by-Step Security Execution:
-1.  **Edge Ingestion**: The browser triggers a payment. Vercel acts as the CDN edge proxy and passes the request to AWS.
-2.  **Perimeter Inspection**: AWS WAF validates the request against SQL injection, known bad user agents, and IP rate limits.
-3.  **ALB Routing**: The ALB terminates public TLS and routes the traffic exclusively to the `payment-service` target group in Private Subnet A or B.
-4.  **Distributed Lock (Redis)**: `payment-service` executes a `SETNX` on the client's `Idempotency-Key` in ElastiCache Redis. If a network retry occurs concurrently, only one request acquires the lock, completely preventing duplicate charges.
-5.  **Risk Assessment over mTLS**: `payment-service` resolves `risk-service.payment-gateway.internal:50054` via Cloud Map and performs an mTLS handshake. Both services verify X.509 certificates. The `risk-service` interceptor verifies the SPIFFE SAN `spiffe://payment-gateway/ns/production/sa/payment-service` before processing the risk score.
-6.  **Double-Entry Ledger Reservation**: `payment-service` connects to `ledger-service.payment-gateway.internal:50053` via mTLS. The Ledger interceptor checks the S2S access matrix. Once verified, the Ledger inserts an immutable double-entry journal record into the PostgreSQL `ledger` schema.
-7.  **Deterministic Provider Egress**: `provider-service` dispatches the payment instruction to the external telecom (e.g., Telebirr or CBE Birr) through the single-AZ AWS NAT Gateway. The external bank sees the incoming connection from the allowlisted static Elastic IP **`51.20.39.80`**.
-8.  **Commit & Cache**: The payment status is committed, cached in Redis for idempotent replay, and a success response is returned to the client.
+| Service | Lang | Role |
+|---|---|---|
+| **transaction-service** | Go | Read model of transactions for dashboards and reports; relays its outbox to Kafka. |
+| **risk-ml-worker** | Python | Fraud-score stub, not deployed (see remaining-work U4). |
+
+Who may call which gRPC method is fixed in one place,
+[packages/go-grpc-auth/policy.go](packages/go-grpc-auth/policy.go), and
+documented in [docs/security/s2s-authorization-matrix.md](docs/security/s2s-authorization-matrix.md).
 
 ---
 
-### 🗺️ Network & Subnet Allocation (VPC `10.20.0.0/16`)
+## 6. Shared packages
 
-The AWS VPC (`vpc-0f80380c03be17d3c`) spans two Availability Zones in `eu-north-1` (Stockholm):
-
-| Subnet Type | CIDR Block | Availability Zone | Subnet ID | Deployed Workloads |
-| :--- | :--- | :--- | :--- | :--- |
-| **Public A** | `10.20.0.0/24` | `eu-north-1a` (`eun1-az1`) | `subnet-06530bc9522bdc06f` | ALB Primary, NAT Gateway (`51.20.39.80`) |
-| **Public B** | `10.20.1.0/24` | `eu-north-1b` (`eun1-az2`) | `subnet-05878daa7174b910e` | ALB Secondary |
-| **Private App A** | `10.20.10.0/24` | `eu-north-1a` (`eun1-az1`) | `subnet-02cc13deaa844777c` | ECS Fargate Microservices, VPC Endpoints |
-| **Private App B** | `10.20.11.0/24` | `eu-north-1b` (`eun1-az2`) | `subnet-0779619888156c00a` | ECS Fargate Microservices, VPC Endpoints |
-| **Private Data A**| `10.20.20.0/24` | `eu-north-1a` (`eun1-az1`) | `subnet-04ee165032c78e794` | RDS PostgreSQL, ElastiCache Redis Primary |
-| **Private Data B**| `10.20.21.0/24` | `eu-north-1b` (`eun1-az2`) | `subnet-0a4518be691b0250c` | RDS PostgreSQL Standby, ElastiCache Replica |
-
-> **Carrier White-listing Notice:** All outbound calls to external banking and telecommunications APIs (such as Telebirr B2B, CBE Birr, and Chapa) egress via the static Elastic IP **`51.20.39.80`** assigned to the VPC NAT Gateway, enabling deterministic IP whitelisting.
-
----
-
-### 🚀 ECS Fargate Microservice Fleet & Service Discovery
-
-All 16 backend microservices run as containerized tasks in the serverless ECS Cluster `payment-gateway-staging-cluster`. Internal inter-service communication resolves via **AWS Cloud Map** (`payment-gateway.internal`):
-
-| Microservice | Tier | HTTP Port | gRPC Port | Cloud Map Discovery Domain | ALB Routing Path |
-| :--- | :---: | :---: | :---: | :--- | :--- |
-| **`auth-service`** | Tier 1 | `3001` | `50051` | `auth-service.payment-gateway.internal` | `/api/v1/auth*` |
-| **`payment-service`** | Tier 1 | `8084` | `50051` | `payment-service.payment-gateway.internal` | `/api/v1/payments*`, `/api/v1/checkout*` |
-| **`merchant-service`** | Tier 1 | `3002` | `50052` | `merchant-service.payment-gateway.internal` | `/api/v1/merchants*` |
-| **`billing-service`** | Tier 1 | `3016` | — | `billing-service.payment-gateway.internal` | `/api/v1/billing*` |
-| **`admin-service`** | Tier 2 | `3003` | — | `admin-service.payment-gateway.internal` | `/api/v1/admin*` |
-| **`dashboard-service`** | Tier 2 | `3009` | — | `dashboard-service.payment-gateway.internal` | `/api/v1/dashboard*` |
-| **`reporting-service`** | Tier 2 | `3008` | — | `reporting-service.payment-gateway.internal` | `/api/v1/reporting*` |
-| **`dispute-service`** | Tier 2 | `3017` | — | `dispute-service.payment-gateway.internal` | `/api/v1/disputes*` |
-| **`reconciliation-service`**| Tier 3 | `3011` | — | `reconciliation-service.payment-gateway.internal`| `/api/v1/reconciliation*`|
-| **`ledger-service`** | Tier 3 | — | `50053` | `ledger-service.payment-gateway.internal` | _Internal Only_ |
-| **`risk-service`** | Tier 3 | `8086` | `50054` | `risk-service.payment-gateway.internal` | _Internal Only_ |
-| **`provider-service`** | Tier 3 | `8087` | `50055` | `provider-service.payment-gateway.internal` | _Internal Only_ |
-| **`settlement-service`** | Tier 3 | `3010` | `50057` | `settlement-service.payment-gateway.internal` | _Internal Only_ |
-| **`transaction-service`** | Tier 4 | — | — | `transaction-service.payment-gateway.internal` | _Internal Only_ |
-| **`notification-service`** | Tier 4 | `3007` | `50058` | `notification-service.payment-gateway.internal` | _Internal Only_ |
-| **`webhook-service`** | Tier 4 | — | `50056` | `webhook-service.payment-gateway.internal` | _Internal Only_ |
+| Package | Purpose |
+|---|---|
+| `go-money` | Minor units (int64) ↔ decimal strings per currency; no floats for money. |
+| `go-iso20022` | Build and read ISO 20022 messages (pacs.008, pacs.009, pacs.002, camt.053, camt.054). |
+| `go-schemes` | Starting catalog of African payment schemes. |
+| `go-msisdn` | Mobile-number checks for every country in the registry. |
+| `go-pii` | AES-256-GCM sealing of personal data plus a keyed hash to find a person without storing who they are. |
+| `go-grpc-auth` / `ts-grpc-auth` | mTLS credentials and the service-to-service method policy. |
+| `go-callbackauth` | Verifies partners' callbacks (signatures). |
+| `go-migrate` | Versioned SQL migrations with checksums and advisory locks; job locks. |
+| `go-observability` / `shared-observability` | Metrics, tracing, database pool limits. |
+| `go-logger`, `go-apierrors`, `api-errors` | Structured logs and one error format for every API. |
+| `shared-kafka`, `event-schemas` | Kafka client (TLS, SCRAM) and event shapes. |
+| `shared-auth` | Token checks for the TypeScript services. |
+| `protobuf` | gRPC contracts for every service. |
 
 ---
 
-### 💾 Data Persistence, Caching & Compliance Storage
+## 7. Data
 
-1. **Amazon RDS PostgreSQL 15**:
-   - Endpoint: `payment-gateway-staging-postgres.ct6easkiwemw.eu-north-1.rds.amazonaws.com:5432`
-   - Master credentials managed and rotated via AWS Secrets Manager (`arn:aws:secretsmanager:...:rds/master-credentials-6q6iYF`).
-   - Encryption at rest backed by AWS KMS Key (`arn:aws:kms:...:key/7ce758aa-b4fc-4b1e-9aa5-f283ced521b8`).
-   - Schemas are partitioned per service domain (`auth`, `payments`, `ledger`, `merchants`, `billing`, `risk`, etc.).
-2. **Amazon ElastiCache for Redis**:
-   - Primary: `master.payment-gateway-staging-redis.pdpg9a.eun1.cache.amazonaws.com:6379`
-   - Replica: `replica.payment-gateway-staging-redis.pdpg9a.eun1.cache.amazonaws.com:6379`
-   - Used for distributed idempotency tokens (`Idempotency-Key` headers), transaction state locks, and session caching.
-   - Secured with in-transit TLS encryption and auth token stored in Secrets Manager.
-3. **Compliance & Audit S3 Storage (SSE-KMS Encrypted)**:
-   - `payment-gateway-staging-kyc-docs-rulo18`: Merchant verification documents, business licenses, and ID records.
-   - `payment-gateway-staging-dispute-evidence-rulo18`: Chargeback evidence, customer receipts, and communications.
-   - `payment-gateway-staging-settlement-statements-rulo18`: Daily batches, merchant payout statements, and clearing files.
-   - `payment-gateway-staging-audit-reports-rulo18`: Immutable double-entry financial audit logs and reconciliation summaries.
+- **PostgreSQL** (one cluster; each service owns its tables or schema). Go
+  services use SQL migrations in `services/<svc>/migrations`; TypeScript
+  services use `prisma/migrations`. Nothing is created by the application at
+  start in staging or production (`DB_MIGRATE_MODE=verify`); a release task runs
+  [infra/scripts/run-migrations.sh](infra/scripts/run-migrations.sh) first.
+- **Money** is always an integer of minor units with its currency.
+- **Redis** — refresh tokens, rate limits, short-lived caches.
+- **Kafka** — events (`payment.events`, `merchant.events`, `merchant.created`,
+  `merchant.status.changed`, `merchant.config_updated`, …), 14-day retention.
+- **Object storage** (S3; SeaweedFS locally) — KYC documents, dispute
+  evidence, statements, reports.
+- **Personal data** can be kept in a database in the person's own country
+  ([docs/security/data-residency.md](docs/security/data-residency.md)).
 
 ---
 
-### 🛠️ Infrastructure as Code (Terraform) Structure
+## 8. Security
 
-All AWS resources are codified and maintained under `infra/terraform/`:
+| Layer | What is in place |
+|---|---|
+| Edge | HTTPS only (TLS 1.2/1.3), AWS WAF with rate limits, nginx rate limit locally; production refuses to plan without a real domain and certificate. |
+| Users | Passwords hashed with bcrypt (12 rounds); short-lived access tokens and refresh tokens kept in Redis; roles `SUPER_ADMIN`, `MERCHANT_OWNER`, `MERCHANT_ADMIN`, `MERCHANT_DEV`, `MERCHANT_MEMBER`. |
+| Merchants' servers | API keys per environment (TEST/LIVE), stored as SHA-256 hashes, shown once. |
+| Service to service | Mutual TLS on every gRPC call, a per-method allow-list; a service will not start without its certificate in staging or production. |
+| Partners | Callbacks verified by signature; outbound to partners over TLS. |
+| Webhooks | HMAC-signed; signing secrets encrypted at rest (AES-256-GCM); live endpoints must be HTTPS. |
+| Data at rest | Personal data sealed with AES-256-GCM (separate keys per purpose); card data only in vault-service; RDS, S3, MSK, SNS and secrets encrypted with KMS. |
+| Kafka | TLS with certificate checking, SASL/SCRAM-SHA-512 on MSK. |
+| Secrets | AWS Secrets Manager in the cloud; never in git. |
+| Operator actions | Two-person approval in LIVE for money and price changes; audit trail of who changed what. |
+| Card checks | A LIVE payment that needs 3-D Secure is refused until a real acquirer is connected. |
+| Supply chain | CI runs `npm audit`, `govulncheck` for every Go module, and Trivy on code and every image before it is pushed. |
 
-```text
-infra/terraform/
-├── bootstrap/                   # S3 Remote State Bucket & DynamoDB Lock Table
-└── environments/
-    └── staging/
-        ├── main.tf              # Module orchestrations (VPC, Security, ALB, ECS, RDS, S3)
-        ├── variables.tf         # Staging environment variables and CIDR definitions
-        ├── outputs.tf           # Exported ARNs, DNS endpoints, and security group IDs
-        └── terraform.tfstate    # Remote managed state file
-```
+There is no end-to-end encryption in the strict sense (the gateway must read a
+payment to route it). Field-level encryption from the payer's device is planned
+(remaining-work S6). Details: [docs/security.md](docs/security.md),
+[docs/security/scanning.md](docs/security/scanning.md).
 
-#### Deploying or Updating Infrastructure
+---
+
+## 9. Frontend
+
+[frontend/](frontend) — **React 19, TypeScript 6, Vite 8, Tailwind CSS 4,
+React Router 7, Recharts, Zod**; light and dark themes.
+
+- **Merchant dashboard** — payments, settlements, invoices, disputes, reports,
+  team, API keys, webhooks, TEST/LIVE.
+- **Admin console** — network (countries, schemes, corridors), price list,
+  liquidity and currency positions, corridor KPIs, reconciliation, approvals.
+- **Public pages and hosted checkout** — checkout sessions, QR, pay on another
+  phone; six languages.
+
+Routes: [docs/frontend/route-map.md](docs/frontend/route-map.md). Tests: unit
+tests (`npm test`) and Playwright end-to-end and accessibility tests (axe) in
+[frontend/e2e](frontend/e2e).
+
+---
+
+## 10. Infrastructure and deployment
+
+**AWS (eu-north-1), Terraform in [infra/terraform](infra/terraform):**
+
+| Part | Detail |
+|---|---|
+| Network | VPC over two availability zones: public, private-app and private-data subnets; a NAT gateway per zone; VPC endpoints for ECR, Secrets Manager, logs. |
+| Ingress | Application Load Balancer with ACM certificate, Route 53, WAFv2; CloudFront for the frontend. |
+| Compute | ECS Fargate, at least two copies of every service in production, rolling deploys with automatic rollback, Cloud Map service discovery. |
+| Data | RDS PostgreSQL Multi-AZ (≥ db.t4g.medium) behind RDS Proxy, 30-day backups, deletion protection; ElastiCache Redis with failover; Amazon MSK (Kafka); S3 with KMS. |
+| Monitoring | CloudWatch alarms (database, load balancer, Redis, ECS, `ALERT:` log lines) to an SNS topic with email, SMS and webhook receivers. |
+| State | Terraform state in encrypted S3 with DynamoDB locking. |
+
+Environments: `environments/staging` and `environments/production`
+(production refuses unsafe settings at plan time).
+
+**Releases** ([docs/deployment/production-release.md](docs/deployment/production-release.md)):
+- *Staging* — every push to `main`: build, scan, push images tagged with the
+  commit SHA, run migrations as a one-off ECS task, roll each changed service.
+- *Production* — `Production Deploy` workflow for one commit of `main`, after a
+  reviewer approves: same steps, image tags are immutable.
+- *Infrastructure* — `Terraform Production` workflow (plan / apply).
+
+---
+
+## 11. Observability and operations
+
+- **Metrics** — Prometheus and Grafana (`make monitoring`), alert rules with
+  tests (`make test-alerts`), SLOs in [docs/operations/slo.md](docs/operations/slo.md).
+- **Tracing** — OpenTelemetry to Jaeger locally.
+- **Logs** — structured JSON; `ALERT:` lines become alarms in the cloud; Dozzle locally.
+- **Runbooks** — [docs/operations/runbooks.md](docs/operations/runbooks.md);
+  capacity and connection budget — [docs/operations/capacity.md](docs/operations/capacity.md);
+  backups and restore drill — [docs/database/backup-and-recovery.md](docs/database/backup-and-recovery.md).
+
+---
+
+## 12. Testing
+
+| Kind | How |
+|---|---|
+| Go unit and integration | `go test ./...` per module; coverage floors per module in CI ([scripts/ci/go-coverage.txt](scripts/ci/go-coverage.txt)) |
+| TypeScript services | Jest with coverage thresholds |
+| Frontend | unit tests, Playwright end-to-end and accessibility (15 scenarios) |
+| On the running stack | [scripts/tests](scripts/tests): auth and roles, payment flow and state machine, idempotency and concurrency, ledger invariants, failure recovery, notifications, reporting, admin, compliance, reconciliation, load and chaos (`18`), corridor scenarios (`19`), bank refusal and reroute (`20`) |
+| Partners | conformance kit in provider-service |
+| Security | CI scans (§8) |
+
+Sandbox behaviour is driven by the payer's phone number (last digit: `1` pays,
+`0` declines, `7` insufficient funds, …) — see [docs/cross-border-quickstart.md](docs/cross-border-quickstart.md).
+
+---
+
+## 13. Running it locally
+
+Requirements: Docker with Compose, Node 20, Go 1.26 (only to run Go tests outside containers).
 
 ```bash
-# 1. Navigate to the environment directory
-cd infra/terraform/environments/staging
+cp .env.example .env              # then fill in the secrets it asks for
+make dev-up                       # whole stack with live reload (Go and Node)
+cd frontend && npm install && npm run dev   # dashboard on http://localhost:5173
+```
 
-# 2. Initialize modules and remote backend
-terraform init
+| URL | What |
+|---|---|
+| http://localhost:8080 | API gateway (nginx) |
+| http://localhost:5173 | Dashboard and checkout (Vite) |
+| http://localhost:8025 | Mailhog (emails sent by the system) |
+| http://localhost:16686 | Jaeger (traces) |
+| http://localhost:8765 | Dozzle (container logs) |
+| http://localhost:3030 | Grafana (after `make monitoring`) |
+| localhost:5433 | PostgreSQL (`make db` for a shell) |
 
-# 3. Inspect proposed infrastructure changes
-terraform plan
+More: [docs/local-development.md](docs/local-development.md) and
+[docs/cross-border-quickstart.md](docs/cross-border-quickstart.md).
 
-# 4. Apply changes to AWS eu-north-1
-terraform apply
+---
+
+## 14. Repository layout
+
+```
+services/          23 service folders: 21 deployed, vault-service, risk-ml-worker stub (one folder each: cmd/, internal/, migrations/ or src/, prisma/)
+packages/          shared Go modules, TypeScript packages and protobuf contracts
+frontend/          React dashboard, admin console and checkout
+sdks/node/         Node SDK for merchants
+infra/
+  terraform/       AWS modules and the staging / production environments
+  migrator/        release image that applies all migrations
+  scripts/         migration and ECS deploy scripts
+  nginx/ prometheus/ monitoring/ certs/   local gateway, alerting, dev certificates
+scripts/
+  tests/           tests against the running stack
+  ci/ ops/ dev/    CI helpers, operations checks, dev tooling
+docs/              architecture, security, operations, deployment, API (OpenAPI)
+.github/workflows/ CI, security scans, staging deploy, production deploy, Terraform
 ```
 
 ---
 
-### 💻 Local Development (Docker Compose)
+## 15. Further documentation
 
-For local development without cloud dependencies, the entire ecosystem can be run locally using Docker Compose:
-
-```bash
-# Start the entire local microservice ecosystem
-make dev
-
-# Or using docker compose directly
-docker compose up -d
-```
-
-*   **PostgreSQL**: Container hosting 20 isolated schemas simulating the production RDS database.
-*   **Apache Kafka & Zookeeper**: Local broker initialized with payment event topics (`payment.events`, `merchant.events`, `ledger.events`).
-*   **Redis**: Local cache enforcing idempotency keys and distributed state.
-*   **MailHog**: In-memory SMTP mail trap running at `http://localhost:8025` for notification testing.
-
+| Topic | Document |
+|---|---|
+| What is left before live payments | [docs/remaining-work.md](docs/remaining-work.md) |
+| Cross-border quick start | [docs/cross-border-quickstart.md](docs/cross-border-quickstart.md) |
+| Payment lifecycle | [docs/payment-lifecycle.md](docs/payment-lifecycle.md) |
+| Ledger | [docs/ledger.md](docs/ledger.md) |
+| Settlement and reconciliation | [docs/settlement.md](docs/settlement.md), [docs/reconciliation.md](docs/reconciliation.md) |
+| Webhooks | [docs/webhook.md](docs/webhook.md) |
+| Partner integration | [docs/provider-integration.md](docs/provider-integration.md) |
+| gRPC dependencies | [docs/architecture/grpc-dependency-matrix.md](docs/architecture/grpc-dependency-matrix.md) |
+| Kafka | [docs/kafka.md](docs/kafka.md) |
+| Environment variables | [docs/deployment/environment-variable-matrix.md](docs/deployment/environment-variable-matrix.md) |
+| API reference | [docs/openapi.yaml](docs/openapi.yaml) |
